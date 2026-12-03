@@ -1,12 +1,18 @@
 # ROOTLINE
 
-ROOTLINE is the authority graph for AI agents on Concordium. A verified human owns a registered agent, that agent delegates work to subagents, and every delegation is narrower than the one above it, so a child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+ROOTLINE is the authority graph for AI agents on Concordium. The chain starts from a verified human. That human proved their identity in the Concordium Wallet app, then registered an agent on the CIS 8004 registry. Every delegation descends from that verified human, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+
+## Why this is different
+
+Attenuation is not new. UCANs, macaroons, and Biscuit tokens already shrink authority as it passes down a chain. ROOTLINE does not claim the attenuation math. The novelty is the root.
+
+The root of every chain is a verified human identity on Concordium, not a keypair a script generated. The human verified in the Concordium Wallet app, owns a registered CIS 8004 agent (contract 12802 on testnet, tokens 1703, 1704, 1705), and signs the root passport with the human account key. Every delegation below that root names the same human principal, and the verifier walks the chain leaf to root and checks the root against the human account keys before it allows anything. A merchant that calls the verifier is not asking "does this agent hold a token". It is asking "does this action trace back to a verified human who authorised it". That is what no UCAN, macaroon, or Biscuit deployment on Concordium does today, because none of them is rooted in a verified human identity, resolved through the CIS 8004 registry, anchored with RegisterData, and checkable through one MCP call.
 
 ## Status
 
 Hackathon: Concordium Trusted Agents, Encode Club. Submissions close 9 December 2026, 23:59 UTC. Testnet only. Entry is free and testnet identity is a mock identity, so there is no KYC step in the build.
 
-The mock demo runs end to end with no chain and no network. The live testnet run is the step that turns the mock anchors into real RegisterData transactions and the mock settlement into a real x402 payment. Live links land with that run and are listed in the CCDExplorer links section below.
+Live on testnet now: three demo agents registered on the Agent Registry (contract 12802), tokens 1703, 1704, 1705, owned by the human wallet account. The procurement agent (token 1703) has its role and passport fingerprint linked as on chain metadata. Research (1704) and price comparison (1705) are registered but their metadata links are pending. The x402 payment of 1 test CCD is settled on chain. The RegisterData anchors are pending: the Concordium mobile wallet cannot send the registerData transaction type over WalletConnect, so no anchor transaction exists yet. The mock demo runs end to end with no chain and no network. The graph, delegation, verification, and Rogue Subagent Test in the product frontend run on a demo chain built in the browser with fresh keys, using the real engine, and are labelled mock on every page.
 
 ## How the protocol works
 
@@ -118,7 +124,15 @@ The submission is not shippable unless all five are true on a live testnet run, 
 
 ## CCDExplorer links
 
-Live links land with the live testnet run. No links are listed here yet, and none are invented. After the live run, this section lists the CCDExplorer link for each anchor transaction: the root passport anchor, the research delegation anchor, the price comparison delegation anchor, and the revocation transaction for the procurement passport. Each link will be verified to resolve before the submission is sent.
+What is on chain today, verified against the testnet indexer. Each hash below is a real transaction on testnet.
+
+1. Procurement agent registration, token 1703: `b5fdc6b706a33948dc3c82eca14e681adfe661d29797fc099f82362a4c039695`
+2. Procurement role and fingerprint metadata, token 1703: `c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1`
+3. Research agent registration, token 1704: `5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8`
+4. Price comparison agent registration, token 1705: `3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300`
+5. x402 payment settled, 1 test CCD: `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`
+
+RegisterData anchors do not exist yet. The wallet cannot send the registerData transaction type over WalletConnect, so no anchor transaction is listed here and none is invented. Research (1704) and price comparison (1705) metadata links are pending for the same reason the live run stopped before their link steps.
 
 ## Repository layout
 
@@ -132,7 +146,7 @@ Live links land with the live testnet run. No links are listed here yet, and non
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 123 tests, all passing. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
+11. `test/`: 278 tests, all passing. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
 
 ## Testnet only
 
