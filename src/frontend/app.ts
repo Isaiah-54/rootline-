@@ -17,6 +17,22 @@ import { verifyChain, type ChainFacts } from '../engine/verify.js';
 import { signRevocationAuthorization } from '../verifier/revoke-auth.js';
 import { revokeDelegationCore, type RevocationRegistryClient } from '../verifier/revoke.js';
 import { buildGraph, simulateRevocation, type GraphNode } from '../graph/simulator.js';
+import {
+  CCDSCAN_TX,
+  badge,
+  esc,
+  formatCcd,
+  formatTime,
+  liveAgentsSectionHtml,
+  liveAnchorSummaryHtml,
+  livePaymentHtml,
+  liveTokenCard,
+  shortFp,
+  tokenIdHex,
+  type LiveAnchor,
+  type LiveState,
+  type LiveToken,
+} from './live-agents.js';
 import type {
   Passport,
   Permission,
@@ -37,7 +53,6 @@ export const PAYMENT_TX = 'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7
 export const PAYMENT_BLOCK = '7abafa65094ec27030898e6da2cc24551430c5d3b17cd8f0fa44da98c6a59ba9';
 export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
-export const CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
 
 /**
  * RegisterData anchor state, verified live on 2026-12-03 (see
@@ -115,52 +130,8 @@ export const ROLE_PROHIBITED: Record<string, Permission[]> = {
   'price comparison': ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
 };
 
-/** Token id number to the 16 hex char little endian wire rendering. */
-export function tokenIdHex(n: number): string {
-  let v = BigInt(n);
-  const bytes = new Uint8Array(8);
-  for (let i = 0; i < 8; i += 1) {
-    bytes[i] = Number(v & 0xffn);
-    v >>= 8n;
-  }
-  return Buffer.from(bytes).toString('hex');
-}
-
 function hex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex');
-}
-
-function shortFp(fp: string): string {
-  return `${fp.slice(0, 12)}...${fp.slice(-6)}`;
-}
-
-function esc(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function formatCcd(microCcd: string | number): string {
-  const n = typeof microCcd === 'string' ? BigInt(microCcd) : BigInt(microCcd);
-  if (n % 1_000_000n === 0n) return `${(n / 1_000_000n).toLocaleString('en-US')} CCD`;
-  const rounded = Math.round(Number(n) / 10000) / 100;
-  return `${rounded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CCD`;
-}
-
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -309,62 +280,8 @@ export function reasonFromError(error: unknown): string {
 
 // ---------------------------------------------------------------------------
 // Live testnet state: indexer + wallet proxy, snapshot fallback.
+// Types and rendering live in ./live-agents.ts (pure, unit testable).
 // ---------------------------------------------------------------------------
-
-export interface LiveToken {
-  tokenId: number;
-  role: string;
-  name: string;
-  status: string;
-  owner: string;
-  registeredAt: string;
-  registerTx: string;
-  roleLinked: boolean;
-  fingerprintLinked: boolean;
-  fingerprint: string | null;
-  fingerprintTx: string | null;
-}
-
-/**
- * RegisterData anchor state for one token. The fingerprint metadata entry
- * and the RegisterData anchor are different proofs and are kept distinct:
- * metadata links the fingerprint to the token, the anchor proves the
- * fingerprint is on chain in a finalised transaction. A pending anchor has
- * no tx hash and no fingerprint is invented for it.
- */
-export interface LiveAnchor {
-  tokenId: number;
-  role: string;
-  status: 'anchored' | 'pending';
-  passportId: string | null;
-  fingerprint: string | null;
-  txHash: string | null;
-  blockHash: string | null;
-  feeCcd: string | null;
-  sender: string | null;
-  payloadType: string | null;
-  reason?: string;
-}
-
-export interface LiveState {
-  generatedAt: string;
-  tokens: LiveToken[];
-  anchors: LiveAnchor[];
-  anchorProvenance: string;
-  balances: { facilitator: string; payer: string; human: string };
-  payment: {
-    txHash: string;
-    block: string;
-    status: string;
-    outcome: string;
-    sender: string;
-    sponsor: string;
-    sponsorCost: string;
-    to: string;
-    amount: string;
-  };
-  live: boolean;
-}
 
 async function fetchJson(url: string, timeoutMs = 12000): Promise<unknown> {
   const controller = new AbortController();
@@ -526,11 +443,6 @@ function el<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
-function badge(text: string, kind: 'ok' | 'warn' | 'bad' | 'info' = 'ok'): string {
-  const cls = kind === 'ok' ? 'badge' : `badge ${kind}`;
-  return `<span class="${cls}">${esc(text)}</span>`;
-}
-
 function permissionChips(list: readonly string[]): string {
   if (list.length === 0) return '<p class="small">None listed</p>';
   return `<p>${list.map((item) => `<code>${esc(item)}</code>`).join(' ')}</p>`;
@@ -648,6 +560,7 @@ function renderDashboard(): void {
   const rootKv = el<HTMLElement>('rootKv');
   const cards = el<HTMLElement>('agentCards');
   const anchorText = el<HTMLElement>('anchorText');
+  const paymentLine = document.getElementById('livePaymentLine');
 
   if (!liveState) {
     dot.classList.add('off');
@@ -656,6 +569,7 @@ function renderDashboard(): void {
     rootKv.innerHTML = '';
     cards.innerHTML = '';
     anchorText.textContent = 'Anchor state could not be read. No anchor is shown as done.';
+    if (paymentLine) paymentLine.textContent = 'Payment state could not be read.';
     return;
   }
 
@@ -671,23 +585,7 @@ function renderDashboard(): void {
   // are different proofs and are shown separately: metadata in the agent
   // cards below, anchors here. A pending anchor is shown as pending,
   // never as done.
-  const anchors = liveState.anchors ?? [];
-  const anchored = anchors.filter((a) => a.status === 'anchored');
-  const pending = anchors.filter((a) => a.status !== 'anchored');
-  const anchorSummary =
-    anchored.length > 0
-      ? anchored
-          .map(
-            (a) =>
-              `${a.role} (token ${a.tokenId}) is anchored on chain: <a href="${CCDSCAN_TX}${esc(a.txHash ?? '')}" target="_blank" rel="noreferrer">RegisterData transaction</a>, fee ${esc(a.feeCcd ?? '')} CCD, sent by the facilitator account.`,
-          )
-          .join(' ')
-      : 'No RegisterData anchor is on chain yet.';
-  const pendingSummary =
-    pending.length > 0
-      ? ` Pending: ${pending.map((a) => `${a.role} (token ${a.tokenId})`).join(', ')}. ${esc(liveState.anchorProvenance ?? '')}`
-      : '';
-  anchorText.innerHTML = `${anchorSummary}${pendingSummary}`;
+  anchorText.innerHTML = liveAnchorSummaryHtml(liveState);
 
   rootKv.innerHTML = `
     <div class="row"><span class="k">Human root</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
@@ -697,51 +595,34 @@ function renderDashboard(): void {
     <div class="row"><span class="k">Payer balance</span><span class="v">${esc(formatCcd(liveState.balances.payer))}</span></div>`;
 
   cards.innerHTML = liveState.tokens
-    .map((token) => {
-      const statusBadge =
-        token.status === 'Active'
-          ? badge('Active', 'ok')
-          : badge(token.status || 'Unknown', 'warn');
-      const metaBadge = token.fingerprintLinked
-        ? badge('Role and fingerprint linked', 'ok')
-        : token.roleLinked
-          ? badge('Role linked, fingerprint pending', 'warn')
-          : badge('Metadata pending', 'warn');
-      const fpLine = token.fingerprint
-        ? `<p class="mono">Fingerprint ${esc(shortFp(token.fingerprint))}</p>
-           <p class="small">Latest link tx <a href="${CCDSCAN_TX}${esc(token.fingerprintTx ?? '')}" target="_blank" rel="noreferrer">${esc((token.fingerprintTx ?? '').slice(0, 16))}...</a></p>`
-        : '<p class="small">No fingerprint metadata on chain yet.</p>';
-      const anchor = anchors.find((a) => a.tokenId === token.tokenId);
-      const anchorBadge =
-        anchor?.status === 'anchored'
-          ? badge('RegisterData anchor on chain', 'ok')
-          : badge('RegisterData anchor pending', 'warn');
-      const anchorLine =
-        anchor?.status === 'anchored'
-          ? `<p class="small">Anchor tx <a href="${CCDSCAN_TX}${esc(anchor.txHash ?? '')}" target="_blank" rel="noreferrer">${esc((anchor.txHash ?? '').slice(0, 16))}...</a> · Block <span class="mono">${esc((anchor.blockHash ?? '').slice(0, 16))}...</span> · Fee ${esc(anchor.feeCcd ?? '')} CCD · Sent by the facilitator account, not the human wallet</p>`
-          : `<p class="small">${esc(anchor?.reason ?? 'No RegisterData anchor on chain yet.')}</p>`;
-      return `<div class="agent-card">
-        <h3>${esc(token.name)}</h3>
-        <div class="meta">${statusBadge} ${metaBadge} ${anchorBadge}</div>
-        <div class="kv">
-          <div class="row"><span class="k">Token id</span><span class="v mono">${token.tokenId} (${esc(tokenIdHex(token.tokenId))})</span></div>
-          <div class="row"><span class="k">Role</span><span class="v">${esc(token.role)}</span></div>
-          <div class="row"><span class="k">Owner</span><span class="v mono">${esc(token.owner.slice(0, 12))}...${esc(token.owner.slice(-6))}</span></div>
-          <div class="row"><span class="k">Registered</span><span class="v">${esc(token.registeredAt ? formatTime(token.registeredAt) : 'Unknown')}</span></div>
-        </div>
-        ${fpLine}
-        ${anchorLine}
-        <p class="small"><a href="${CCDSCAN_TX}${esc(token.registerTx)}" target="_blank" rel="noreferrer">Registration transaction</a></p>
-      </div>`;
-    })
+    .map((token) => liveTokenCard(token, liveState?.anchors ?? []))
     .join('');
+
+  if (paymentLine) paymentLine.innerHTML = livePaymentHtml(liveState);
 }
 
 async function refreshLiveState(): Promise<void> {
   const live = await loadLive();
   liveState = live ?? (await loadSnapshot());
   renderDashboard();
+  renderLiveAgents();
   renderX402();
+}
+
+/**
+ * Live testnet agents on the Authority graph page: the same live
+ * record as the Dashboard, beside the mock demo tree. No-op on pages
+ * without a #liveAgents container.
+ */
+function renderLiveAgents(): void {
+  const container = document.getElementById('liveAgents');
+  if (!container) return;
+  if (!liveState) {
+    container.innerHTML =
+      '<p>Live testnet state could not be read. The indexer and wallet proxy did not answer, and no snapshot was found. Try reloading the page.</p>';
+    return;
+  }
+  container.innerHTML = liveAgentsSectionHtml(liveState);
 }
 
 // ---------------------------------------------------------------------------
@@ -1773,7 +1654,7 @@ function boot(): void {
     // <body data-page="..."> and only that section is initialised.
     initHeader();
     const page = document.body.dataset.page ?? 'dashboard';
-    if (page === 'dashboard' || page === 'x402') {
+    if (page === 'dashboard' || page === 'x402' || page === 'graph') {
       void refreshLiveState();
     }
     if (page === 'graph') renderGraph();

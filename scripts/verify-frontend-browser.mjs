@@ -127,6 +127,22 @@ async function main() {
   check('dashboard shows 1704 metadata pending', cardText?.includes('Metadata pending') ?? false);
   const rootText = await page.locator('#rootKv').textContent();
   check('dashboard shows human root account', rootText?.includes('2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8') ?? false);
+  const liveHeadings = await page.locator('h2:has-text("Live testnet agents")').count();
+  check('dashboard live agents heading present', liveHeadings === 1, `${liveHeadings} headings`);
+  const liveBadge = await page.locator('h2:has-text("Live testnet agents") .badge').textContent();
+  check('dashboard live section labelled LIVE', liveBadge?.trim() === 'LIVE', liveBadge ?? '');
+  const payLine = await page.locator('#livePaymentLine').textContent();
+  check(
+    'dashboard payment line shows 1 test CCD settled',
+    payLine?.includes('x402 payment: 1 test CCD settled on chain') ?? false,
+    payLine?.slice(0, 100) ?? '',
+  );
+  const payHref = await page.locator('#livePaymentLine a').getAttribute('href');
+  check(
+    'dashboard payment link uses CCDScan query format',
+    payHref === 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910',
+    payHref ?? '',
+  );
   // The facilitator balance is live testnet data and drifts as the
   // facilitator pays gas, so check for the label and a CCD value
   // rather than one exact balance.
@@ -154,6 +170,44 @@ async function main() {
   check('blast radius panel appears on node click', blastVisible);
   const blastText = await page.locator('#blastList').textContent();
   check('blast radius lists descendants', blastText?.includes('REVOKED_ANCESTOR') ?? false);
+
+  // Live testnet agents beside the mock tree: the live fetch falls back
+  // to the snapshot, so wait for the cards rather than a fixed delay.
+  await page.waitForFunction(
+    () => document.querySelectorAll('#liveAgents .agent-card').length === 3,
+    { timeout: 20000 },
+  );
+  const liveCards = await page.locator('#liveAgents .agent-card').count();
+  check('graph live agents show 3 cards', liveCards === 3, `${liveCards} cards`);
+  const liveText = await page.locator('#liveAgents').textContent();
+  check('graph live agents show 1703 metadata linked', liveText?.includes('Role and fingerprint linked') ?? false);
+  check(
+    'graph live agents show 1704 and 1705 metadata pending',
+    (liveText?.match(/Metadata pending/g) ?? []).length === 2,
+    liveText?.slice(0, 80) ?? '',
+  );
+  // The anchor tx link appears twice: once in the 1703 card and once
+  // in the anchor summary below the cards.
+  check(
+    'graph live agents show anchor tx link in query format',
+    (await page.locator('#liveAgents a[href*="dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67"]').count()) === 2,
+  );
+  check(
+    'graph live agents show payment line',
+    liveText?.includes('x402 payment: 1 test CCD settled on chain') ?? false,
+  );
+  check(
+    'graph live agents payment link uses query format',
+    (await page.locator('#liveAgents a[href*="dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count()) === 1,
+  );
+  check(
+    'graph live agents name the facilitator as anchor sender',
+    liveText?.includes('Sent by the facilitator account, not the human wallet') ?? false,
+  );
+  const mockBadge = await page.locator('h2:has-text("Authority graph") .badge.info').textContent();
+  check('graph demo tree labelled MOCK', mockBadge?.trim() === 'MOCK', mockBadge ?? '');
+  const graphLiveBadge = await page.locator('h2:has-text("Live testnet agents") .badge').textContent();
+  check('graph live section labelled LIVE', graphLiveBadge?.trim() === 'LIVE', graphLiveBadge ?? '');
 
   // Delegation.
   await page.goto(`http://127.0.0.1:${PORT}/delegation.html`, { waitUntil: 'networkidle' });
@@ -374,6 +428,16 @@ async function main() {
   check('phone nav link navigates to graph', phone.url().endsWith('/graph.html'), phone.url());
   const phoneGraphNodes = await phone.locator('#graphTree .node').count();
   check('phone graph renders 3 nodes', phoneGraphNodes === 3, `${phoneGraphNodes} nodes`);
+  await phone.waitForFunction(
+    () => document.querySelectorAll('#liveAgents .agent-card').length === 3,
+    { timeout: 20000 },
+  );
+  const phoneLiveCards = await phone.locator('#liveAgents .agent-card').count();
+  check('phone graph live agents show 3 cards', phoneLiveCards === 3, `${phoneLiveCards} cards`);
+  const phoneOverflow = await phone.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  check('phone graph live section has no horizontal overflow', phoneOverflow <= 0, `overflow ${phoneOverflow}px`);
   check('no page errors on phone', phoneErrors.length === 0, phoneErrors.slice(0, 3).join(' | '));
   await phone.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
   await phone.waitForTimeout(2000);
