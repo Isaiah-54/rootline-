@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Pair the Concordium Wallet — ROOTLINE</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #070d08; color: #e8f5ec; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .card { width: 100%; max-width: 520px; background: #0d1a10; border: 1px solid #1e3a24; border-radius: 16px; padding: 28px 22px; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  p { margin: 0 0 16px; line-height: 1.5; color: #b9d6c0; }
+  .btn { display: block; width: 100%; padding: 18px; font-size: 19px; font-weight: 700; text-align: center; text-decoration: none; color: #04140a; background: #2ee66b; border: none; border-radius: 12px; cursor: pointer; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.secondary { background: transparent; color: #2ee66b; border: 1px solid #2ee66b; margin-top: 10px; font-size: 16px; padding: 13px; }
+  .code { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px; background: #060f07; border: 1px solid #1e3a24; border-radius: 8px; padding: 12px; margin-top: 16px; color: #8fb89a; max-height: 120px; overflow: auto; }
+  .status { margin-top: 14px; font-size: 14px; color: #b9d6c0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Pair the Concordium Wallet</h1>
+  <p>Tap the button below. It opens the Concordium Wallet (testnet) app with this run's pairing. Approve the connection there, then come back here. The run waits for you and then asks the wallet to approve each of the 13 steps.</p>
+  <a id="openBtn" class="btn" href="#" disabled>Open Concordium Wallet</a>
+  <button id="againBtn" class="btn secondary hidden" type="button">Open the wallet again</button>
+  <div id="status" class="status">Loading the pairing code…</div>
+  <div id="codeBox" class="code hidden"></div>
+  <p style="margin-top:16px;font-size:13px;">If the wallet does not open, make sure this page is open in Chrome and the Concordium Wallet (testnet) app is installed. Keep your VPN on.</p>
+</div>
+<script>
+(function () {
+  var btn = document.getElementById('openBtn');
+  var again = document.getElementById('againBtn');
+  var status = document.getElementById('status');
+  var codeBox = document.getElementById('codeBox');
+  function getCode() {
+    try {
+      var q = new URLSearchParams(window.location.search);
+      var c = q.get('code') || q.get('uri') || q.get('wc') || '';
+      if (c) return c;
+      var h = window.location.hash || '';
+      if (h.length > 1) {
+        try { var hp = new URLSearchParams(h.slice(1)); var hc = hp.get('code') || hp.get('uri') || ''; if (hc) return hc; } catch (e) {}
+        return decodeURIComponent(h.slice(1));
+      }
+      return '';
+    } catch (e) { return ''; }
+  }
+  var code = getCode();
+  if (!code) {
+    status.textContent = 'No pairing code in this link. Ask for a fresh run link.';
+    btn.disabled = true;
+    return;
+  }
+  var deep = 'concordiumwallettest://wc?uri=' + encodeURIComponent(code);
+  btn.href = deep;
+  btn.disabled = false;
+  again.classList.remove('hidden');
+  codeBox.textContent = code;
+  codeBox.classList.remove('hidden');
+  var expiry = null;
+  try {
+    var m = code.match(/expiryTimestamp=(\d+)/);
+    if (m) expiry = parseInt(m[1], 10) * 1000;
+  } catch (e) {}
+  function tick() {
+    if (!expiry) { status.textContent = 'Pairing loaded. Tap the button now.'; return; }
+    var left = Math.max(0, Math.round((expiry - Date.now()) / 1000));
+    var mm = Math.floor(left / 60), ss = ('0' + (left % 60)).slice(-2);
+    status.textContent = left > 0 ? 'Pairing expires in ' + mm + ':' + ss + '. Tap the button now.' : 'This pairing has expired. Ask for a fresh run link.';
+    if (left <= 0) { btn.disabled = true; }
+  }
+  tick();
+  setInterval(tick, 1000);
+  btn.addEventListener('click', function () {
+    status.textContent = 'Opening the wallet… approve the connection there, then come back here.';
+  });
+  again.addEventListener('click', function () {
+    try { window.location.href = deep; } catch (e) {}
+    status.textContent = 'Opening the wallet again… approve the connection there.';
+  });
+})();
+</script>
+</body>
+</html>
