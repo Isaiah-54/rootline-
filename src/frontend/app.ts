@@ -37,6 +37,62 @@ export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
 export const CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
 
+/**
+ * RegisterData anchor state, verified live on 2026-12-03 (see
+ * docs/anchor-results-20261203.json and app/live-state.json). The indexer
+ * does not carry RegisterData transactions, so the live fetch cannot
+ * derive anchors and uses these verified facts instead. The fingerprint
+ * metadata entry and the RegisterData anchor are different proofs: only
+ * procurement (1703) has both. The procurement anchor was sent by the
+ * facilitator account, not by the human root wallet, because the wallet
+ * cannot send the registerData transaction type over WalletConnect.
+ */
+export const KNOWN_ANCHORS: LiveAnchor[] = [
+  {
+    tokenId: 1703,
+    role: 'procurement',
+    status: 'anchored',
+    passportId: 'rl_14d9c8dee5a14670',
+    fingerprint: '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64',
+    txHash: 'e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67',
+    blockHash: 'e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4',
+    feeCcd: '5.222906',
+    sender: FACILITATOR_ADDRESS,
+    payloadType: 'rootline/passport/1',
+  },
+  {
+    tokenId: 1704,
+    role: 'research',
+    status: 'pending',
+    passportId: 'rl_ed39512499a283a6',
+    fingerprint: null,
+    txHash: null,
+    blockHash: null,
+    feeCcd: null,
+    sender: null,
+    payloadType: null,
+    reason:
+      'The full fingerprint lives only in the live run browser tab on the phone. It is not in the repo, the indexer, or any file here, so the anchor cannot be sent from this machine.',
+  },
+  {
+    tokenId: 1705,
+    role: 'price comparison',
+    status: 'pending',
+    passportId: null,
+    fingerprint: null,
+    txHash: null,
+    blockHash: null,
+    feeCcd: null,
+    sender: null,
+    payloadType: null,
+    reason:
+      'No fingerprint is known here at all. The passport lives only in the live run browser tab on the phone, so the anchor cannot be sent from this machine.',
+  },
+];
+
+export const ANCHOR_PROVENANCE =
+  'The procurement anchor was sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
+
 export const DEMO_EXPIRY = '2027-12-09T23:59:00Z';
 
 export const AGENTS = [
@@ -267,9 +323,32 @@ export interface LiveToken {
   fingerprintTx: string | null;
 }
 
+/**
+ * RegisterData anchor state for one token. The fingerprint metadata entry
+ * and the RegisterData anchor are different proofs and are kept distinct:
+ * metadata links the fingerprint to the token, the anchor proves the
+ * fingerprint is on chain in a finalised transaction. A pending anchor has
+ * no tx hash and no fingerprint is invented for it.
+ */
+export interface LiveAnchor {
+  tokenId: number;
+  role: string;
+  status: 'anchored' | 'pending';
+  passportId: string | null;
+  fingerprint: string | null;
+  txHash: string | null;
+  blockHash: string | null;
+  feeCcd: string | null;
+  sender: string | null;
+  payloadType: string | null;
+  reason?: string;
+}
+
 export interface LiveState {
   generatedAt: string;
   tokens: LiveToken[];
+  anchors: LiveAnchor[];
+  anchorProvenance: string;
   balances: { facilitator: string; payer: string; human: string };
   payment: {
     txHash: string;
@@ -387,6 +466,8 @@ async function loadLive(): Promise<LiveState | null> {
     return {
       generatedAt: new Date().toISOString(),
       tokens: tokenResults,
+      anchors: KNOWN_ANCHORS,
+      anchorProvenance: ANCHOR_PROVENANCE,
       balances: { facilitator, payer, human },
       payment: {
         txHash: PAYMENT_TX,
@@ -564,6 +645,7 @@ function renderDashboard(): void {
   const updated = el<HTMLElement>('liveUpdated');
   const rootKv = el<HTMLElement>('rootKv');
   const cards = el<HTMLElement>('agentCards');
+  const anchorText = el<HTMLElement>('anchorText');
 
   if (!liveState) {
     dot.classList.add('off');
@@ -571,6 +653,7 @@ function renderDashboard(): void {
     updated.textContent = 'The indexer and wallet proxy did not answer, and no snapshot was found. Try reloading the page.';
     rootKv.innerHTML = '';
     cards.innerHTML = '';
+    anchorText.textContent = 'Anchor state could not be read. No anchor is shown as done.';
     return;
   }
 
@@ -581,6 +664,28 @@ function renderDashboard(): void {
   updated.textContent = liveState.live
     ? `Read live from testnet at ${formatTime(liveState.generatedAt)}.`
     : `Snapshot from ${formatTime(liveState.generatedAt)}. The live fetch did not answer, so these are the last verified values.`;
+
+  // RegisterData anchors. The fingerprint metadata entry and the anchor
+  // are different proofs and are shown separately: metadata in the agent
+  // cards below, anchors here. A pending anchor is shown as pending,
+  // never as done.
+  const anchors = liveState.anchors ?? [];
+  const anchored = anchors.filter((a) => a.status === 'anchored');
+  const pending = anchors.filter((a) => a.status !== 'anchored');
+  const anchorSummary =
+    anchored.length > 0
+      ? anchored
+          .map(
+            (a) =>
+              `${a.role} (token ${a.tokenId}) is anchored on chain: <a href="${CCDSCAN_TX}${esc(a.txHash ?? '')}" target="_blank" rel="noreferrer">RegisterData transaction</a>, fee ${esc(a.feeCcd ?? '')} CCD, sent by the facilitator account.`,
+          )
+          .join(' ')
+      : 'No RegisterData anchor is on chain yet.';
+  const pendingSummary =
+    pending.length > 0
+      ? ` Pending: ${pending.map((a) => `${a.role} (token ${a.tokenId})`).join(', ')}. ${esc(liveState.anchorProvenance ?? '')}`
+      : '';
+  anchorText.innerHTML = `${anchorSummary}${pendingSummary}`;
 
   rootKv.innerHTML = `
     <div class="row"><span class="k">Human root</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
@@ -604,9 +709,18 @@ function renderDashboard(): void {
         ? `<p class="mono">Fingerprint ${esc(shortFp(token.fingerprint))}</p>
            <p class="small">Latest link tx <a href="${CCDSCAN_TX}${esc(token.fingerprintTx ?? '')}" target="_blank" rel="noreferrer">${esc((token.fingerprintTx ?? '').slice(0, 16))}...</a></p>`
         : '<p class="small">No fingerprint metadata on chain yet.</p>';
+      const anchor = anchors.find((a) => a.tokenId === token.tokenId);
+      const anchorBadge =
+        anchor?.status === 'anchored'
+          ? badge('RegisterData anchor on chain', 'ok')
+          : badge('RegisterData anchor pending', 'warn');
+      const anchorLine =
+        anchor?.status === 'anchored'
+          ? `<p class="small">Anchor tx <a href="${CCDSCAN_TX}${esc(anchor.txHash ?? '')}" target="_blank" rel="noreferrer">${esc((anchor.txHash ?? '').slice(0, 16))}...</a> · Block <span class="mono">${esc((anchor.blockHash ?? '').slice(0, 16))}...</span> · Fee ${esc(anchor.feeCcd ?? '')} CCD · Sent by the facilitator account, not the human wallet</p>`
+          : `<p class="small">${esc(anchor?.reason ?? 'No RegisterData anchor on chain yet.')}</p>`;
       return `<div class="agent-card">
         <h3>${esc(token.name)}</h3>
-        <div class="meta">${statusBadge} ${metaBadge}</div>
+        <div class="meta">${statusBadge} ${metaBadge} ${anchorBadge}</div>
         <div class="kv">
           <div class="row"><span class="k">Token id</span><span class="v mono">${token.tokenId} (${esc(tokenIdHex(token.tokenId))})</span></div>
           <div class="row"><span class="k">Role</span><span class="v">${esc(token.role)}</span></div>
@@ -614,6 +728,7 @@ function renderDashboard(): void {
           <div class="row"><span class="k">Registered</span><span class="v">${esc(token.registeredAt ? formatTime(token.registeredAt) : 'Unknown')}</span></div>
         </div>
         ${fpLine}
+        ${anchorLine}
         <p class="small"><a href="${CCDSCAN_TX}${esc(token.registerTx)}" target="_blank" rel="noreferrer">Registration transaction</a></p>
       </div>`;
     })
@@ -1163,6 +1278,322 @@ async function runRogueTest(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Delegation Attack Lab: five attacks against the real engine.
+// Every scenario builds a fresh demo chain, so no attack mutates the
+// shared chain the other pages use. Each scenario ends in a denial
+// with the exact reason code the engine returns.
+// ---------------------------------------------------------------------------
+
+type LabCheckStatus = 'pass' | 'fail' | 'skipped';
+
+interface LabCheck {
+  label: string;
+  status: LabCheckStatus;
+}
+
+interface LabResult {
+  id: string;
+  title: string;
+  attempted: string;
+  passportLines: string[];
+  checks: LabCheck[];
+  expected: string;
+  reason: string;
+  explanation: string;
+  pass: boolean;
+}
+
+function labChecks(order: string[], failedAt: string): LabCheck[] {
+  const failedIndex = order.indexOf(failedAt);
+  return order.map((label, i) => ({
+    label,
+    status: i < failedIndex ? 'pass' : i === failedIndex ? 'fail' : 'skipped',
+  }));
+}
+
+const LAB_VERIFY_ORDER = [
+  'Leaf agent resolved',
+  'Chain walk from leaf to root',
+  'Leaf passport matches the agent',
+  'Fingerprint recomputed',
+  'Anchor present',
+  'Signature verifies',
+  'Revocation clear',
+  'Expiry valid',
+  'Attenuation holds at every hop',
+  'Root grant valid',
+  'Action permitted',
+  'Revocation data fresh',
+];
+
+const LAB_ATTENUATION_ORDER = [
+  'Permitted subset',
+  'Prohibited superset',
+  'Expiry within parent',
+  'Depth exactly one hop',
+  'Remaining depth',
+  'Root principal unchanged',
+  'Parent link',
+  'Spend limit',
+  'Granter match',
+  'Signature chain',
+];
+
+function runLabScenario(id: string): LabResult {
+  // Fresh keys, fresh chain, in memory anchors. The shared demo chain
+  // is never touched, so revoking here cannot break other pages.
+  const tc = makeDemoChain();
+
+  if (id === 'a') {
+    const escalated = buildCandidate(
+      tc.research,
+      tc.price.agent,
+      hex(tc.keys.price.publicKey),
+      ['READ_DATA', 'QUERY_PRICE_API', 'MAKE_PURCHASE'],
+      ['TRANSFER_FUNDS'],
+      tc.keys.research.secretKey,
+    );
+    const failure = checkAttenuation(tc.research, escalated);
+    const reason = failure ? failure.reason : 'ALLOW';
+    return {
+      id,
+      title: 'Privilege escalation',
+      attempted:
+        'The research agent tries to delegate MAKE_PURCHASE to the price comparison agent.',
+      passportLines: [
+        `Candidate passport ${escalated.passportId}, fingerprint ${shortFp(escalated.fingerprint)}.`,
+        `Permitted: ${escalated.permitted.join(', ')}. Parent: ${nameFor(tc, tc.research)} (${tc.research.passportId}).`,
+      ],
+      checks: labChecks(LAB_ATTENUATION_ORDER, 'Permitted subset'),
+      expected: 'PERMISSION_EXCEEDS_PARENT',
+      reason,
+      explanation: failure
+        ? failure.detail
+        : 'No attenuation failure was reported.',
+      pass: reason === 'PERMISSION_EXCEEDS_PARENT',
+    };
+  }
+
+  if (id === 'b') {
+    const decision = verifyChain(
+      tc.price.agent,
+      'READ_DATA',
+      factsFor(tc, tc.price),
+      { now: '2028-06-01T00:00:00Z' },
+    );
+    return {
+      id,
+      title: 'Expired delegation',
+      attempted:
+        'The price comparison agent requests READ_DATA in June 2028, after its passport expired on 9 December 2027.',
+      passportLines: [
+        `Passport ${tc.price.passportId}, fingerprint ${shortFp(tc.price.fingerprint)}.`,
+        `Permitted: ${tc.price.permitted.join(', ')}. Expiry: ${tc.price.expiry}.`,
+      ],
+      checks: labChecks(LAB_VERIFY_ORDER, 'Expiry valid'),
+      expected: 'EXPIRED',
+      reason: decision.reason,
+      explanation: decision.explanation,
+      pass: decision.reason === 'EXPIRED',
+    };
+  }
+
+  if (id === 'c') {
+    const decision = verifyChain(
+      tc.research.agent,
+      'READ_DATA',
+      factsFor(tc, tc.research, { revokeRoot: true }),
+    );
+    return {
+      id,
+      title: 'Revoked ancestor',
+      attempted:
+        'The human revokes the procurement passport. The research agent requests READ_DATA anyway.',
+      passportLines: [
+        `Passport ${tc.research.passportId}, fingerprint ${shortFp(tc.research.fingerprint)}.`,
+        `Revoked ancestor: ${tc.root.passportId} (${nameFor(tc, tc.root)}), revoked by the human root principal.`,
+      ],
+      checks: labChecks(LAB_VERIFY_ORDER, 'Revocation clear'),
+      expected: 'REVOKED_ANCESTOR',
+      reason: decision.reason,
+      explanation: decision.explanation,
+      pass: decision.reason === 'REVOKED_ANCESTOR',
+    };
+  }
+
+  if (id === 'd') {
+    const tampered: Passport = {
+      ...tc.price,
+      permitted: [...tc.price.permitted, 'MAKE_PURCHASE'],
+    };
+    const decision = verifyChain(
+      tampered.agent,
+      'MAKE_PURCHASE',
+      factsFor(tc, tampered),
+    );
+    return {
+      id,
+      title: 'Passport tampering',
+      attempted:
+        'Someone edits the signed price comparison passport to add MAKE_PURCHASE, keeping the old signature and fingerprint.',
+      passportLines: [
+        `Passport ${tc.price.passportId}, fingerprint ${shortFp(tc.price.fingerprint)}.`,
+        `Permitted as issued: ${tc.price.permitted.join(', ')}. Permitted after the edit: ${tampered.permitted.join(', ')}.`,
+      ],
+      checks: labChecks(LAB_VERIFY_ORDER, 'Fingerprint recomputed'),
+      expected: 'FINGERPRINT_MISMATCH',
+      reason: decision.reason,
+      explanation: decision.explanation,
+      pass: decision.reason === 'FINGERPRINT_MISMATCH',
+    };
+  }
+
+  // Scenario E: forged delegation. The attacker signs with a key the
+  // parent never held. The forged fingerprint is anchored in memory so
+  // the anchor check passes and the signature check is the one that
+  // fails, exactly as the verifier orders the checks.
+  const attacker = nacl.sign.keyPair();
+  const forged = buildCandidate(
+    tc.research,
+    tc.price.agent,
+    hex(tc.keys.price.publicKey),
+    ['READ_DATA', 'QUERY_PRICE_API'],
+    ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
+    attacker.secretKey,
+  );
+  tc.anchors.add(forged.fingerprint);
+  const decision = verifyChain(
+    forged.agent,
+    'READ_DATA',
+    factsFor(tc, forged),
+  );
+  return {
+    id,
+    title: 'Forged delegation',
+    attempted:
+      'An attacker signs a delegation for the price comparison agent with a fresh key the research agent never held.',
+    passportLines: [
+      `Forged passport ${forged.passportId}, fingerprint ${shortFp(forged.fingerprint)}.`,
+      `Signer key: ${hex(attacker.publicKey).slice(0, 12)}... Parent agent key: ${tc.research.agentPublicKey.slice(0, 12)}... The two keys do not match.`,
+    ],
+    checks: labChecks(LAB_VERIFY_ORDER, 'Signature verifies'),
+    expected: 'BAD_SIGNATURE',
+    reason: decision.reason,
+    explanation: decision.explanation,
+    pass: decision.reason === 'BAD_SIGNATURE',
+  };
+}
+
+function labResultHtml(result: LabResult): string {
+  const verdict = result.pass ? badge('Blocked', 'ok') : badge('Not blocked', 'bad');
+  const checksHtml = result.checks
+    .map((check) => {
+      const mark =
+        check.status === 'pass'
+          ? badge('Passed', 'ok')
+          : check.status === 'fail'
+            ? badge('Failed', 'bad')
+            : badge('Not reached', 'info');
+      return `<li><span>${esc(check.label)}</span>${mark}</li>`;
+    })
+    .join('');
+  return `<div class="verdict"><span class="big">DENY</span>${verdict}<code>${esc(result.reason)}</code></div>
+    <p><strong>Attempted action:</strong> ${esc(result.attempted)}</p>
+    ${result.passportLines.map((line) => `<p class="small">${esc(line)}</p>`).join('')}
+    <h3>Checks performed</h3>
+    <ul class="check-list">${checksHtml}</ul>
+    <p><strong>Exact reason for rejection:</strong> <code>${esc(result.reason)}</code></p>
+    <p>${esc(result.explanation)}</p>
+    <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>`;
+}
+
+const labResults = new Map<string, LabResult>();
+
+function renderLabScore(): void {
+  const score = el<HTMLElement>('labScore');
+  const run = [...labResults.values()];
+  if (run.length === 0) {
+    score.textContent = 'Not run yet. Tap Run all scenarios.';
+    return;
+  }
+  const blocked = run.filter((r) => r.pass).length;
+  const pending = 5 - run.length;
+  score.innerHTML =
+    `Attack attempts blocked: <strong>${blocked} of 5</strong>. ` +
+    `Tests passed: <strong>${blocked} of 5</strong>. ` +
+    (pending > 0
+      ? `${pending} scenario${pending === 1 ? '' : 's'} not run yet.`
+      : blocked === 5
+        ? 'Every attack was denied with its expected reason code.'
+        : 'One or more scenarios did not end in the expected denial.');
+}
+
+function initAttackLab(): void {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const runOne = (id: string): void => {
+    const result = runLabScenario(id);
+    labResults.set(id, result);
+    el<HTMLElement>(`labResult${id.toUpperCase()}`).innerHTML = labResultHtml(result);
+    renderLabScore();
+  };
+  for (const id of ids) {
+    el<HTMLButtonElement>(`labRun${id.toUpperCase()}`).addEventListener('click', () => runOne(id));
+  }
+  el<HTMLButtonElement>('labRunBtn').addEventListener('click', () => {
+    for (const id of ids) runOne(id);
+  });
+  for (const id of ids) runOne(id);
+}
+
+// ---------------------------------------------------------------------------
+// Merchant Playground: two independent merchants, one agent, one verifier.
+// ---------------------------------------------------------------------------
+
+function merchantDecisionHtml(
+  merchant: string,
+  action: string,
+  decision: VerifyDecision,
+  outcome: string,
+): string {
+  const verdictBadge =
+    decision.decision === 'ALLOW' ? badge('ALLOW', 'ok') : badge('DENY', 'bad');
+  return `<div class="verdict"><span class="big">${decision.decision}</span>${verdictBadge}<code>${esc(decision.reason)}</code></div>
+    <p>${esc(decision.explanation)}</p>
+    <p>${esc(outcome)}</p>
+    <p class="small">Verifier: verifyChain, the same engine function the Verification page uses. Agent: price comparison agent, token 1705. Action requested: <code>${esc(action)}</code>.</p>`;
+}
+
+function runMerchants(): void {
+  const readDecision = verifyChain(
+    chain.price.agent,
+    'READ_DATA',
+    factsFor(chain, chain.price),
+  );
+  const buyDecision = verifyChain(
+    chain.price.agent,
+    'MAKE_PURCHASE',
+    factsFor(chain, chain.price),
+  );
+  el<HTMLElement>('merchResultA').innerHTML = merchantDecisionHtml(
+    'Northlight Data',
+    'READ_DATA',
+    readDecision,
+    'Merchant A accepts. The agent holds READ_DATA, so the merchant issues a 402 for 1 test CCD. Mock in this browser: no payment is taken here. The settled 1 test CCD payment on the x402 page is the live proof of this flow.',
+  );
+  el<HTMLElement>('merchResultB').innerHTML = merchantDecisionHtml(
+    'Meridian Intel',
+    'MAKE_PURCHASE',
+    buyDecision,
+    'Merchant B rejects the purchase. The agent was never granted MAKE_PURCHASE, so the merchant refuses before any payment. No 402 is issued.',
+  );
+}
+
+function initMerchants(): void {
+  el<HTMLButtonElement>('merchRunBtn').addEventListener('click', runMerchants);
+  runMerchants();
+}
+
+// ---------------------------------------------------------------------------
 // Header (mobile menu)
 // ---------------------------------------------------------------------------
 
@@ -1204,6 +1635,8 @@ function boot(): void {
         void runRogueTest();
       });
     }
+    if (page === 'attack-lab') initAttackLab();
+    if (page === 'merchants') initMerchants();
   } catch (error) {
     const banner = el<HTMLElement>('bootError');
     banner.classList.add('show');

@@ -1,0 +1,26 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Merchant Playground</h2>
+    <p>Two independent merchants, one agent, one verifier. The same price comparison agent requests from both merchants. Each merchant runs the same verification before it answers. Mock in this browser on the demo chain. No live merchant is wired up here.</p>
+    <p class="small">The agent holds READ_DATA only. It can read datasets. It cannot buy.</p>
+    <div class="stack">
+      <button class="btn-primary" id="merchRunBtn" type="button">Run both merchant checks</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Merchant A: Northlight Data</h2>
+    <p>Sells research datasets. The agent requests a dataset read.</p>
+    <div id="merchResultA"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Merchant B: Meridian Intel</h2>
+    <p>Sells premium market intelligence. The agent requests a purchase.</p>
+    <div id="merchResultB"></div>
+  </div>
+
+  <div class="panel">
+    <h2>What this proves</h2>
+    <p>Both merchants enforce authority with the same verifier, the same engine function the Verification page uses. Portability is the point: any merchant can call the verifier and get the same answer for the same passport and action. The live x402 payment on the x402 page is the settled proof that a merchant flow can complete on testnet.</p>
+  </div>

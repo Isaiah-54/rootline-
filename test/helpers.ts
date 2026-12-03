@@ -148,6 +148,7 @@ export function factsFor(
     rootAccountKeys?: string[];
     revocationDataAsOf?: string;
     registryUnavailable?: boolean;
+    rootAgentOwner?: string;
   } = {},
 ): ChainFacts {
   return {
@@ -163,6 +164,9 @@ export function factsFor(
     revocationDataAsOf: overrides.revocationDataAsOf ?? FRESH_AS_OF,
     ...(overrides.registryUnavailable !== undefined
       ? { registryUnavailable: overrides.registryUnavailable }
+      : {}),
+    ...(overrides.rootAgentOwner !== undefined
+      ? { rootAgentOwner: overrides.rootAgentOwner }
       : {}),
   };
 }

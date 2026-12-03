@@ -24,6 +24,8 @@
 import nacl from 'tweetnacl';
 import { canonicalBytes, fingerprint, passportId } from './canonical.js';
 import { passportBody } from './canonical.js';
+import { parseStrictIso8601Utc } from './dates.js';
+import { ccdToMicroCcd } from '../engine/money.js';
 import { checkAttenuation } from '../engine/attenuation.js';
 import type {
   GrantedBy,
@@ -157,8 +159,34 @@ function buildUnsignedBody(input: IssuePassportInput): PassportBody {
       throw new Error(`unknown permission: ${permission}`);
     }
   }
-  if (Date.parse(input.expiry) <= Date.parse(input.issuedAt)) {
+  // P0 fix (invalid expiration dates): Date.parse returns NaN for a bad
+  // date and NaN comparisons are false, so `expiry <= issuedAt` used to
+  // pass for malformed dates. Both timestamps must parse as strict
+  // ISO-8601 UTC, and expiry must be strictly after issuedAt.
+  const expiryMs = parseStrictIso8601Utc(input.expiry);
+  const issuedAtMs = parseStrictIso8601Utc(input.issuedAt);
+  if (expiryMs === null) {
+    throw new Error(`expiry ${input.expiry} is not a valid ISO-8601 UTC timestamp`);
+  }
+  if (issuedAtMs === null) {
+    throw new Error(`issuedAt ${input.issuedAt} is not a valid ISO-8601 UTC timestamp`);
+  }
+  if (expiryMs <= issuedAtMs) {
     throw new Error(`expiry ${input.expiry} must be after issuedAt ${input.issuedAt}`);
+  }
+  // P0 fix (spending bypass): a non-finite or sub-microCCD spend limit
+  // compares false against every amount and would let any spend through.
+  // Reject it at issuance instead of letting the verifier guess.
+  if (
+    input.constraints?.maxSpendCcd !== undefined &&
+    (typeof input.constraints.maxSpendCcd !== 'number' ||
+      !Number.isFinite(input.constraints.maxSpendCcd) ||
+      input.constraints.maxSpendCcd < 0 ||
+      ccdToMicroCcd(input.constraints.maxSpendCcd) === null)
+  ) {
+    throw new Error(
+      `maxSpendCcd ${String(input.constraints.maxSpendCcd)} must be a finite, non-negative CCD amount representable in whole microCCD`,
+    );
   }
 
   const parent = input.parent;

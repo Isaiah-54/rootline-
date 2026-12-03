@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Attack Lab · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="attack-lab">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html" aria-current="page">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Delegation Attack Lab</h2>
+    <p>Five attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. Nothing here touches the live chain. The passports are built with fresh keys on a demo chain.</p>
+    <p class="small">This is a reproducible adversarial test suite, not a real world security certification. It shows that the verifier refuses these five attacks. It does not prove that no other attack can succeed.</p>
+    <div class="stack">
+      <button class="btn-primary" id="labRunBtn" type="button">Run all scenarios</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Security scorecard</h2>
+    <p id="labScore">Not run yet. Tap Run all scenarios.</p>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario A: Privilege escalation</h2>
+    <p>A research agent tries to delegate MAKE_PURCHASE to the price comparison agent. Research never held MAKE_PURCHASE, so the child cannot receive it. The refusal happens at delegation time, before any passport is issued.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunA" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultA"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario B: Expired delegation</h2>
+    <p>The price comparison agent requests a read after its passport expiry. Authority ends at expiry, even for an action the passport once allowed.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunB" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultB"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario C: Revoked ancestor</h2>
+    <p>The human revokes the procurement passport. The research agent keeps working anyway. A revoked ancestor invalidates the whole branch below it.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunC" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultC"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario D: Passport tampering</h2>
+    <p>Someone edits a signed passport to add MAKE_PURCHASE, keeping the old signature and fingerprint. The verifier recomputes the fingerprint from the passport contents and catches the edit.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunD" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultD"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario E: Forged delegation</h2>
+    <p>An attacker signs a delegation with a key the parent never held. The passport looks well formed, but the signature does not verify against the parent agent key.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunE" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultE"></div>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the three demo agents are registered, the procurement passport fingerprint is anchored with RegisterData, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification, the Rogue Subagent Test, the Attack Lab and the Merchant Playground run on a demo chain built in this browser, using the real engine. The research and price comparison anchors are pending because their fingerprints live only in the live run browser tab on the phone.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

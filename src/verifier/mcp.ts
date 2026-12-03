@@ -22,6 +22,12 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { verifyChain, type ChainFacts } from '../engine/verify.js';
 import { checkAttenuation } from '../engine/attenuation.js';
+import { parseStrictIso8601Utc } from '../passport/dates.js';
+import {
+  checkRevocationAuthorizationShape,
+  verifyRevocationAuthorization,
+  type RevocationAuthorization,
+} from './revoke-auth.js';
 import { simulateRevocation } from '../graph/simulator.js';
 import { RegistryClient } from '../registry/client.js';
 import type {
@@ -52,6 +58,14 @@ export interface VerifierDeps {
    * revoke_delegation refuses to anchor and says so.
    */
   revocationSender?: { sender: string; signerKeyHex: string };
+  /**
+   * Nonces of revocation authorizations already spent. Created lazily
+   * by revokeDelegation when absent. Process-local: a restart clears
+   * it, but a replayed authorization can only re-revoke an already
+   * revoked passport (revocation is permanent), and every authorization
+   * also carries a short expiry.
+   */
+  usedRevocationNonces?: Set<string>;
 }
 
 /**
@@ -112,6 +126,14 @@ export const tokenAddressSchema = z.object({
   tokenId: z.string().min(1),
 });
 
+/** Zod schema for a signed revocation authorization (src/verifier/revoke-auth.ts). */
+export const revocationAuthorizationSchema = z.object({
+  publicKey: z.string().min(1),
+  signature: z.string().min(1),
+  nonce: z.string().min(1).max(128),
+  expiry: z.string().min(1),
+});
+
 /** Zod schema for a full Authority Passport (ARCHITECTURE.md section 3.1). */
 export const passportSchema = z.object({
   version: z.literal('rootline/1'),
@@ -170,6 +192,8 @@ export type VerifierError = {
     | 'REGISTRY_UNAVAILABLE'
     | 'PASSPORT_NOT_FOUND'
     | 'NOT_AUTHORISED'
+    | 'INVALID_AUTHORIZATION'
+    | 'REPLAYED_AUTHORIZATION'
     | 'ANCHOR_FAILED';
   explanation: string;
 };
@@ -362,6 +386,12 @@ export async function verifyAuthority(
       }
       const record = await client.getAgent(passport.agent);
       facts.registryStatus.set(passport.agent.tokenId, record.status);
+      // P0 fix (authority-root ownership): the registry owner of the
+      // root agent is a fact independent of the passport's own claims,
+      // and the engine requires it to be the root principal.
+      if (passport.fingerprint === root.fingerprint) {
+        facts.rootAgentOwner = record.owner;
+      }
     }
     facts.rootAccountKeys = await client.getAccountKeys(root.rootPrincipal);
   } catch {
@@ -395,7 +425,9 @@ function narrowedVsParent(child: Passport, parent: Passport): string[] {
       narrowed.push(`added prohibition ${prohibition}`);
     }
   }
-  if (Date.parse(child.expiry) < Date.parse(parent.expiry)) {
+  const childExpiryMs = parseStrictIso8601Utc(child.expiry);
+  const parentExpiryMs = parseStrictIso8601Utc(parent.expiry);
+  if (childExpiryMs !== null && parentExpiryMs !== null && childExpiryMs < parentExpiryMs) {
     narrowed.push(`expiry shortened to ${child.expiry}`);
   }
   const parentSpend = parent.constraints?.maxSpendCcd;
@@ -473,7 +505,11 @@ export async function traceAuthority(
     let status: ChainHop['status'] = 'valid';
     if (revoked.has(passport.fingerprint)) {
       status = 'revoked';
-    } else if (Date.parse(nowIso) >= Date.parse(passport.expiry)) {
+    } else if (
+      // Fail closed on display too: an unparseable expiry reads as expired.
+      parseStrictIso8601Utc(passport.expiry) === null ||
+      parseStrictIso8601Utc(nowIso)! >= parseStrictIso8601Utc(passport.expiry)!
+    ) {
       status = 'expired';
     } else if (chain.slice(index + 1).some((ancestor) => revoked.has(ancestor.fingerprint))) {
       status = 'invalidated-by-ancestor';
@@ -510,19 +546,35 @@ export function checkAttenuationRequest(
 }
 
 /**
- * revoke_delegation: authorisation first (ARCHITECTURE.md section 8.2) —
- * the revoker must be the passport's granter (the human account that
- * granted a root passport, or the parent agent token id that granted a
- * delegated passport) or the root principal. Anything else is refused
- * without anchoring anything. Then anchor the revocation record and
- * return the transaction hash plus the blast radius.
+ * revoke_delegation: cryptographic authorisation first (ARCHITECTURE.md
+ * section 8.2, P0 fix) — the caller supplies a `revoker` identity AND a
+ * signed authorization (src/verifier/revoke-auth.ts) bound to this
+ * passport fingerprint, this reason, a one-time nonce and an expiry.
+ * A bare revoker string is a claim, not proof, and is never trusted on
+ * its own.
+ *
+ * - Human revocations (revoker is the granter account or the root
+ *   principal) must be signed by a key listed on that Concordium
+ *   account, resolved through the registry client.
+ * - Agent revocations (revoker is the granting agent's token id) must
+ *   be signed by the granting agent's key: the parent passport's
+ *   agentPublicKey.
+ * - A nonce the verifier has already seen is rejected as a replay.
+ * - Only after the signature, expiry and nonce all check out is the
+ *   revocation record anchored, and only then is the nonce spent.
+ * Anything else is refused without anchoring anything.
  */
 export async function revokeDelegation(
   deps: VerifierDeps,
-  input: { passportFingerprint: string; reason: string; revoker: string },
+  input: {
+    passportFingerprint: string;
+    reason: string;
+    revoker: string;
+    authorization: RevocationAuthorization;
+  },
 ): Promise<RevokeSuccess | VerifierError> {
   const { client, passports, revocationSender } = deps;
-  const { passportFingerprint, reason, revoker } = input;
+  const { passportFingerprint, reason, revoker, authorization } = input;
 
   const passport = passports.get(passportFingerprint);
   if (!passport) {
@@ -538,6 +590,57 @@ export async function revokeDelegation(
       explanation:
         `Revoker ${revoker} is not the granter (${granter}) or the root principal ` +
         `(${passport.rootPrincipal}) of passport ${passportFingerprint}. No revocation was anchored.`,
+    };
+  }
+
+  // The revoker string is a claim; the authorization is the proof.
+  const nowIso = new Date().toISOString();
+  const shapeError = checkRevocationAuthorizationShape(authorization, nowIso);
+  if (shapeError !== null) {
+    return { error: 'INVALID_AUTHORIZATION', explanation: `Revocation authorization rejected: ${shapeError}. No revocation was anchored.` };
+  }
+  const authInput = { passportFingerprint, reason, nonce: authorization.nonce, expiry: authorization.expiry };
+
+  const usedNonces = deps.usedRevocationNonces ?? (deps.usedRevocationNonces = new Set<string>());
+  if (usedNonces.has(authorization.nonce)) {
+    return { error: 'REPLAYED_AUTHORIZATION', explanation: `Revocation authorization nonce ${authorization.nonce} has already been used. No revocation was anchored.` };
+  }
+
+  const isHumanRevoker = revoker === passport.rootPrincipal || passport.grantedBy.kind === 'human';
+  let signatureOk = false;
+  if (isHumanRevoker) {
+    // Human path: the signer key must be listed on the revoker's
+    // Concordium account, resolved from the registry, not from the
+    // caller's say-so.
+    let accountKeys: string[];
+    try {
+      accountKeys = await client.getAccountKeys(revoker);
+    } catch {
+      return {
+        error: 'REGISTRY_UNAVAILABLE',
+        explanation: `The registry could not be reached to resolve the account keys for ${revoker}. Failing closed; no revocation was anchored.`,
+      };
+    }
+    signatureOk = accountKeys.some((key) =>
+      verifyRevocationAuthorization(authInput, authorization, key),
+    );
+  } else {
+    // Agent path: the signer key must be the granting agent's key.
+    const parent = passport.parentPassportHash === null ? undefined : passports.get(passport.parentPassportHash);
+    if (!parent) {
+      return {
+        error: 'NOT_AUTHORISED',
+        explanation: `Revoker ${revoker} is the granting agent of passport ${passportFingerprint}, but the parent passport is not held by the verifier, so the granting key cannot be resolved. No revocation was anchored.`,
+      };
+    }
+    signatureOk = verifyRevocationAuthorization(authInput, authorization, parent.agentPublicKey);
+  }
+  if (!signatureOk) {
+    return {
+      error: 'INVALID_AUTHORIZATION',
+      explanation:
+        `Revocation authorization signature does not verify for revoker ${revoker} on passport ${passportFingerprint}. ` +
+        `A caller-supplied revoker address is not proof of authority. No revocation was anchored.`,
     };
   }
 
@@ -564,6 +667,10 @@ export async function revokeDelegation(
     const message = error instanceof Error ? error.message : String(error);
     return { error: 'ANCHOR_FAILED', explanation: `Anchoring the revocation failed: ${message}` };
   }
+
+  // The revocation is anchored: spend the nonce so the authorization
+  // can never be replayed.
+  usedNonces.add(authorization.nonce);
 
   let affectedDescendants: RevokeSuccess['affectedDescendants'] = [];
   try {
@@ -680,16 +787,19 @@ export function createVerifierServer(deps: VerifierDeps): McpServer {
     {
       title: 'Revoke delegation',
       description:
-        'Revoke a delegation. The revoker must be the passport granter or the root principal; otherwise the call is refused without anchoring. On success anchors the section 8.2 revocation record and returns the transaction hash plus the affected descendants.',
+        'Revoke a delegation. The revoker must be the passport granter or the root principal, AND must prove it with a signed revocation authorization (Ed25519 signature over the passport fingerprint, reason, a one-time nonce and an expiry). A bare revoker string is a claim, not proof: human revocations must be signed by a key on the revoker Concordium account, agent revocations by the granting agent key. Reused nonces and expired authorizations are refused. On success anchors the section 8.2 revocation record and returns the transaction hash plus the affected descendants.',
       inputSchema: {
         passportFingerprint: z.string().describe('Fingerprint of the passport to revoke'),
         reason: z.string().describe('Short reason for the revocation'),
         revoker: z.string().describe('Account address or agent token id of the revoker'),
+        authorization: revocationAuthorizationSchema.describe(
+          'Signed revocation authorization: {publicKey, signature, nonce, expiry}. The signature covers the passport fingerprint, reason, nonce and expiry.',
+        ),
       },
     },
-    async ({ passportFingerprint, reason, revoker }) => {
+    async ({ passportFingerprint, reason, revoker, authorization }) => {
       try {
-        const result = await revokeDelegation(deps, { passportFingerprint, reason, revoker });
+        const result = await revokeDelegation(deps, { passportFingerprint, reason, revoker, authorization });
         return textResult(result, isVerifierError(result));
       } catch (error) {
         return errorResult(error);

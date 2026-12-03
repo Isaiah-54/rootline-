@@ -342,9 +342,11 @@
           fingerprint as on-chain metadata, and asks the wallet to sign the human root
           passport. It runs over the wallet session above — <strong>no new pairing</strong>.
           The run does <strong>not</strong> send separate RegisterData anchor transactions:
-          this wallet cannot send that transaction type over WalletConnect, so the anchors
-          are left out entirely. Nothing is lost — each passport fingerprint is already on
-          chain as token metadata from the link step.
+          this wallet cannot send that transaction type over WalletConnect, so the run leaves
+          the anchors out. Each passport fingerprint is already on chain as token metadata
+          from the link step. The procurement anchor was sent afterwards by the facilitator
+          account and is on chain now; the research and price comparison anchors are still
+          pending because their fingerprints live only in this browser tab.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
@@ -1305,7 +1307,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run because this wallet cannot send them — it does not support the RegisterData transaction type over WalletConnect. Each passport fingerprint is already on chain as token metadata from the link step, so nothing is lost.';
+        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run because this wallet cannot send them: it does not support the RegisterData transaction type over WalletConnect. Each passport fingerprint is already on chain as token metadata from the link step. The procurement anchor was sent afterwards by the facilitator account and is on chain now. The research and price comparison anchors are still pending.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -1865,8 +1867,8 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. No RegisterData anchors were sent — this wallet cannot send that transaction type over WalletConnect, so they were left out; each fingerprint is already on chain as token metadata from the link step. The full record is below.');
-              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out — the wallet cannot send them.');
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors because this wallet cannot send that transaction type over WalletConnect. The procurement anchor was sent afterwards by the facilitator account and is on chain now; the research and price comparison anchors are still pending. The full record is below.');
+              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. Procurement anchor sent afterwards by the facilitator.');
               renderResults(result);
             }
           }).catch(function (err) {

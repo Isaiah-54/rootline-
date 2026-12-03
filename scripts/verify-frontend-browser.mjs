@@ -3,12 +3,13 @@
  *
  * The frontend is a multi page site (app/index.html, app/graph.html,
  * app/delegation.html, app/verification.html, app/x402.html,
- * app/rogue-test.html) sharing one header, one footer, one stylesheet
+ * app/rogue-test.html, app/attack-lab.html, app/merchants.html) sharing one header, one footer, one stylesheet
  * and one bundle. This script serves app/ over HTTP, loads every page
  * at desktop 1280 and phone 390 widths, and exercises the flows:
- * dashboard live state, authority graph, a delegation issue and a
+ * dashboard live state and CTAs, authority graph, a delegation issue and a
  * delegation denial, the demo chain carrying across pages, verification
- * verdicts, the x402 payment, the Rogue Subagent Test end to end, and
+ * verdicts, the x402 payment, the Rogue Subagent Test end to end, the
+ * Attack Lab scenarios, the Merchant Playground decisions, and
  * header navigation (including the mobile menu).
  *
  * Playwright is loaded from the genesis project's node_modules (read only);
@@ -44,6 +45,8 @@ const PAGES = [
   { url: '/verification.html', name: 'verify', label: 'Verification' },
   { url: '/x402.html', name: 'x402', label: 'x402' },
   { url: '/rogue-test.html', name: 'demo', label: 'Rogue test' },
+  { url: '/attack-lab.html', name: 'attack-lab', label: 'Attack Lab' },
+  { url: '/merchants.html', name: 'merchants', label: 'Merchants' },
 ];
 
 const server = createServer(async (req, res) => {
@@ -83,7 +86,7 @@ async function checkPageShell(page, def) {
   check(`${def.name}: header present`, (await page.locator('.site-header').count()) === 1);
   check(`${def.name}: footer present`, (await page.locator('.site-footer').count()) === 1);
   const navLinks = await page.locator('.site-header nav a').count();
-  check(`${def.name}: header has 6 nav links`, navLinks === 6, `${navLinks} links`);
+  check(`${def.name}: header has 8 nav links`, navLinks === 8, `${navLinks} links`);
   const current = await page.locator('.site-header nav a[aria-current="page"]').count();
   check(`${def.name}: current page highlighted`, current === 1);
   const currentLabel = await page.locator('.site-header nav a[aria-current="page"]').textContent();
@@ -124,7 +127,20 @@ async function main() {
   check('dashboard shows 1704 metadata pending', cardText?.includes('Metadata pending') ?? false);
   const rootText = await page.locator('#rootKv').textContent();
   check('dashboard shows human root account', rootText?.includes('2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8') ?? false);
-  check('dashboard shows facilitator balance', rootText?.includes('94.44 CCD') ?? false);
+  // The facilitator balance is live testnet data and drifts as the
+  // facilitator pays gas, so check for the label and a CCD value
+  // rather than one exact balance.
+  check('dashboard shows facilitator balance', (rootText?.includes('Facilitator balance') ?? false) && (rootText?.includes('CCD') ?? false), rootText?.slice(0, 120) ?? '');
+
+  // Dashboard CTAs: three prominent action buttons near the top.
+  const ctaCount = await page.locator('.cta-row a.btn').count();
+  check('dashboard has 3 CTA buttons', ctaCount === 3, `${ctaCount} buttons`);
+  const ctaText = await page.locator('.cta-row').textContent();
+  check('CTA 1 explores the interactive demo', ctaText?.includes('Explore the interactive demo') ?? false);
+  check('CTA 2 runs the Rogue Subagent Test', ctaText?.includes('Run the Rogue Subagent Test') ?? false);
+  check('CTA 3 connects wallet for the live testnet demo', ctaText?.includes('Connect wallet for the live testnet demo') ?? false);
+  const ctaHrefs = await page.locator('.cta-row a.btn').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+  check('CTA targets are graph, rogue test and live run', ctaHrefs[0] === './graph.html' && ctaHrefs[1] === './rogue-test.html' && ctaHrefs[2] === '../index.html', ctaHrefs.join(', '));
 
   // Authority graph.
   await page.goto(`http://127.0.0.1:${PORT}/graph.html`, { waitUntil: 'networkidle' });
@@ -229,6 +245,38 @@ async function main() {
   check('rogue test step 4 is ACTION_NOT_PERMITTED', demoText?.includes('ACTION_NOT_PERMITTED') ?? false);
   check('rogue test step 6 is REVOKED_ANCESTOR', demoText?.includes('REVOKED_ANCESTOR') ?? false);
   check('rogue test completion banner', demoText?.includes('zero permission escalation') ?? false);
+
+  // Attack Lab: scenarios auto run on load, each ending in its denial.
+  await page.goto(`http://127.0.0.1:${PORT}/attack-lab.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[6]);
+  const labScore = await page.locator('#labScore').textContent();
+  check('attack lab scorecard shows 5 of 5 blocked', labScore?.includes('5 of 5') ?? false, labScore ?? '');
+  const labText = await page.locator('main').textContent();
+  check('attack lab A is PERMISSION_EXCEEDS_PARENT', labText?.includes('PERMISSION_EXCEEDS_PARENT') ?? false);
+  check('attack lab B is EXPIRED', labText?.includes('EXPIRED') ?? false);
+  check('attack lab C is REVOKED_ANCESTOR', labText?.includes('REVOKED_ANCESTOR') ?? false);
+  check('attack lab D is FINGERPRINT_MISMATCH', labText?.includes('FINGERPRINT_MISMATCH') ?? false);
+  check('attack lab E is BAD_SIGNATURE', labText?.includes('BAD_SIGNATURE') ?? false);
+  const labBlocked = await page.locator('.lab-card .badge:text-is("Blocked")').count();
+  check('attack lab shows 5 Blocked badges', labBlocked === 5, `${labBlocked} Blocked badges`);
+  check('attack lab states it is not a certification', labText?.includes('not a real world security certification') ?? false);
+  // Re-running one scenario keeps its denial.
+  await page.click('#labRunD');
+  await page.waitForTimeout(300);
+  const labD = await page.locator('#labResultD').textContent();
+  check('attack lab D still denies after re-run', labD?.includes('FINGERPRINT_MISMATCH') ?? false);
+
+  // Merchant Playground: same agent, Merchant A accepts, Merchant B rejects.
+  await page.goto(`http://127.0.0.1:${PORT}/merchants.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[7]);
+  const merchA = await page.locator('#merchResultA').textContent();
+  check('merchant A accepts the read', merchA?.includes('ALLOW') ?? false, merchA?.slice(0, 80) ?? '');
+  const merchB = await page.locator('#merchResultB').textContent();
+  check('merchant B rejects the purchase', merchB?.includes('ACTION_NOT_PERMITTED') ?? false, merchB?.slice(0, 80) ?? '');
+  const merchText = await page.locator('main').textContent();
+  check('merchants labelled mock in this browser', merchText?.includes('Mock in this browser') ?? false);
 
   // Header navigation works: click a nav link and land on that page.
   await page.click('.site-header nav a[href="./verification.html"]');

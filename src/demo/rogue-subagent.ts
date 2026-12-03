@@ -36,6 +36,8 @@ import { readFileSync } from 'node:fs';
 import nacl from 'tweetnacl';
 import { buildGraph, simulateRevocation } from '../graph/simulator.js';
 import { canonicalBytes, fingerprint, passportId, passportBody } from '../passport/canonical.js';
+import { parseStrictIso8601Utc } from '../passport/dates.js';
+import { isValidSpendLimit } from '../engine/money.js';
 import type {
   Passport,
   Permission,
@@ -271,7 +273,15 @@ function localCheckAttenuation(parent: Passport, child: Passport): AttenuationFa
       return { rule: 'prohibited superset', reason: 'PROHIBITION_REMOVED', detail: `${permission} prohibition removed` };
     }
   }
-  if (Date.parse(child.expiry) > Date.parse(parent.expiry)) {
+  // Fallback mirror only (the real engine is preferred whenever it
+  // imports). Same P0 fail-closed rules as src/engine/attenuation.ts:
+  // an unparseable expiry or an invalid spend limit denies, never passes.
+  const childExpiryMs = parseStrictIso8601Utc(child.expiry);
+  const parentExpiryMs = parseStrictIso8601Utc(parent.expiry);
+  if (childExpiryMs === null || parentExpiryMs === null) {
+    return { rule: 'expiry', reason: 'INVALID_DATE', detail: 'expiry is not a valid ISO-8601 UTC timestamp' };
+  }
+  if (childExpiryMs > parentExpiryMs) {
     return { rule: 'expiry', reason: 'EXPIRY_EXCEEDS_PARENT', detail: 'child expiry is later than parent expiry' };
   }
   if (child.depth !== parent.depth + 1) {
@@ -288,6 +298,12 @@ function localCheckAttenuation(parent: Passport, child: Passport): AttenuationFa
   }
   const parentSpend = parent.constraints?.maxSpendCcd;
   const childSpend = child.constraints?.maxSpendCcd;
+  if (
+    (parentSpend !== undefined && !isValidSpendLimit(parentSpend)) ||
+    (childSpend !== undefined && !isValidSpendLimit(childSpend))
+  ) {
+    return { rule: 'spend limit', reason: 'INVALID_SPEND_LIMIT', detail: 'spend limit is not a finite, non-negative CCD amount' };
+  }
   if (parentSpend !== undefined && (childSpend === undefined || childSpend > parentSpend)) {
     return { rule: 'spend limit', reason: 'SPEND_LIMIT_EXCEEDED', detail: 'child spend limit exceeds parent spend limit' };
   }
@@ -388,7 +404,17 @@ function localVerifyChain(
       if (i === 0) return deny('REVOKED', 'This passport has a revocation record.', passport.fingerprint);
       return deny('REVOKED_ANCESTOR', 'A passport above the leaf has a revocation record. The whole branch is invalid.', passport.fingerprint);
     }
-    if (Date.parse(nowIso) > Date.parse(passport.expiry)) {
+    // Fallback mirror only: an unparseable expiry denies (INVALID_DATE),
+    // never passes the way a NaN Date.parse comparison used to.
+    const expiryMs = parseStrictIso8601Utc(passport.expiry);
+    if (expiryMs === null) {
+      return deny('INVALID_DATE', 'A passport in the chain has an expiry that is not a valid ISO-8601 UTC timestamp.', passport.fingerprint);
+    }
+    const nowMs = parseStrictIso8601Utc(nowIso);
+    if (nowMs === null) {
+      return deny('STALE_REVOCATION_DATA', 'The verifier clock is not a valid ISO-8601 UTC timestamp.', passport.fingerprint);
+    }
+    if (nowMs > expiryMs) {
       return deny('EXPIRED', 'A passport in the chain is past its expiry.', passport.fingerprint);
     }
   }
@@ -412,7 +438,11 @@ function localVerifyChain(
   if (leaf.prohibited.includes(action as Permission)) {
     return deny('ACTION_PROHIBITED', `The agent was never granted ${action}. It is on the prohibited list.`, leaf.fingerprint);
   }
-  const ageSec = (Date.parse(nowIso) - Date.parse(facts.revocationDataAsOf)) / 1000;
+  const asOfMs = parseStrictIso8601Utc(facts.revocationDataAsOf);
+  if (asOfMs === null) {
+    return deny('STALE_REVOCATION_DATA', 'Revocation data timestamp is not a valid ISO-8601 UTC timestamp.', leaf.fingerprint);
+  }
+  const ageSec = (parseStrictIso8601Utc(nowIso)! - asOfMs) / 1000;
   if (ageSec > maxAgeSec) {
     return deny('STALE_REVOCATION_DATA', 'Revocation data is older than the freshness window.', leaf.fingerprint);
   }

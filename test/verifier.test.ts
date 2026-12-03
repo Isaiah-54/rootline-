@@ -33,6 +33,7 @@ import {
   type PassportSource,
   type VerifierDeps,
 } from '../src/verifier/mcp.js';
+import { signRevocationAuthorization } from '../src/verifier/revoke-auth.js';
 import { registerVerifierRoutes } from '../src/verifier/rest.js';
 
 const REGISTRY = { index: 12802, subindex: 0 };
@@ -155,7 +156,7 @@ interface MockSetup {
   anchorRevocationCalls: RevocationRecord[];
 }
 
-function buildMockDeps(): MockSetup {
+function buildMockDeps(rootOwner: string = ROOT_PRINCIPAL): MockSetup {
   const { root, research, price } = buildChain();
   const byFingerprint = new Map([root, research, price].map((p) => [p.fingerprint, p]));
   const passports: PassportSource = {
@@ -168,7 +169,7 @@ function buildMockDeps(): MockSetup {
   const client = {
     getAgent: async (token: TokenAddress) => ({
       token,
-      owner: ROOT_PRINCIPAL,
+      owner: rootOwner,
       status: 'active' as const,
     }),
     getAccountKeys: async (_account: string) => [human.publicKey],
@@ -192,6 +193,30 @@ function buildMockDeps(): MockSetup {
     revocations,
     anchorRevocationCalls,
   };
+}
+
+/**
+ * Sign a revocation authorization for `fingerprint`/`reason` with a
+ * keypair. Nonces are unique per call so tests never trip the replay
+ * guard on each other; expiry is 5 minutes out, inside the 600s TTL.
+ */
+let authNonceCounter = 0;
+function signAuth(
+  fingerprint: string,
+  reason: string,
+  signer: { secretKey: Uint8Array },
+  overrides: { nonce?: string; expiry?: string } = {},
+) {
+  authNonceCounter += 1;
+  return signRevocationAuthorization(
+    {
+      passportFingerprint: fingerprint,
+      reason,
+      nonce: overrides.nonce ?? `test-nonce-${authNonceCounter}`,
+      expiry: overrides.expiry ?? new Date(Date.now() + 300_000).toISOString(),
+    },
+    signer.secretKey,
+  );
 }
 
 /** Call one MCP tool over an in-memory transport and parse its JSON text result. */
@@ -332,10 +357,14 @@ describe('revoke_delegation (MCP)', () => {
   test('refuses a revoker who is neither the granter nor the root principal', async () => {
     const { deps, anchorRevocationCalls } = buildMockDeps();
     const { research } = buildChain();
+    const stranger = nacl.sign.keyPair();
+    // Even a properly signed authorization from a stranger fails: the
+    // revoker is not the granter or the root principal.
     const result = await mcpCall(deps, 'revoke_delegation', {
       passportFingerprint: research.fingerprint,
       reason: 'rogue subagent',
       revoker: '3SomebodyElse00000000000000000000000000000001',
+      authorization: signAuth(research.fingerprint, 'rogue subagent', stranger),
     });
     expect(result.error).toBe('NOT_AUTHORISED');
     expect(anchorRevocationCalls).toHaveLength(0);
@@ -348,6 +377,7 @@ describe('revoke_delegation (MCP)', () => {
       passportFingerprint: research.fingerprint,
       reason: 'rogue subagent',
       revoker: ROOT_PRINCIPAL,
+      authorization: signAuth(research.fingerprint, 'rogue subagent', human),
     });
     expect(result.transactionHash).toMatch(/^mock_tx_revoke_/);
     expect(anchorRevocationCalls).toHaveLength(1);
@@ -364,9 +394,116 @@ describe('revoke_delegation (MCP)', () => {
       passportFingerprint: price.fingerprint,
       reason: 'no longer needed',
       revoker: RESEARCH.tokenId,
+      authorization: signAuth(price.fingerprint, 'no longer needed', researchKeys),
     });
     expect(result.transactionHash).toMatch(/^mock_tx_revoke_/);
     expect(result.affectedDescendants).toEqual([]);
+  });
+
+  test('refuses a revocation whose authorization is signed by the wrong key', async () => {
+    const { deps, anchorRevocationCalls } = buildMockDeps();
+    const { research } = buildChain();
+    const stranger = nacl.sign.keyPair();
+    // Claims the root principal, signs with a stranger key: the key is
+    // not on the root principal account, so the proof fails.
+    const result = await mcpCall(deps, 'revoke_delegation', {
+      passportFingerprint: research.fingerprint,
+      reason: 'rogue subagent',
+      revoker: ROOT_PRINCIPAL,
+      authorization: signAuth(research.fingerprint, 'rogue subagent', stranger),
+    });
+    expect(result.error).toBe('INVALID_AUTHORIZATION');
+    expect(anchorRevocationCalls).toHaveLength(0);
+  });
+
+  test('refuses a revocation whose authorization was signed for a different reason', async () => {
+    const { deps, anchorRevocationCalls } = buildMockDeps();
+    const { research } = buildChain();
+    // Signed for 'typo fix', presented with reason 'rogue subagent':
+    // the signature is bound to the reason, so it does not verify.
+    const result = await mcpCall(deps, 'revoke_delegation', {
+      passportFingerprint: research.fingerprint,
+      reason: 'rogue subagent',
+      revoker: ROOT_PRINCIPAL,
+      authorization: signAuth(research.fingerprint, 'typo fix', human),
+    });
+    expect(result.error).toBe('INVALID_AUTHORIZATION');
+    expect(anchorRevocationCalls).toHaveLength(0);
+  });
+
+  test('refuses a revocation whose authorization has expired', async () => {
+    const { deps, anchorRevocationCalls } = buildMockDeps();
+    const { research } = buildChain();
+    const result = await mcpCall(deps, 'revoke_delegation', {
+      passportFingerprint: research.fingerprint,
+      reason: 'rogue subagent',
+      revoker: ROOT_PRINCIPAL,
+      authorization: signAuth(research.fingerprint, 'rogue subagent', human, {
+        expiry: new Date(Date.now() - 1000).toISOString(),
+      }),
+    });
+    expect(result.error).toBe('INVALID_AUTHORIZATION');
+    expect(anchorRevocationCalls).toHaveLength(0);
+  });
+
+  test('refuses a replayed authorization nonce', async () => {
+    const { deps, anchorRevocationCalls } = buildMockDeps();
+    const { research } = buildChain();
+    const authorization = signAuth(research.fingerprint, 'rogue subagent', human, {
+      nonce: 'replay-me-once',
+    });
+    const first = await mcpCall(deps, 'revoke_delegation', {
+      passportFingerprint: research.fingerprint,
+      reason: 'rogue subagent',
+      revoker: ROOT_PRINCIPAL,
+      authorization,
+    });
+    expect(first.transactionHash).toMatch(/^mock_tx_revoke_/);
+    const second = await mcpCall(deps, 'revoke_delegation', {
+      passportFingerprint: research.fingerprint,
+      reason: 'rogue subagent',
+      revoker: ROOT_PRINCIPAL,
+      authorization,
+    });
+    expect(second.error).toBe('REPLAYED_AUTHORIZATION');
+    expect(anchorRevocationCalls).toHaveLength(1);
+  });
+
+  test('a bare revoker string with no authorization is rejected, not trusted', async () => {
+    const { deps, anchorRevocationCalls } = buildMockDeps();
+    const { research } = buildChain();
+    // The MCP schema now requires the authorization object; the call
+    // either fails schema validation or returns an error — either way
+    // nothing is anchored on a bare revoker claim.
+    let result: { transactionHash?: string } | undefined;
+    let threw = false;
+    try {
+      result = await mcpCall(deps, 'revoke_delegation', {
+        passportFingerprint: research.fingerprint,
+        reason: 'rogue subagent',
+        revoker: ROOT_PRINCIPAL,
+      });
+    } catch {
+      threw = true;
+    }
+    expect(threw || result?.transactionHash === undefined).toBe(true);
+    expect(anchorRevocationCalls).toHaveLength(0);
+  });
+});
+
+describe('verify_authority root ownership (MCP)', () => {
+  test('DENY ROOT_OWNER_MISMATCH when the registry owner is not the root principal', async () => {
+    const { deps } = buildMockDeps('3DifferentOwner00000000000000000000000000000001');
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('DENY');
+    expect(result.reason).toBe('ROOT_OWNER_MISMATCH');
+    expect(result.explanation).toContain('3DifferentOwner00000000000000000000000000000001');
+  });
+
+  test('ALLOW when the registry owner is the root principal', async () => {
+    const { deps } = buildMockDeps();
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('ALLOW');
   });
 });
 
@@ -429,13 +566,23 @@ describe('REST mirror', () => {
       expect(attenuation.json.pass).toBe(false);
       expect(attenuation.json.reason).toBe('PERMISSION_EXCEEDS_PARENT');
 
+      const stranger = nacl.sign.keyPair();
       const wrongRevoker = await postJson(url, '/revoke-delegation', {
         passportFingerprint: research.fingerprint,
         reason: 'rogue subagent',
         revoker: '3SomebodyElse00000000000000000000000000000001',
+        authorization: signAuth(research.fingerprint, 'rogue subagent', stranger),
       });
       expect(wrongRevoker.status).toBe(403);
       expect(wrongRevoker.json.error).toBe('NOT_AUTHORISED');
+
+      const missingAuth = await postJson(url, '/revoke-delegation', {
+        passportFingerprint: research.fingerprint,
+        reason: 'rogue subagent',
+        revoker: ROOT_PRINCIPAL,
+      });
+      expect(missingAuth.status).toBe(400);
+      expect(missingAuth.json.error).toBe('INVALID_INPUT');
 
       const simulated = await postJson(url, '/simulate-revocation', {
         passportFingerprint: research.fingerprint,

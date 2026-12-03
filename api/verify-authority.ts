@@ -1,0 +1,182 @@
+/**
+ * Public verifier endpoint (P0 fix: public verifier path).
+ *
+ * A hosted REST endpoint for the ROOTLINE verifier, so anyone can check
+ * an agent's authority without running the MCP server: POST
+ * /api/verify-authority with {agent, action, amountCcd?, passports}.
+ * The MCP server stays the agent-facing interface; this endpoint is the
+ * independently accessible one, and it answers from the same engine
+ * (src/engine/verify.ts), so a REST decision and an MCP decision for
+ * the same input are the same decision.
+ *
+ * How each fact is resolved against an independently verifiable source:
+ * - Fingerprints and signatures: recomputed and re-verified by the
+ *   engine from the passports supplied in the request body. A tampered
+ *   passport fails FINGERPRINT_MISMATCH or BAD_SIGNATURE; the endpoint
+ *   never trusts a fingerprint or a signature it is handed.
+ * - Registry status and root-agent ownership: live reads from the
+ *   Concordium testnet registry through RegistryClient.getAgent
+ *   (node invokeContract, indexer REST fallback). The engine requires
+ *   the root agent's registry owner to be the root principal.
+ * - Anchors and revocations: live reads through
+ *   RegistryClient.hasAnchor / getRevocation, scanning the root
+ *   principal's account transactions through the wallet proxy for a
+ *   RegisterData transaction carrying the fingerprint.
+ * - Root account keys: live read through RegistryClient.getAccountKeys.
+ * - Freshness: revocationDataAsOf is the verifier's own clock at
+ *   request time, so the engine's 600s freshness window always holds
+ *   for data fetched in this request.
+ *
+ * The passport chain is supplied by the caller (leaf first, root last):
+ * there is no hosted passport store, and the endpoint never trusts a
+ * store it does not control. A verification DENY is a successful answer
+ * (200), not an error: only malformed input (400) or a registry that
+ * cannot be reached (502) changes the status.
+ *
+ * Deployment: Vercel picks this file up automatically as a serverless
+ * function at /api/verify-authority (see vercel.json; no extra config).
+ * NOT YET LIVE: this code has not been deployed. Turning it on is a
+ * `vercel deploy` (or a push, once the repo is connected to Vercel) —
+ * no environment variables are needed, the function only reads the
+ * public testnet endpoints. Do not claim a live URL until that deploy
+ * has happened and the health check below has been hit.
+ */
+import { z } from 'zod';
+import { RegistryClient } from '../src/registry/client.js';
+import { verifyChain } from '../src/engine/verify.js';
+import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
+import type { Passport, TokenAddress } from '../src/passport/types.js';
+
+/** The chain-reading surface the handler needs from a registry client. */
+export interface PublicVerifierClient {
+  getAgent(token: TokenAddress): Promise<{
+    owner: string;
+    status: 'active' | 'revoked';
+  }>;
+  hasAnchor(fingerprint: string, sender?: string): Promise<boolean>;
+  getRevocation(
+    fingerprint: string,
+    sender?: string,
+  ): Promise<{ revokedBy: string; revokedAt: string } | null>;
+  getAccountKeys(accountAddress: string): Promise<string[]>;
+}
+
+const verifyAuthorityBody = z.object({
+  agent: tokenAddressSchema,
+  action: z.string().min(1),
+  amountCcd: z.number().optional(),
+  passports: z.array(passportSchema).min(1),
+});
+
+/** Minimal request/response shape of a Vercel serverless function. */
+export interface PublicVerifierRequest {
+  method?: string;
+  body?: unknown;
+  query?: Record<string, string | string[] | undefined>;
+}
+
+export interface PublicVerifierResponse {
+  status(code: number): PublicVerifierResponse;
+  json(body: unknown): void;
+  setHeader(name: string, value: string): void;
+  end(): void;
+}
+
+export function createPublicVerifyHandler(
+  client: PublicVerifierClient,
+): (req: PublicVerifierRequest, res: PublicVerifierResponse) => Promise<void> {
+  return async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    if (req.method === 'GET') {
+      res.status(200).json({
+        service: 'rootline-public-verifier',
+        status: 'ok',
+        network: 'concordium-testnet',
+        registryContract: { index: 12802, subindex: 0 },
+        verify: 'POST /api/verify-authority with {agent, action, amountCcd?, passports} (passports leaf first, root last)',
+        sources:
+          'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal account transactions.',
+      });
+      return;
+    }
+
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'METHOD_NOT_ALLOWED', explanation: 'Use GET for status or POST to verify authority.' });
+      return;
+    }
+
+    const parsed = verifyAuthorityBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'INVALID_INPUT',
+        explanation: 'Request body failed validation.',
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    const { agent, action, amountCcd, passports } = parsed.data;
+    const chain = passports as Passport[];
+    const root = chain[chain.length - 1]!;
+    const nowIso = new Date().toISOString();
+
+    try {
+      const anchors = new Map<string, boolean>();
+      const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
+      const registryStatus = new Map<string, 'active' | 'revoked'>();
+      let rootAgentOwner: string | undefined;
+      for (const passport of chain) {
+        anchors.set(passport.fingerprint, await client.hasAnchor(passport.fingerprint, root.rootPrincipal));
+        const revocation = await client.getRevocation(passport.fingerprint, root.rootPrincipal);
+        if (revocation) {
+          revocations.set(passport.fingerprint, {
+            revokedBy: revocation.revokedBy,
+            revokedAt: revocation.revokedAt,
+          });
+        }
+        const record = await client.getAgent(passport.agent);
+        registryStatus.set(passport.agent.tokenId, record.status);
+        if (passport.fingerprint === root.fingerprint) rootAgentOwner = record.owner;
+      }
+      const rootAccountKeys = await client.getAccountKeys(root.rootPrincipal);
+      const decision = verifyChain(
+        agent,
+        action,
+        {
+          chain,
+          anchors,
+          revocations,
+          registryStatus,
+          rootAccountKeys,
+          revocationDataAsOf: nowIso,
+          ...(rootAgentOwner !== undefined ? { rootAgentOwner } : {}),
+        },
+        { now: nowIso, ...(amountCcd !== undefined ? { amountCcd } : {}) },
+      );
+      res.status(200).json(decision);
+    } catch (error) {
+      // Fail closed: a registry that cannot be reached is a 502, never
+      // a guessed decision.
+      console.error(
+        `[rootline-public-verifier] registry read failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      res.status(502).json({
+        error: 'REGISTRY_UNAVAILABLE',
+        explanation: 'The registry could not be reached while gathering chain facts. Failing closed.',
+      });
+    }
+  };
+}
+
+/** Default export: the live handler, reading the public testnet registry. */
+export default createPublicVerifyHandler(new RegistryClient());

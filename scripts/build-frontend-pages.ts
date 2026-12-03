@@ -35,6 +35,8 @@ const PAGES: PageDef[] = [
   { file: 'verification.html', page: 'verify', title: 'Verification · ROOTLINE', partial: 'verify.html' },
   { file: 'x402.html', page: 'x402', title: 'x402 · ROOTLINE', partial: 'x402.html' },
   { file: 'rogue-test.html', page: 'demo', title: 'Rogue Subagent Test · ROOTLINE', partial: 'demo.html' },
+  { file: 'attack-lab.html', page: 'attack-lab', title: 'Attack Lab · ROOTLINE', partial: 'attack-lab.html' },
+  { file: 'merchants.html', page: 'merchants', title: 'Merchant Playground · ROOTLINE', partial: 'merchants.html' },
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
@@ -44,6 +46,8 @@ const NAV: { href: string; label: string; page: string }[] = [
   { href: './verification.html', label: 'Verification', page: 'verify' },
   { href: './x402.html', label: 'x402', page: 'x402' },
   { href: './rogue-test.html', label: 'Rogue test', page: 'demo' },
+  { href: './attack-lab.html', label: 'Attack Lab', page: 'attack-lab' },
+  { href: './merchants.html', label: 'Merchants', page: 'merchants' },
 ];
 
 function header(activePage: string): string {
@@ -65,7 +69,7 @@ ${links}
 const FOOTER = `<footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser, using the real engine. The RegisterData anchor is pending because the wallet cannot send that transaction type.</p>
+      <p>Live on testnet: the three demo agents are registered, the procurement passport fingerprint is anchored with RegisterData, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification, the Rogue Subagent Test, the Attack Lab and the Merchant Playground run on a demo chain built in this browser, using the real engine. The research and price comparison anchors are pending because their fingerprints live only in the live run browser tab on the phone.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

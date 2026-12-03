@@ -6,6 +6,7 @@
  * Nodes are passports, edges run parent -> child by parentPassportHash.
  */
 import type { Passport } from '../passport/types.js';
+import { parseStrictIso8601Utc } from '../passport/dates.js';
 
 export interface GraphNode {
   passport: Passport;
@@ -27,9 +28,11 @@ export interface SimulateRevocationOptions {
 }
 
 function isExpired(passport: Passport, nowIso: string): boolean {
-  const expiryMs = Date.parse(passport.expiry);
-  const nowMs = Date.parse(nowIso);
-  if (Number.isNaN(expiryMs) || Number.isNaN(nowMs)) return false;
+  // Fail closed on display too: an unparseable expiry (or clock) reads
+  // as expired, never as valid.
+  const expiryMs = parseStrictIso8601Utc(passport.expiry);
+  const nowMs = parseStrictIso8601Utc(nowIso);
+  if (expiryMs === null || nowMs === null) return true;
   return nowMs > expiryMs;
 }
 

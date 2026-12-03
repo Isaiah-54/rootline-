@@ -79,11 +79,46 @@ agent URI, `OptionalHash256` metadata hash, `OptionalExtRef`,
   `GET /v1/build-set-agent-uri/<badge>?metadata_hash_hex=&agent_uri=&sender=`,
   `GET /v1/get-badge-JSON/<badge>`, `GET /openapi.json`, `GET /healthz`.
   Note: badge checks default to mainnet; pass `?network=testnet`.
-- CCDScan testnet: `https://testnet.ccdscan.io` returns 200. The exact
-  contract-page URL path was not pinned down (two guesses 404d); use the
-  indexer and MCP for lookups instead.
+- CCDScan testnet: `https://testnet.ccdscan.io` returns 200. Transaction links use the query format `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=<hash>`; the `/transactions/<hash>` path 404s. Use the query format for every transaction link.
 
-## Writes (code complete, not yet run live)
+## RegisterData anchors (live, 2026-12-03 evening)
+
+The fingerprint metadata entry and the RegisterData anchor are different
+proofs. Only procurement has both. The anchor record is in
+`app/live-state.json` (`anchors` array) and in
+`docs/anchor-results-20261203.json`; the dashboard renders it from the
+live state snapshot.
+
+- Procurement (token 1703), passport `rl_14d9c8dee5a14670`: anchor DONE
+  and finalised. Transaction
+  `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block
+  `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee
+  5.222906 CCD, sender facilitator
+  `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload
+  `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`.
+  CCDScan:
+  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
+- Research (1704): anchor PENDING. Only the first 16 hex chars of the
+  fingerprint are known (`rl_ed39512499a283a6`). The full 64 hex
+  fingerprint lives only in the live run browser tab sessionStorage on
+  the phone. It is not in the repo, the indexer (no MetadataSet events
+  for 1704), or any file, so the anchor cannot be sent from this machine.
+- Price comparison (1705): anchor PENDING. No fingerprint is known here
+  at all. Same reason as research: the passport lives only in the live
+  run browser tab sessionStorage on the phone.
+- Provenance: the procurement anchor was sent by the facilitator
+  account, not by the human root wallet, because the wallet cannot send
+  the registerData transaction type over WalletConnect. The anchor
+  proves the fingerprint is on chain in a finalised transaction. It
+  does not prove the human root sent it. The passport signature,
+  verified against the human account keys, is what ties the passport to
+  the human root. See `ARCHITECTURE.md` section 3.5 for the issuer
+  versus submitter distinction.
+- Balances after the anchor fee: facilitator 89.215529 CCD, payer 99
+  CCD, human 19,536.87 CCD. x402 payment settled, transaction
+  `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`.
+
+## Writes (code complete, not yet run live from this VM)
 
 - Node: `grpc.testnet.concordium.com:20000`, gRPCv2 and gRPC-web.
   SDK: `@concordium/node-sdk@9.4.0` (9.5.3 is BROKEN on npm: its

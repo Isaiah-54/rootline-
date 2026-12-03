@@ -26,6 +26,8 @@
         <a href="./verification.html">Verification</a>
         <a href="./x402.html">x402</a>
         <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
       </nav>
     </div>
   </header>
@@ -37,6 +39,12 @@
         authority than its parent holds. Revoking an ancestor invalidates every descendant at
         the next verification.
       </p>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./graph.html">Explore the interactive demo</a>
+        <a class="btn btn-primary" href="./rogue-test.html">Run the Rogue Subagent Test</a>
+        <a class="btn btn-primary" href="../index.html">Connect wallet for the live testnet demo</a>
+      </div>
 
       <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
@@ -50,20 +58,20 @@
 
   <div class="panel">
     <h2>RegisterData anchors</h2>
-    <p id="anchorText">Anchors are pending. The wallet cannot send the RegisterData transaction type over WalletConnect, so no anchor transaction exists yet. Each passport fingerprint is already on chain as token metadata from the link step.</p>
-    <p class="small">Only the procurement agent (token 1703) has role and fingerprint metadata on chain. Research (1704) and price comparison (1705) are registered but their metadata links are pending, because the run stopped before their link steps.</p>
+    <p id="anchorText">Procurement (token 1703) is anchored on chain: <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67" target="_blank" rel="noreferrer">RegisterData transaction</a>, fee 5.222906 CCD, sent by the facilitator account. Research (1704) and price comparison (1705) are pending: their full fingerprints live only in the live run browser tab on the phone and cannot be recovered here, so no anchor can be sent for them from this machine.</p>
+    <p class="small">The fingerprint metadata entry and the RegisterData anchor are different proofs. Only procurement has both. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it: the anchor was sent by the facilitator account because the human wallet cannot send the RegisterData transaction type over WalletConnect. The passport signature, verified against the human account keys, is what ties the passport to the human root.</p>
   </div>
 
   <div class="panel">
     <h2>What is live and what is mock</h2>
-    <p><strong>Live on testnet:</strong> the three demo agents are registered on the Agent Registry (contract 12802). The procurement agent has role and fingerprint metadata on chain. The x402 payment of 1 test CCD settled on chain. Balances below are read live.</p>
+    <p><strong>Live on testnet:</strong> the three demo agents are registered on the Agent Registry (contract 12802). The procurement agent has role and fingerprint metadata on chain, and its fingerprint is anchored with a RegisterData transaction sent by the facilitator account. The x402 payment of 1 test CCD settled on chain. Balances below are read live.</p>
     <p><strong>Mock in this browser:</strong> the authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser with fresh keys and in memory anchors. They use the real ROOTLINE engine, but they are not the live chain. The live chain passports were signed in the wallet during the live run and are not stored here.</p>
   </div>
     </main>
     <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser, using the real engine. The RegisterData anchor is pending because the wallet cannot send that transaction type.</p>
+      <p>Live on testnet: the three demo agents are registered, the procurement passport fingerprint is anchored with RegisterData, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification, the Rogue Subagent Test, the Attack Lab and the Merchant Playground run on a demo chain built in this browser, using the real engine. The research and price comparison anchors are pending because their fingerprints live only in the live run browser tab on the phone.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

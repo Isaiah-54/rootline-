@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T21:16:17.082Z",
+  "generatedAt": "2026-12-03T21:40:50.529Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -41,6 +41,47 @@
       "fingerprintTx": null
     }
   ],
+  "anchors": [
+    {
+      "tokenId": 1703,
+      "role": "procurement",
+      "status": "anchored",
+      "passportId": "rl_14d9c8dee5a14670",
+      "fingerprint": "14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64",
+      "txHash": "e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67",
+      "blockHash": "e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4",
+      "feeCcd": "5.222906",
+      "sender": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+      "payloadType": "rootline/passport/1"
+    },
+    {
+      "tokenId": 1704,
+      "role": "research",
+      "status": "pending",
+      "passportId": "rl_ed39512499a283a6",
+      "fingerprint": null,
+      "txHash": null,
+      "blockHash": null,
+      "feeCcd": null,
+      "sender": null,
+      "payloadType": null,
+      "reason": "The full fingerprint lives only in the live run browser tab on the phone. It is not in the repo, the indexer, or any file here, so the anchor cannot be sent from this machine."
+    },
+    {
+      "tokenId": 1705,
+      "role": "price comparison",
+      "status": "pending",
+      "passportId": null,
+      "fingerprint": null,
+      "txHash": null,
+      "blockHash": null,
+      "feeCcd": null,
+      "sender": null,
+      "payloadType": null,
+      "reason": "No fingerprint is known here at all. The passport lives only in the live run browser tab on the phone, so the anchor cannot be sent from this machine."
+    }
+  ],
+  "anchorProvenance": "The procurement anchor was sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
   "balances": {
     "facilitator": "89215529",
     "payer": "99000000",

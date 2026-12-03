@@ -13,6 +13,7 @@
 import express, { type Express } from 'express';
 import { buildGraph, type GraphNode } from '../graph/simulator.js';
 import { RegistryClient } from '../registry/client.js';
+import { parseStrictIso8601Utc } from '../passport/dates.js';
 import {
   loadPassportsFromStore,
   loadRevocationSenderFromEnv,
@@ -154,7 +155,9 @@ export function narrowedAtHop(parent: Passport, child: Passport): string[] {
       narrowed.push(`Added ${permission} to prohibited actions`);
     }
   }
-  if (Date.parse(child.expiry) < Date.parse(parent.expiry)) {
+  const childExpiryMs = parseStrictIso8601Utc(child.expiry);
+  const parentExpiryMs = parseStrictIso8601Utc(parent.expiry);
+  if (childExpiryMs !== null && parentExpiryMs !== null && childExpiryMs < parentExpiryMs) {
     narrowed.push('Expiry moved earlier');
   }
   const parentSpend = parent.constraints?.maxSpendCcd;
@@ -224,8 +227,11 @@ export function createDashboardApp(deps: DashboardDeps): Express {
         if (i === 0) return { reason: 'REVOKED', explanation: 'This passport has been revoked.' };
         return { reason: 'REVOKED_ANCESTOR', explanation: 'An ancestor passport has been revoked, so the whole branch is invalid.' };
       }
-      if (Date.parse(nowIso) > Date.parse(passport.expiry)) {
-        return { reason: 'EXPIRED', explanation: 'A passport in the chain is past its expiry.' };
+      // Fail closed: an unparseable expiry or clock denies, never passes.
+      const expiryMs = parseStrictIso8601Utc(passport.expiry);
+      const nowMs = parseStrictIso8601Utc(nowIso);
+      if (expiryMs === null || nowMs === null || nowMs > expiryMs) {
+        return { reason: 'EXPIRED', explanation: 'A passport in the chain is past its expiry, or its expiry cannot be read.' };
       }
     }
     if (!leaf.permitted.includes(action as never)) {

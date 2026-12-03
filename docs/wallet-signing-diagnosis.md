@@ -89,6 +89,11 @@ on-chain credential public key before issuing the passport.
   connector passes it through, but the wallet's acceptance is unverified.
   If rejected, the `rootline-passport-fingerprint` metadata entries (Update)
   still link the fingerprints; only the RegisterData anchor would be missing.
+  Outcome 2026-12-03: rejected. The wallet cannot send registerData over
+  WalletConnect. The procurement anchor was sent afterwards by the
+  facilitator account and is on chain; the research and price comparison
+  anchors are pending because their fingerprints live only in the live run
+  browser tab on the phone.
 - Binary `sign_message` must return a raw Ed25519 signature over the exact
   bytes (Android wallet supports binary messages; the iOS caveat in the
   source does not apply). Verify locally against the on-chain account key;

@@ -12,7 +12,7 @@ The root of every chain is a verified human identity on Concordium, not a keypai
 
 Hackathon: Concordium Trusted Agents, Encode Club. Submissions close 9 December 2026, 23:59 UTC. Testnet only. Entry is free and testnet identity is a mock identity, so there is no KYC step in the build.
 
-Live on testnet now: three demo agents registered on the Agent Registry (contract 12802), tokens 1703, 1704, 1705, owned by the human wallet account. The procurement agent (token 1703) has its role and passport fingerprint linked as on chain metadata. Research (1704) and price comparison (1705) are registered but their metadata links are pending. The x402 payment of 1 test CCD is settled on chain. The RegisterData anchors are pending: the Concordium mobile wallet cannot send the registerData transaction type over WalletConnect, so no anchor transaction exists yet. The mock demo runs end to end with no chain and no network. The graph, delegation, verification, and Rogue Subagent Test in the product frontend run on a demo chain built in the browser with fresh keys, using the real engine, and are labelled mock on every page.
+Live on testnet now: three demo agents registered on the Agent Registry (contract 12802), tokens 1703, 1704, 1705, owned by the human wallet account. The procurement agent (token 1703) has its role and passport fingerprint linked as on chain metadata, and its fingerprint is anchored with a RegisterData transaction: `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`. Research (1704) and price comparison (1705) are registered but their metadata links are pending, and their RegisterData anchors are pending too: their full fingerprints live only in the live run browser tab on the phone and cannot be recovered from this machine, so no anchor can be sent for them here. The x402 payment of 1 test CCD is settled on chain. The fingerprint metadata entry and the RegisterData anchor are different proofs and are never conflated in this repo: only procurement has both. The procurement anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it: the human wallet cannot send the registerData transaction type over WalletConnect, so the facilitator account sent it. The passport signature, verified against the human account keys, is what ties the passport to the human root, not the anchor sender. The mock demo runs end to end with no chain and no network. The graph, delegation, verification, and Rogue Subagent Test in the product frontend run on a demo chain built in the browser with fresh keys, using the real engine, and are labelled mock on every page.
 
 ## How the protocol works
 
@@ -57,6 +57,7 @@ What it does not prove:
 3. It does not stop an agent that stays inside its authority and still does harm. Authority is not behaviour. A read only agent can still read and republish data it was allowed to read. That is a policy question for the human who wrote the passport, not something the verifier can detect.
 4. It does not stop a merchant that does not check. Enforcement is opt in per service. A rogue agent can pay a merchant that never calls `verify_authority`. The product is the verifiable credential, not protocol enforcement.
 5. It does not find revocations issued outside the service in v1. Revocations are issued through the ROOTLINE service, which anchors them and records them in the local revocation index. Discovering arbitrary RegisterData revocations by scanning the chain is out of scope for v1.
+6. It does not prove the human root sent the anchor. The procurement RegisterData anchor was sent by the facilitator account because the human wallet cannot send the registerData transaction type over WalletConnect. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root submitted it. What ties the passport to the human root is the passport signature, verified against the human account keys in the verification algorithm, not the account that paid the anchor fee. See `ARCHITECTURE.md` section 3.5 for the issuer versus submitter distinction.
 
 Concordium does not enforce delegation on chain for this deadline, because Protocol Level Locks are not live. ROOTLINE implements the signature verification, the scope attenuation, and the ancestor revocation checks in its own verification engine. The chain provides the identity layer and the tamper evident evidence layer: the registry, the anchored fingerprints, and the anchored revocation records. That distinction is explicit everywhere in this design and in the demo.
 
@@ -112,6 +113,12 @@ npm run verifier
 
 The verifier exposes five MCP tools: `verify_authority`, `trace_authority`, `check_attenuation`, `revoke_delegation`, and `simulate_revocation`. The demo merchant calls `verify_authority` before issuing a 402. On allow the merchant returns a 402 priced at 1 test CCD and the x402 payment completes. On deny the merchant refuses with the reason and no 402 is issued.
 
+`revoke_delegation` requires a signed revocation authorization, not just a revoker string: an Ed25519 signature over the passport fingerprint, reason, a one-time nonce and an expiry. Human revocations must be signed by a key on the revoker Concordium account; agent revocations by the granting agent key. Reused nonces are refused. See `src/verifier/revoke-auth.ts`.
+
+### Public verifier endpoint
+
+`api/verify-authority.ts` is a Vercel serverless function: `GET /api/verify-authority` is a health check, `POST /api/verify-authority` with `{agent, action, amountCcd?, passports}` (passports leaf first, root last) returns the same verify decision the MCP tools return. Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal account transactions. It is implemented and tested, but not yet deployed: turning it on is a `vercel deploy` (no environment variables needed). There is no live URL yet, so do not claim one.
+
 ## The five non negotiables
 
 The submission is not shippable unless all five are true on a live testnet run, witnessed end to end:
@@ -131,8 +138,9 @@ What is on chain today, verified against the testnet indexer. Each hash below is
 3. Research agent registration, token 1704: `5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8`
 4. Price comparison agent registration, token 1705: `3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300`
 5. x402 payment settled, 1 test CCD: `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`
+6. Procurement RegisterData anchor, token 1703, passport `rl_14d9c8dee5a14670`, fingerprint `14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64`: `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
-RegisterData anchors do not exist yet. The wallet cannot send the registerData transaction type over WalletConnect, so no anchor transaction is listed here and none is invented. Research (1704) and price comparison (1705) metadata links are pending for the same reason the live run stopped before their link steps.
+Research (1704) and price comparison (1705) have no RegisterData anchor and none is invented. Their full fingerprints live only in the live run browser tab on the phone, so no anchor can be sent for them from this machine. Research (1704) and price comparison (1705) metadata links are pending for the same reason the live run stopped before their link steps.
 
 ## Repository layout
 
@@ -146,7 +154,7 @@ RegisterData anchors do not exist yet. The wallet cannot send the registerData t
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 278 tests, all passing. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
+11. `test/`: 342 tests, all passing (171 source tests; vitest also runs the compiled copies under `dist/`). The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
 
 ## Testnet only
 

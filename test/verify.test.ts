@@ -319,7 +319,8 @@ describe('verifyChain freshness', () => {
 
   test('single passport root chain allows', () => {
     const c = CHAIN();
-    const decision = verifyChain(c.procurementAgent, 'MAKE_PURCHASE', factsFor([c.root]), { now: NOW });
+    // MAKE_PURCHASE moves money, so the amount being spent is required.
+    const decision = verifyChain(c.procurementAgent, 'MAKE_PURCHASE', factsFor([c.root]), { now: NOW, amountCcd: 1 });
     expect(decision.reason).toBe('ALLOW');
     expect(decision.chain).toHaveLength(1);
   });

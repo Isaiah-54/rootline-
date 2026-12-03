@@ -6,6 +6,8 @@
  * reported with its reason code (section 6.3).
  */
 import { fingerprint, passportBody } from '../passport/canonical.js';
+import { parseStrictIso8601Utc } from '../passport/dates.js';
+import { isValidSpendLimit } from './money.js';
 import type { Passport, ReasonCode } from '../passport/types.js';
 
 export interface AttenuationFailure {
@@ -56,8 +58,20 @@ export function checkAttenuation(
     };
   }
 
-  // Rule 3: expiry. Authority cannot outlive its parent.
-  if (Date.parse(child.expiry) > Date.parse(parent.expiry)) {
+  // Rule 3: expiry. Authority cannot outlive its parent. P0 fix: an
+  // unparseable expiry used to compare false either way and slip
+  // through; a date that is not a strict ISO-8601 UTC timestamp fails
+  // the delegation outright instead of being treated as unbounded.
+  const childExpiryMs = parseStrictIso8601Utc(child.expiry);
+  const parentExpiryMs = parseStrictIso8601Utc(parent.expiry);
+  if (childExpiryMs === null || parentExpiryMs === null) {
+    return {
+      rule: 'expiry',
+      reason: 'INVALID_DATE',
+      detail: `expiry is not a valid ISO-8601 UTC timestamp (child ${child.expiry}, parent ${parent.expiry})`,
+    };
+  }
+  if (childExpiryMs > parentExpiryMs) {
     return {
       rule: 'expiry',
       reason: 'EXPIRY_EXCEEDS_PARENT',
@@ -93,8 +107,20 @@ export function checkAttenuation(
     };
   }
 
-  // Rule 7: parent link. The chain is linked by hash.
-  if (child.parentPassportHash !== issuedFingerprint(parent)) {
+  // Rule 7: parent link. The chain is linked by hash. A parent body
+  // that cannot be canonicalised (e.g. a non-finite spend limit) fails
+  // the link instead of throwing.
+  let parentFingerprint: string;
+  try {
+    parentFingerprint = issuedFingerprint(parent);
+  } catch {
+    return {
+      rule: 'parent link',
+      reason: 'FINGERPRINT_MISMATCH',
+      detail: 'parent passport body cannot be canonicalised',
+    };
+  }
+  if (child.parentPassportHash !== parentFingerprint) {
     return {
       rule: 'parent link',
       reason: 'PARENT_LINK_BROKEN',
@@ -104,9 +130,22 @@ export function checkAttenuation(
 
   // Rule 8: spend limit. If the parent caps spend, the child must cap it
   // at or below the parent value. If the parent is unbounded, the child
-  // may set a cap or stay unbounded.
+  // may set a cap or stay unbounded. P0 fix: a non-finite, negative or
+  // sub-microCCD limit compares false against every amount (NaN) or
+  // admits nonsense, so an invalid limit fails the delegation instead
+  // of being treated as no limit at all.
   const parentSpend = parent.constraints?.maxSpendCcd;
   const childSpend = child.constraints?.maxSpendCcd;
+  if (
+    (parentSpend !== undefined && !isValidSpendLimit(parentSpend)) ||
+    (childSpend !== undefined && !isValidSpendLimit(childSpend))
+  ) {
+    return {
+      rule: 'spend limit',
+      reason: 'INVALID_SPEND_LIMIT',
+      detail: `spend limit is not a finite, non-negative CCD amount (parent ${String(parentSpend)}, child ${String(childSpend)})`,
+    };
+  }
   if (parentSpend !== undefined && (childSpend === undefined || childSpend > parentSpend)) {
     return {
       rule: 'spend limit',

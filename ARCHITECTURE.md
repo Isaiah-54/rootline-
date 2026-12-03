@@ -115,9 +115,21 @@ The full passport is never put on chain. What goes on chain is a RegisterData tr
 {"type": "rootline/passport/1", "passportFingerprint": "<hex>", "passportId": "rl_..."}
 ```
 
-Sent from the granter's account. The anchor is the tamper evidence: anyone can recompute the fingerprint from a presented passport and check that a RegisterData transaction with that fingerprint exists and is finalised. A passport with no anchor is not a passport; the verifier denies it with `ANCHOR_NOT_FOUND`.
+The anchor is the tamper evidence: anyone can recompute the fingerprint from a presented passport and check that a RegisterData transaction with that fingerprint exists and is finalised. A passport with no anchor is not a passport; the verifier denies it with `ANCHOR_NOT_FOUND`.
 
 The ROOTLINE service keeps a local anchor index (fingerprint to transaction hash) so the verifier can find anchors quickly. The index is a cache, not the trust root: the verifier re-validates the anchor transaction against the chain on every check that needs it, or at least once per freshness window (§8.3). Anchors are immutable once finalised, so they carry no freshness problem of their own.
+
+### 3.5 Issuer versus submitter: what an anchor proves
+
+Three roles must never be conflated, because the live run separates them.
+
+- **Issuer (granter).** Who grants the passport and signs it. Named in `grantedBy`: `{"kind": "human", "account": "<address>"}` for a root passport, `{"kind": "agent", "tokenId": "<hex>"}` for a delegated passport. The signature is verified against the issuer key (§4.2, §6.2 step 6). The issuer is the only role the verifier checks for authority.
+- **Submitter (fee payer).** The account that sends the RegisterData transaction and pays its fee. The chain records the submitter as the transaction sender. The submitter may be the issuer, or it may be a different account that submits on the issuer behalf.
+- **Subject (agent).** The agent the passport is issued to, named in `agent`.
+
+An anchor proves exactly one thing: a finalised RegisterData transaction exists carrying this fingerprint. It proves the fingerprint is on chain. It does **not** prove the human root sent it, and it does **not** prove the submitter is the granter. The binding between the passport and the human root comes from the signature check, not from the anchor sender: the root passport signature must verify against a key on the human account (§6.2 step 6), and every delegated passport signature must verify against the parent passport public key (§5.2 rule 10). A submitter who never held those keys cannot forge a passport, and a forged fingerprint would fail the recomputation in §6.2 step 4a before the anchor is even consulted.
+
+Live state, 2026-12-03: the procurement anchor was sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, not by the human root wallet, because the Concordium mobile wallet cannot send the registerData transaction type over WalletConnect. The anchor is finalised (transaction `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD) and it attests the procurement fingerprint is on chain. It does not attest that the human root submitted it. The research and price comparison anchors are pending: their full fingerprints live only in the live run browser tab on the phone and cannot be recovered from this machine, so no anchor can be sent for them here. The same issuer versus submitter distinction applies to revocation anchors (§8.2): the revoker authorises, the submitter pays and sends, and the service enforces the authorisation before anchoring.
 
 ## 4. Signature model
 
@@ -280,7 +292,7 @@ A delegation is revoked by anchoring a revocation record with a RegisterData tra
 Rules:
 
 - Only the granter of the passport, or the root human, may revoke it. The ROOTLINE service enforces this before anchoring: the revoker must be the account that granted the passport, or the root principal named in it.
-- The transaction sender is the revoker. The chain authenticates the sender, so the record needs no separate signature.
+- The transaction sender is the revoker in the v1 design, and the chain authenticates the sender, so the record needs no separate signature. When a different account submits the transaction on the revoker behalf, as the facilitator does for anchors (§3.5), the `revokedBy` field names the authorising revoker and the service authorisation check above is what makes the record trustworthy, not the sender address alone.
 - Revocation is permanent in v1. There is no un-revoke. A new delegation needs a new passport.
 - Revoking a passport invalidates every descendant. The verifier does not need a revocation record per descendant; it walks the chain and fails the first revoked ancestor with `REVOKED_ANCESTOR`.
 
@@ -402,6 +414,15 @@ Still blocked (all by the same cause: this VM cannot complete POST/PUT requests 
 - Faucet path documented (PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<address>, wallet flow gives 20,000 CCD once per account) but the PUT hangs from the VM.
 - Mock identity: the identity request is built and saved (scripts/create-identity-request.ts, state/identity-request.json) with the issuance URL from the wallet proxy metadata, but the id-service form was never submitted (its POST hangs from this VM, and the GET probe approvals timed out). The precise next input is the identity object itself: submit the form at the URL in state/identity-issuance-url.txt in a browser and save the returned identity object JSON to state/identity-object.json; then `npx tsx scripts/register-demo-agents.ts` runs all three stages. Headless signing itself is NOT disproven: the SDK signs locally (buildBasicAccountSigner + signTransaction, and the credential digest is signed with the HdWallet-derived key) and only submission needs the network. The blocker is network + identity issuance, not signing.
 - Encode portal late registration: still Isaiah's step, unverified inside the portal.
+
+### 12.2b Live run anchors (2026-12-03 evening)
+
+Verified live from the wallet proxy submission status and CCDScan, not from the VM (the VM still cannot send chain writes):
+
+- Procurement (token 1703) RegisterData anchor is DONE and finalised. Transaction `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD, sender facilitator `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`. CCDScan query format link: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67. The `/transactions/<hash>` path 404s; the query format is the working link form.
+- Research (1704) and price comparison (1705) anchors are NOT done and cannot be done from this machine. Their full 64 hex fingerprints exist only in the live run browser tab sessionStorage on the phone; they are not recoverable from the repo, the indexer (no MetadataSet events for 1704/1705), or any file. Full record in `docs/anchor-results-20261203.json`, including the two unblock options (read the saved chain from the phone tab, or re issue and link the passports as on chain metadata first so the fingerprints become recoverable).
+- Provenance, settled: the anchor was sent by the facilitator account, not by the human root wallet, because the wallet cannot send the registerData transaction type over WalletConnect. Section 3.5 states what the anchor proves (the fingerprint is on chain) and what it does not prove (that the human root sent it). The fingerprint metadata entry and the RegisterData anchor are different proofs; only procurement has both.
+- Balances after the anchor fee: facilitator 89.215529 CCD, payer 99 CCD, human 19,536.87 CCD. x402 payment settled, transaction `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`.
 
 ### 12.3 Where the pasted ROOTLINE proposal goes beyond the research
 

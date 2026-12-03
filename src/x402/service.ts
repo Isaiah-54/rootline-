@@ -273,7 +273,13 @@ export function createDatasetService(
 
     let decision: VerifyDecision;
     try {
-      decision = await deps.verify(body.agent, body.action);
+      // P0 fix (spending bypass): the merchant's actual payment amount
+      // is the amount verified. The dataset costs DATASET_PRICE_CCD, so
+      // that exact amount is passed to the verifier: a passport whose
+      // spend limit is below the price is denied here, before any 402
+      // is issued, and a verify call with no amount can no longer slip
+      // a purchase past the limit.
+      decision = await deps.verify(body.agent, body.action, DATASET_PRICE_CCD);
     } catch (error) {
       console.error(`[rootline-x402] verify failed: ${error instanceof Error ? error.message : String(error)}`);
       res.status(502).json({ error: 'VERIFIER_UNAVAILABLE', explanation: 'The authority verifier could not be reached.' });

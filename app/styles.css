@@ -157,7 +157,7 @@
         padding: 20px;
         margin-bottom: 16px;
       }
-      .panel p { margin: 8px 0; }
+      .panel p { margin: 8px 0; overflow-wrap: anywhere; }
       .panel p:first-child { margin-top: 0; }
       .panel p:last-child { margin-bottom: 0; }
       .small { color: var(--ink-2); font-size: 14.5px; }
@@ -321,4 +321,21 @@
       .live-dot.off { background: #c0392b; }
       #bootError { display: none; }
       #bootError.show { display: block; }
+      .cta-row { display: grid; gap: 10px; margin: 6px 0 20px; }
+      .cta-row .btn { min-height: 56px; text-align: center; line-height: 1.35; }
+      @media (min-width: 720px) {
+        .cta-row { grid-template-columns: repeat(3, 1fr); }
+      }
+      .check-list { list-style: none; margin: 8px 0; padding: 0; }
+      .check-list li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 0;
+        border-top: 1px solid var(--line);
+        font-size: 15px;
+      }
+      .check-list li:first-child { border-top: none; }
+      .check-list .badge { flex: none; }
     

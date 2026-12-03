@@ -39,7 +39,7 @@ const denyVerify = async (): Promise<VerifyDecision> =>
   decision('DENY', 'ACTION_NOT_PERMITTED');
 
 async function startService(
-  verify: (agent: TokenAddress, action: string) => Promise<VerifyDecision>,
+  verify: (agent: TokenAddress, action: string, amountCcd?: number) => Promise<VerifyDecision>,
 ): Promise<{ url: string; close: () => Promise<void> }> {
   const app = express();
   app.use(createDatasetService({ verify }, { payTo: PAY_TO }));
@@ -92,6 +92,35 @@ describe('x402 dataset service', () => {
       expect(requirements.amount).toBe('1000000');
       expect(requirements.asset).toBe('CCD');
       expect(requirements.payTo).toBe(PAY_TO);
+    } finally {
+      await close();
+    }
+  });
+
+  test('the merchant verifies the exact price it is about to charge', async () => {
+    // P0 fix: the amount the verifier checks must be the amount the
+    // merchant charges (1 test CCD), not an omitted amount that skips
+    // the spend limit entirely.
+    const seen: { agent: TokenAddress; action: string; amountCcd?: number }[] = [];
+    const recordingVerify = async (
+      agent: TokenAddress,
+      action: string,
+      amountCcd?: number,
+    ): Promise<VerifyDecision> => {
+      seen.push({ agent, action, amountCcd });
+      return decision('ALLOW', 'ALLOW');
+    };
+    const { url, close } = await startService(recordingVerify);
+    try {
+      const res = await fetch(`${url}/dataset/request`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ agent: AGENT, action: 'READ_DATA', datasetId: 'price-history' }),
+      });
+      expect(res.status).toBe(402);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.amountCcd).toBe(1);
+      expect(seen[0]?.action).toBe('READ_DATA');
     } finally {
       await close();
     }

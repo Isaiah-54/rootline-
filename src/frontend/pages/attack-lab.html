@@ -1,0 +1,59 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Delegation Attack Lab</h2>
+    <p>Five attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. Nothing here touches the live chain. The passports are built with fresh keys on a demo chain.</p>
+    <p class="small">This is a reproducible adversarial test suite, not a real world security certification. It shows that the verifier refuses these five attacks. It does not prove that no other attack can succeed.</p>
+    <div class="stack">
+      <button class="btn-primary" id="labRunBtn" type="button">Run all scenarios</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Security scorecard</h2>
+    <p id="labScore">Not run yet. Tap Run all scenarios.</p>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario A: Privilege escalation</h2>
+    <p>A research agent tries to delegate MAKE_PURCHASE to the price comparison agent. Research never held MAKE_PURCHASE, so the child cannot receive it. The refusal happens at delegation time, before any passport is issued.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunA" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultA"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario B: Expired delegation</h2>
+    <p>The price comparison agent requests a read after its passport expiry. Authority ends at expiry, even for an action the passport once allowed.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunB" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultB"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario C: Revoked ancestor</h2>
+    <p>The human revokes the procurement passport. The research agent keeps working anyway. A revoked ancestor invalidates the whole branch below it.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunC" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultC"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario D: Passport tampering</h2>
+    <p>Someone edits a signed passport to add MAKE_PURCHASE, keeping the old signature and fingerprint. The verifier recomputes the fingerprint from the passport contents and catches the edit.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunD" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultD"></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario E: Forged delegation</h2>
+    <p>An attacker signs a delegation with a key the parent never held. The passport looks well formed, but the signature does not verify against the parent agent key.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunE" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultE"></div>
+  </div>

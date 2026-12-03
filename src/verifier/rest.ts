@@ -18,6 +18,7 @@ import {
   checkAttenuationRequest,
   passportSchema,
   revokeDelegation,
+  revocationAuthorizationSchema,
   simulateRevocationRequest,
   tokenAddressSchema,
   traceAuthority,
@@ -46,6 +47,9 @@ const revokeDelegationBody = z.object({
   passportFingerprint: z.string().min(1),
   reason: z.string().min(1),
   revoker: z.string().min(1),
+  // P0 fix: a bare revoker string is a claim, not proof. The signed
+  // authorization (fingerprint + reason + nonce + expiry) is required.
+  authorization: revocationAuthorizationSchema,
 });
 
 const simulateRevocationBody = z.object({
@@ -71,7 +75,10 @@ function errorStatus(error: VerifierError): number {
     case 'PASSPORT_NOT_FOUND':
       return 404;
     case 'NOT_AUTHORISED':
+    case 'INVALID_AUTHORIZATION':
       return 403;
+    case 'REPLAYED_AUTHORIZATION':
+      return 409;
     case 'REGISTRY_UNAVAILABLE':
       return 502;
     case 'ANCHOR_FAILED':
