@@ -336,12 +336,16 @@
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
+          <button class="btn-quiet" id="forgetRunBtn" type="button" style="display: none;">Forget the saved run and start fresh</button>
         </div>
         <p class="hint">
           That is <strong>13 approvals</strong> in the wallet app: 3 registrations, 6 metadata
           updates, 3 anchors and 1 message signature. Keep the wallet app handy and approve each
           prompt as it appears, then come back here. If a run stops halfway, run it again —
-          tokens already registered are reused and agents already linked are left alone.
+          the demo agent keys and passports are remembered in this browser (throwaway testnet
+          keys, kept only on this device), so the resumed run reuses the same keys, the same
+          passports and the same fingerprints, skips every step already finished, and goes
+          straight to the step that failed.
         </p>
         <div id="runStepsWrap">
           <p class="field-label">PROGRESS</p>
@@ -403,6 +407,7 @@
         var relayLine = document.getElementById('relayLine');
         var runPanel = document.getElementById('runPanel');
         var runBtn = document.getElementById('runBtn');
+        var forgetRunBtn = document.getElementById('forgetRunBtn');
         var runStepsWrap = document.getElementById('runStepsWrap');
         var runStepsEl = document.getElementById('runSteps');
         var runResultsEl = document.getElementById('runResults');
@@ -1349,6 +1354,89 @@
           });
         }
 
+        // -- saved run state (kept in this browser) ------------------------------
+        // The demo agent keys are throwaway testnet keys, created for this
+        // demo only. They are stored in this browser together with the
+        // passports built from them and the hash of every finished step, so
+        // a run that stops halfway resumes at the step that failed — same
+        // keys, same passports, same fingerprints — instead of re-signing
+        // the root passport and redoing the metadata from step 4.
+        var RUN_STATE_KEY = 'rootline-live-run-state-v1';
+
+        function hexToBytes(hex) {
+          var out = new Uint8Array(hex.length / 2);
+          for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+          return out;
+        }
+        function emptyAgentState(def) {
+          return {
+            role: def.role,
+            tokenNumber: null,
+            tokenId: null,
+            registerTx: null,
+            body: null,
+            fingerprint: null,
+            passportId: null,
+            signature: null,
+            txs: { role: null, fingerprint: null, anchor: null }
+          };
+        }
+        function newRunState() {
+          return {
+            version: 1,
+            account: EXPECTED_ACCOUNT,
+            createdAt: new Date().toISOString(),
+            seeds: DEMO_AGENTS.map(function () {
+              return RL.bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+            }),
+            agents: DEMO_AGENTS.map(emptyAgentState)
+          };
+        }
+        function loadRunState() {
+          try {
+            var raw = window.localStorage.getItem(RUN_STATE_KEY);
+            if (!raw) return null;
+            var s = JSON.parse(raw);
+            if (!s || s.version !== 1 || s.account !== EXPECTED_ACCOUNT) return null;
+            if (!Array.isArray(s.seeds) || s.seeds.length !== DEMO_AGENTS.length) return null;
+            if (!Array.isArray(s.agents) || s.agents.length !== DEMO_AGENTS.length) return null;
+            s.seeds.forEach(function (hex) {
+              if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) throw new Error('bad seed in saved run');
+            });
+            s.agents.forEach(function (a, i) {
+              if (!a || a.role !== DEMO_AGENTS[i].role) throw new Error('bad agent entry in saved run');
+              if (!a.txs) a.txs = { role: null, fingerprint: null, anchor: null };
+            });
+            return s;
+          } catch (e) {
+            return null;
+          }
+        }
+        function saveRunState(state) {
+          try {
+            window.localStorage.setItem(RUN_STATE_KEY, JSON.stringify(state));
+          } catch (e) {
+            // Storage blocked or full: the run continues in memory, it just
+            // cannot be resumed after a reload.
+            log('The run state could not be saved in this browser; this run will not be resumable after a reload.');
+          }
+        }
+        function clearRunState() {
+          try { window.localStorage.removeItem(RUN_STATE_KEY); } catch (e) { /* ignore */ }
+        }
+        function runStateHasProgress(state) {
+          if (!state) return false;
+          return state.agents.some(function (a) {
+            return (a.tokenNumber !== null && a.tokenNumber !== undefined) ||
+              !!a.fingerprint || !!a.txs.role || !!a.txs.fingerprint || !!a.txs.anchor;
+          });
+        }
+        function syncForgetBtn() {
+          if (forgetRunBtn) {
+            forgetRunBtn.style.display = runStateHasProgress(loadRunState()) ? '' : 'none';
+          }
+        }
+
         // -- the run itself -------------------------------------------------------
         function runLiveDemo(account) {
           var registrations = [];
@@ -1387,9 +1475,21 @@
             });
             return chain.then(function () { return { owned: owned, linked: linked, reusable: reusable }; });
           }).then(function (scan) {
-            if (scan.linked.length >= DEMO_AGENTS.length) {
+            // Resume state: the demo agent keys and passports live in this
+            // browser (throwaway testnet keys), so a re-run reuses the same
+            // keys, the same passport bodies and fingerprints, and skips
+            // every step already finished instead of starting over.
+            var state = loadRunState();
+            var resumed = !!state;
+            if (!resumed && scan.linked.length >= DEMO_AGENTS.length) {
               log('All three demo agents are already registered and linked.');
               return { alreadyDone: true, linked: scan.linked.slice(0, DEMO_AGENTS.length) };
+            }
+            if (!state) {
+              state = newRunState();
+              saveRunState(state);
+            } else {
+              log('Saved run found in this browser — reusing its agent keys and passports.');
             }
             if (scan.linked.length) {
               log(scan.linked.length + ' token(s) already carry a passport fingerprint and are left alone: ' + scan.linked.join(', ') + '.');
@@ -1398,23 +1498,40 @@
               log('Reusing ' + scan.reusable.length + ' unlinked token(s) from an earlier partial run: ' + scan.reusable.join(', ') + '.');
             }
 
-            // Fresh throwaway Ed25519 agent keys, held in memory only (the
-            // script writes them to a local file; a web page cannot, so a
-            // re-run mints fresh keys for any agent it registers again).
-            var seeds = DEMO_AGENTS.map(function () {
-              return crypto.getRandomValues(new Uint8Array(32));
-            });
+            // Throwaway Ed25519 agent keys from the saved run state: a
+            // resumed run derives the same public keys, so its passports
+            // and fingerprints match the ones already linked on chain.
+            var seeds = state.seeds.map(function (hex) { return hexToBytes(hex); });
             return Promise.all(seeds.map(function (seed) { return RL.ed25519PublicKey(seed); }))
               .then(function (pubKeys) {
                 var pubHex = pubKeys.map(function (pk) { return RL.bytesToHex(pk); });
                 var knownBefore = new Set(scan.owned);
                 var assigned = new Set();
-                var reusableQueue = scan.reusable.slice();
+                state.agents.forEach(function (savedAgent) {
+                  if (savedAgent.tokenNumber !== null && savedAgent.tokenNumber !== undefined) {
+                    assigned.add(savedAgent.tokenNumber);
+                  }
+                });
+                var reusableQueue = scan.reusable.filter(function (n) { return !assigned.has(n); });
 
                 // Pass 1: register the three agents (or reuse unlinked tokens).
                 var pass1 = Promise.resolve();
                 DEMO_AGENTS.forEach(function (def, i) {
                   pass1 = pass1.then(function () {
+                    var savedAgent = state.agents[i];
+                    if (savedAgent.tokenNumber !== null && savedAgent.tokenNumber !== undefined) {
+                      assigned.add(savedAgent.tokenNumber);
+                      var savedStep = addStep('Register the ' + def.role + ' agent');
+                      savedStep.skipped('saved token ' + savedAgent.tokenNumber);
+                      registrations.push({
+                        role: def.role,
+                        tokenNumber: savedAgent.tokenNumber,
+                        tokenId: savedAgent.tokenId || RL.tokenIdToHex(savedAgent.tokenNumber),
+                        transactionHash: savedAgent.registerTx || null
+                      });
+                      log(def.role + ': reusing the token saved in this browser, ' + savedAgent.tokenNumber + '.');
+                      return null;
+                    }
                     if (reusableQueue.length) {
                       var reusedNum = reusableQueue.shift();
                       assigned.add(reusedNum);
@@ -1426,6 +1543,9 @@
                         tokenId: RL.tokenIdToHex(reusedNum),
                         transactionHash: null
                       });
+                      savedAgent.tokenNumber = reusedNum;
+                      savedAgent.tokenId = RL.tokenIdToHex(reusedNum);
+                      saveRunState(state);
                       log(def.role + ': reusing token ' + reusedNum + ' (' + RL.tokenIdToHex(reusedNum) + ').');
                       return null;
                     }
@@ -1442,6 +1562,10 @@
                           tokenId: RL.tokenIdToHex(tokenNum),
                           transactionHash: hash
                         });
+                        savedAgent.tokenNumber = tokenNum;
+                        savedAgent.tokenId = RL.tokenIdToHex(tokenNum);
+                        savedAgent.registerTx = hash;
+                        saveRunState(state);
                         step.done('token ' + tokenNum);
                         log(def.role + ': token ' + tokenNum + ' (' + RL.tokenIdToHex(tokenNum) + ').');
                       });
@@ -1449,108 +1573,162 @@
                   });
                 });
 
-                // Pass 2: passports, metadata links, anchors.
+                // Pass 2: passports, metadata links, anchors. Every finished
+                // step is written to the saved run state as soon as it
+                // finalises, and a step already recorded there is skipped —
+                // so a resumed run goes straight to the step that failed.
                 return pass1.then(function () {
                   var parent = null;
                   var pass2 = Promise.resolve();
                   DEMO_AGENTS.forEach(function (def, i) {
                     pass2 = pass2.then(function () {
                       var reg = registrations[i];
-                      var body = {
-                        version: 'rootline/1',
-                        agent: {
-                          registryContract: { index: 12802, subindex: 0 },
-                          tokenId: reg.tokenId
-                        },
-                        agentPublicKey: pubHex[i],
-                        parentPassportHash: parent ? parent.fingerprint : null,
-                        rootPrincipal: account,
-                        grantedBy: parent === null
-                          ? { kind: 'human', account: account }
-                          : { kind: 'agent', tokenId: registrations[i - 1].tokenId },
-                        permitted: def.permitted.slice(),
-                        prohibited: def.prohibited.slice(),
-                        expiry: DEMO_EXPIRY,
-                        issuedAt: new Date().toISOString(),
-                        depth: i,
-                        maxDepth: 3 - i
-                      };
-                      if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
+                      var savedAgent = state.agents[i];
 
-                      return RL.fingerprintOf(body).then(function (fp) {
-                        var passportId = 'rl_' + fp.slice(0, 16);
-                        var signaturePromise;
-                        if (parent === null) {
-                          var signStep = addStep('Sign the root passport in the wallet');
-                          signStep.active();
-                          signaturePromise = wcRequest('sign_message', {
-                            message: RL.canonicalText(body)
-                          }).then(function (result) {
-                            var sigHex = RL.normalizeSignMessageResult(result);
-                            signStep.done('signed');
-                            log('Root passport signed by the wallet.');
-                            // The signing key stays in the wallet; the script
-                            // records the verified on-chain key here, which a
-                            // web page cannot read. The fingerprint and the
-                            // anchor do not depend on it.
-                            return { algorithm: 'ed25519', publicKey: null, signature: sigHex };
-                          }).catch(function (err) {
-                            signStep.failed();
-                            throw friendlyWalletError(err);
-                          });
-                        } else {
-                          // Child passports are signed locally with the parent
-                          // agent's key — no wallet prompt, as in the script.
-                          signaturePromise = RL.ed25519Sign(
-                            seeds[i - 1],
-                            RL.utf8Encode(RL.canonicalText(body))
-                          ).then(function (sigBytes) {
-                            return {
-                              algorithm: 'ed25519',
-                              publicKey: pubHex[i - 1],
-                              signature: RL.bytesToHex(sigBytes)
-                            };
+                      // One on-chain step: skipped when the saved state
+                      // already holds its transaction hash, otherwise sent
+                      // and recorded the moment it finalises.
+                      function recordedStep(label, key, makeParams) {
+                        var step = addStep(label);
+                        if (savedAgent.txs[key]) {
+                          step.skipped('done in an earlier run');
+                          return Promise.resolve(savedAgent.txs[key]);
+                        }
+                        return sendTxStep(step, makeParams()).then(function (hash) {
+                          savedAgent.txs[key] = hash;
+                          saveRunState(state);
+                          return hash;
+                        });
+                      }
+
+                      // The passport for this agent: rebuilt only when the
+                      // saved state has none. A saved passport is reused
+                      // as-is — same body, same fingerprint, same signature —
+                      // so nothing is re-signed on a resume.
+                      function buildPassport() {
+                        if (savedAgent.body && savedAgent.fingerprint && savedAgent.signature) {
+                          if (parent === null) {
+                            var savedSignStep = addStep('Sign the root passport in the wallet');
+                            savedSignStep.skipped('saved signature reused');
+                          }
+                          log(def.role + ': reusing the saved passport ' + savedAgent.passportId + '.');
+                          return Promise.resolve({
+                            passportId: savedAgent.passportId,
+                            fingerprint: savedAgent.fingerprint,
+                            signature: savedAgent.signature
                           });
                         }
-                        return signaturePromise.then(function (signature) {
-                          var passport = {
-                            role: def.role,
-                            tokenNumber: reg.tokenNumber,
-                            tokenId: reg.tokenId,
-                            passportId: passportId,
-                            fingerprint: fp,
-                            signature: signature,
-                            txs: { register: reg.transactionHash }
-                          };
-                          var roleStep = addStep('Set the ' + def.role + ' role metadata');
-                          return sendTxStep(roleStep, RL.updateParams(
+                        var body = {
+                          version: 'rootline/1',
+                          agent: {
+                            registryContract: { index: 12802, subindex: 0 },
+                            tokenId: reg.tokenId
+                          },
+                          agentPublicKey: pubHex[i],
+                          parentPassportHash: parent ? parent.fingerprint : null,
+                          rootPrincipal: account,
+                          grantedBy: parent === null
+                            ? { kind: 'human', account: account }
+                            : { kind: 'agent', tokenId: registrations[i - 1].tokenId },
+                          permitted: def.permitted.slice(),
+                          prohibited: def.prohibited.slice(),
+                          expiry: DEMO_EXPIRY,
+                          issuedAt: new Date().toISOString(),
+                          depth: i,
+                          maxDepth: 3 - i
+                        };
+                        if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
+
+                        return RL.fingerprintOf(body).then(function (fp) {
+                          var passportId = 'rl_' + fp.slice(0, 16);
+                          var signaturePromise;
+                          if (parent === null) {
+                            var signStep = addStep('Sign the root passport in the wallet');
+                            signStep.active();
+                            signaturePromise = wcRequest('sign_message', {
+                              message: RL.canonicalText(body)
+                            }).then(function (result) {
+                              var sigHex = RL.normalizeSignMessageResult(result);
+                              signStep.done('signed');
+                              log('Root passport signed by the wallet.');
+                              // The signing key stays in the wallet; the script
+                              // records the verified on-chain key here, which a
+                              // web page cannot read. The fingerprint and the
+                              // anchor do not depend on it.
+                              return { algorithm: 'ed25519', publicKey: null, signature: sigHex };
+                            }).catch(function (err) {
+                              signStep.failed();
+                              throw friendlyWalletError(err);
+                            });
+                          } else {
+                            // Child passports are signed locally with the parent
+                            // agent's key — no wallet prompt, as in the script.
+                            signaturePromise = RL.ed25519Sign(
+                              seeds[i - 1],
+                              RL.utf8Encode(RL.canonicalText(body))
+                            ).then(function (sigBytes) {
+                              return {
+                                algorithm: 'ed25519',
+                                publicKey: pubHex[i - 1],
+                                signature: RL.bytesToHex(sigBytes)
+                              };
+                            });
+                          }
+                          return signaturePromise.then(function (signature) {
+                            // Save the passport before the metadata steps:
+                            // if the anchor prompt is declined, the resume
+                            // still reuses this exact passport.
+                            savedAgent.body = body;
+                            savedAgent.fingerprint = fp;
+                            savedAgent.passportId = passportId;
+                            savedAgent.signature = signature;
+                            saveRunState(state);
+                            return { passportId: passportId, fingerprint: fp, signature: signature };
+                          });
+                        });
+                      }
+
+                      return buildPassport().then(function (pp) {
+                        var passport = {
+                          role: def.role,
+                          tokenNumber: reg.tokenNumber,
+                          tokenId: reg.tokenId,
+                          passportId: pp.passportId,
+                          fingerprint: pp.fingerprint,
+                          signature: pp.signature,
+                          txs: { register: reg.transactionHash }
+                        };
+                        return recordedStep('Set the ' + def.role + ' role metadata', 'role', function () {
+                          return RL.updateParams(
                             account,
                             'CIS-8004.setMetadata',
                             RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-role', RL.utf8Encode(def.role))
-                          )).then(function (roleHash) {
-                            passport.txs.role = roleHash;
-                            var fpStep = addStep('Link the ' + def.role + ' passport fingerprint');
-                            return sendTxStep(fpStep, RL.updateParams(
+                          );
+                        }).then(function (roleHash) {
+                          passport.txs.role = roleHash;
+                          return recordedStep('Link the ' + def.role + ' passport fingerprint', 'fingerprint', function () {
+                            return RL.updateParams(
                               account,
                               'CIS-8004.setMetadata',
-                              RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(fp))
-                            ));
-                          }).then(function (fpHash) {
-                            passport.txs.fingerprint = fpHash;
-                            var anchorStep = addStep('Anchor the ' + def.role + ' passport fingerprint');
-                            return sendTxStep(anchorStep, RL.registerDataParams(
+                              RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(pp.fingerprint))
+                            );
+                          });
+                        }).then(function (fpHash) {
+                          passport.txs.fingerprint = fpHash;
+                          return recordedStep('Anchor the ' + def.role + ' passport fingerprint', 'anchor', function () {
+                            return RL.registerDataParams(
                               account,
-                              RL.utf8Encode(RL.anchorJson(passportId, fp))
-                            ));
-                          }).then(function (anchorHash) {
-                            passport.txs.anchor = anchorHash;
-                            return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
-                              passport.badge = addr.badge;
-                              passport.tokenAddress = addr.address;
-                              passports.push(passport);
-                              parent = passport;
-                              log(def.role + ': passport ' + passportId + ' issued, linked and anchored.');
-                            });
+                              RL.utf8Encode(RL.anchorJson(pp.passportId, pp.fingerprint))
+                            );
+                          });
+                        }).then(function (anchorHash) {
+                          passport.txs.anchor = anchorHash;
+                          return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
+                            passport.badge = addr.badge;
+                            passport.tokenAddress = addr.address;
+                            passports.push(passport);
+                            parent = passport;
+                            log(def.role + ': passport ' + pp.passportId + ' issued, linked and anchored.');
                           });
                         });
                       });
@@ -1692,14 +1870,34 @@
             var msg = (err && err.message) ? err.message : String(err);
             log('Live run stopped: ' + msg);
             runBtn.textContent = 'Resume the live run';
-            showBanner('err', 'The live run stopped.', msg + ' Anything already approved stays on chain — run it again to carry on from there.');
+            showBanner('err', 'The live run stopped.', msg + ' Run it again to carry on from the step that failed — the keys and passports saved in this browser are reused, and anything already approved stays on chain.');
           }).then(function () {
             runInProgress = false;
             runBtn.disabled = false;
+            syncForgetBtn();
           });
         }
 
         runBtn.addEventListener('click', onRunClick);
+
+        forgetRunBtn.addEventListener('click', function () {
+          if (runInProgress) return;
+          clearRunState();
+          syncForgetBtn();
+          runBtn.textContent = 'Run the live demo';
+          runStepsWrap.classList.remove('show');
+          runStepsEl.innerHTML = '';
+          runResultsEl.innerHTML = '';
+          showBanner('warn', 'Saved run forgotten.', 'The demo agent keys and passports kept in this browser were deleted. The next run starts from the beginning with fresh keys. Agents already registered on chain stay registered.');
+          log('Saved run state cleared from this browser.');
+        });
+
+        // Surface a saved partial run, if this browser has one.
+        if (runStateHasProgress(loadRunState())) {
+          runBtn.textContent = 'Resume the live demo';
+          log('A saved run was found in this browser — Run resumes where it stopped.');
+        }
+        syncForgetBtn();
 
         // Warm up the client in the background so the tap feels instant and an
         // existing session is restored. Failures stay silent until Connect is tapped.
