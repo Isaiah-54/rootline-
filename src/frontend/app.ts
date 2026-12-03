@@ -35,7 +35,7 @@ export const PAYMENT_TX = 'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7
 export const PAYMENT_BLOCK = '7abafa65094ec27030898e6da2cc24551430c5d3b17cd8f0fa44da98c6a59ba9';
 export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
-export const CCDSCAN_TX = 'https://testnet.ccdscan.io/transactions/';
+export const CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
 
 export const DEMO_EXPIRY = '2027-12-09T23:59:00Z';
 

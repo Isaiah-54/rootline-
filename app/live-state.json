@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T20:34:33.520Z",
+  "generatedAt": "2026-12-03T21:16:17.082Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -42,7 +42,7 @@
     }
   ],
   "balances": {
-    "facilitator": "94438435",
+    "facilitator": "89215529",
     "payer": "99000000",
     "human": "19536873596"
   },
