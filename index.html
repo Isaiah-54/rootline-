@@ -231,7 +231,6 @@
       .step-state.active { color: var(--warn-ink); font-weight: 600; }
       .step-state.done { color: var(--accent); font-weight: 600; }
       .step-state.failed { color: var(--err-ink); font-weight: 600; }
-      .step-state.skipped { color: var(--warn-ink); font-weight: 600; }
 
       #runResults { margin-top: 20px; }
       #runResults:empty { display: none; }
@@ -245,7 +244,7 @@
         margin: 0 0 4px;
       }
       .result-line a { color: var(--accent); }
-      .skipped-summary {
+      .anchor-note {
         background: var(--warn-bg);
         border: 1px solid var(--warn-line);
         border-radius: 8px;
@@ -254,19 +253,7 @@
         margin-bottom: 6px;
         font-size: 15px;
       }
-      .skipped-summary strong { display: block; margin-bottom: 4px; }
-      .skipped-summary ul { margin: 6px 0 0; padding-left: 20px; }
-      .skipped-summary li { margin-bottom: 4px; }
-      .result-note {
-        background: var(--warn-bg);
-        border: 1px solid var(--warn-line);
-        border-radius: 8px;
-        color: var(--warn-ink);
-        font-size: 14.5px;
-        padding: 10px 12px;
-        margin: 8px 0 6px;
-      }
-
+      .anchor-note strong { display: block; margin-bottom: 4px; }
       ol.steps { margin: 0; padding-left: 22px; color: var(--ink-2); font-size: 15.5px; }
       ol.steps li { margin-bottom: 8px; }
       ol.steps strong { color: var(--ink); }
@@ -352,27 +339,21 @@
           Registers the three ROOTLINE demo agents — <strong>procurement</strong>,
           <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
           testnet Agent Registry (contract 12802), sets each agent's role and passport
-          fingerprint as on-chain metadata, tries to anchor each fingerprint with a RegisterData
-          transaction, and asks the wallet to sign the human root passport. It runs over the
-          wallet session above — <strong>no new pairing</strong>. The RegisterData anchor is
-          optional: this wallet does not support that transaction type over WalletConnect, so
-          if an anchor fails for any reason at all — rejected as invalid, declined, timed
-          out — that anchor is <strong>marked skipped and the run continues to
-          completion</strong>: the passport fingerprint is already on chain as token metadata
-          from the link step, so the run can finish without the separate RegisterData anchor.
+          fingerprint as on-chain metadata, and asks the wallet to sign the human root
+          passport. It runs over the wallet session above — <strong>no new pairing</strong>.
+          The run does <strong>not</strong> send separate RegisterData anchor transactions:
+          this wallet cannot send that transaction type over WalletConnect, so the anchors
+          are left out entirely. Nothing is lost — each passport fingerprint is already on
+          chain as token metadata from the link step.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
           <button class="btn-quiet" id="forgetRunBtn" type="button" style="display: none;">Forget the saved run and start fresh</button>
         </div>
         <p class="hint">
-          That is up to <strong>13 approvals</strong> in the wallet app: 3 registrations, 6 metadata
-          updates, 3 anchors and 1 message signature. Keep the wallet app handy and approve each
-          prompt as it appears, then come back here. An anchor that fails for any reason —
-          rejected as invalid, declined, anything — is skipped automatically: it is not
-          retried and does not stop the run, and the run summary at the end lists every
-          skipped anchor and why. If a run stops halfway for any
-          other reason, run it again —
+          That is up to <strong>10 approvals</strong> in the wallet app: 3 registrations, 6 metadata
+          updates and 1 message signature. Keep the wallet app handy and approve each
+          prompt as it appears, then come back here. If a run stops halfway, run it again —
           the demo agent keys and passports are remembered in this browser (throwaway testnet
           keys, kept only on this device), so the resumed run reuses the same keys, the same
           passports and the same fingerprints, skips every step already finished, and goes
@@ -391,7 +372,7 @@
           <li><strong>Tap Connect Wallet.</strong> This page creates a fresh WalletConnect pairing and opens the Concordium Wallet app with it.</li>
           <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve.</li>
           <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one.</li>
-          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 13 steps in the wallet app as they come up.</li>
+          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet app as they come up.</li>
         </ol>
       </section>
 
@@ -855,11 +836,15 @@
 
         // --- Live run -------------------------------------------------------
         // The ROOTLINE stage-3 demo, run over the already-connected session:
-        // 3x CIS-8004.register, 6x CIS-8004.setMetadata, 3x RegisterData
-        // anchors and 1x sign_message for the root passport — the same 13
-        // wallet approvals as scripts/register-demo-agents-wallet.ts, with
-        // payloads built byte-for-byte the same way (cross-checked against
-        // the project code). No new pairing is created here.
+        // 3x CIS-8004.register, 6x CIS-8004.setMetadata and 1x sign_message
+        // for the root passport — 10 wallet approvals, with payloads built
+        // byte-for-byte the same way as
+        // scripts/register-demo-agents-wallet.ts (cross-checked against the
+        // project code). The script's RegisterData anchors are NOT sent:
+        // the wallet does not support that transaction type over
+        // WalletConnect, so they can never succeed from here. The passport
+        // fingerprints are already on chain as token metadata from the
+        // link steps, so nothing is lost. No new pairing is created here.
 
         var EXPECTED_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
         var INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
@@ -1011,23 +996,6 @@
             });
             return { type: 'update', sender: sender, payload: payload, schema: null };
           }
-          function registerDataParams(sender, dataBytes) {
-            // DataBlob serialises as a u16 big-endian length prefix + bytes.
-            var framed = new Uint8Array(2 + dataBytes.length);
-            framed[0] = (dataBytes.length >>> 8) & 0xff;
-            framed[1] = dataBytes.length & 0xff;
-            framed.set(dataBytes, 2);
-            var payload = JSON.stringify({ data: bytesToHex(framed) });
-            return { type: 'registerData', sender: sender, payload: payload, schema: null };
-          }
-          function anchorJson(passportId, fingerprintHex) {
-            return JSON.stringify({
-              type: 'rootline/passport/1',
-              passportId: passportId,
-              passportFingerprint: fingerprintHex
-            });
-          }
-
           function normalizeSignMessageResult(result) {
             function check(value) {
               if (typeof value !== 'string') return null;
@@ -1216,8 +1184,6 @@
             encodeRegisterParamHex: encodeRegisterParamHex,
             encodeSetMetadataParamHex: encodeSetMetadataParamHex,
             updateParams: updateParams,
-            registerDataParams: registerDataParams,
-            anchorJson: anchorJson,
             normalizeSignMessageResult: normalizeSignMessageResult,
             encodeTokenAddress: encodeTokenAddress,
             ed25519PublicKey: ed25519PublicKey,
@@ -1334,17 +1300,12 @@
           return err instanceof Error ? err : new Error(msg);
         }
 
-        // The RegisterData anchor is OPTIONAL: the passport fingerprint is
-        // already on chain as token metadata from the link step, so the run
-        // is complete without the separate anchor. The Concordium wallet
-        // does not support the RegisterData transaction type over
-        // WalletConnect — it calls the request invalid — but the page cannot
-        // tell that rejection apart from a decline: both reach the page as
-        // a generic "declined in the wallet app" error. So ANY anchor
-        // failure — invalid request, decline, timeout, finalisation error,
-        // anything at all — marks the anchor skipped and the run continues
-        // to completion. An anchor failure never stops the run.
-        var ANCHOR_SKIP_REASON = 'The RegisterData anchor could not be sent from this wallet — the wallet does not support the RegisterData transaction type over WalletConnect — so the anchor was skipped. The passport fingerprint is already on chain as token metadata, so the run is complete without it.';
+        // There are no RegisterData anchor steps in this run at all: the
+        // wallet does not support that transaction type over WalletConnect,
+        // so an anchor request can never succeed from here. The passport
+        // fingerprints are already on chain as token metadata from the
+        // link steps, so the run is complete without the separate anchors.
+        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run because this wallet cannot send them — it does not support the RegisterData transaction type over WalletConnect. Each passport fingerprint is already on chain as token metadata from the link step, so nothing is lost.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -1372,7 +1333,6 @@
             sent: function () { this.set('', 'submitted, finalising…'); },
             done: function (note) { this.set('done', note || 'done'); },
             skipped: function (note) { this.set('done', note || 'already on chain'); },
-            anchorSkipped: function (note) { this.set('skipped', note || 'skipped — wallet cannot send RegisterData'); },
             failed: function () { this.set('failed', 'failed'); }
           };
         }
@@ -1422,9 +1382,7 @@
             fingerprint: null,
             passportId: null,
             signature: null,
-            anchorSkipped: false,
-            anchorSkipReason: null,
-            txs: { role: null, fingerprint: null, anchor: null }
+            txs: { role: null, fingerprint: null }
           };
         }
         function newRunState() {
@@ -1451,9 +1409,7 @@
             });
             s.agents.forEach(function (a, i) {
               if (!a || a.role !== DEMO_AGENTS[i].role) throw new Error('bad agent entry in saved run');
-              if (!a.txs) a.txs = { role: null, fingerprint: null, anchor: null };
-              if (typeof a.anchorSkipped !== 'boolean') a.anchorSkipped = false;
-              if (typeof a.anchorSkipReason !== 'string') a.anchorSkipReason = null;
+              if (!a.txs) a.txs = { role: null, fingerprint: null };
             });
             return s;
           } catch (e) {
@@ -1476,7 +1432,7 @@
           if (!state) return false;
           return state.agents.some(function (a) {
             return (a.tokenNumber !== null && a.tokenNumber !== undefined) ||
-              !!a.fingerprint || !!a.txs.role || !!a.txs.fingerprint || !!a.txs.anchor;
+              !!a.fingerprint || !!a.txs.role || !!a.txs.fingerprint;
           });
         }
         function syncForgetBtn() {
@@ -1621,7 +1577,7 @@
                   });
                 });
 
-                // Pass 2: passports, metadata links, anchors. Every finished
+                // Pass 2: passports and metadata links. Every finished
                 // step is written to the saved run state as soon as it
                 // finalises, and a step already recorded there is skipped —
                 // so a resumed run goes straight to the step that failed.
@@ -1701,8 +1657,8 @@
                               log('Root passport signed by the wallet.');
                               // The signing key stays in the wallet; the script
                               // records the verified on-chain key here, which a
-                              // web page cannot read. The fingerprint and the
-                              // anchor do not depend on it.
+                              // web page cannot read. The fingerprint does not
+                              // depend on it.
                               return { algorithm: 'ed25519', publicKey: null, signature: sigHex };
                             }).catch(function (err) {
                               signStep.failed();
@@ -1724,8 +1680,8 @@
                           }
                           return signaturePromise.then(function (signature) {
                             // Save the passport before the metadata steps:
-                            // if the anchor prompt is declined, the resume
-                            // still reuses this exact passport.
+                            // if a later step fails, the resume still
+                            // reuses this exact passport.
                             savedAgent.body = body;
                             savedAgent.fingerprint = fp;
                             savedAgent.passportId = passportId;
@@ -1733,65 +1689,6 @@
                             saveRunState(state);
                             return { passportId: passportId, fingerprint: fp, signature: signature };
                           });
-                        });
-                      }
-
-                      // The RegisterData anchor, with its own handling: the
-                      // anchor is optional, because the fingerprint is
-                      // already on chain as token metadata from the link
-                      // step above. ANY failure here — the wallet rejecting
-                      // the request as invalid, a decline, a timeout, a
-                      // finalisation problem, anything — marks the anchor
-                      // skipped (recorded in the saved run state, so a
-                      // resume does not retry it) and the run continues to
-                      // completion. This step never stops the run.
-                      function runAnchorStep(pp) {
-                        var step = addStep('Anchor the ' + def.role + ' passport fingerprint');
-                        if (savedAgent.txs.anchor) {
-                          step.skipped('done in an earlier run');
-                          return Promise.resolve({ hash: savedAgent.txs.anchor, skipped: false });
-                        }
-                        if (savedAgent.anchorSkipped) {
-                          step.anchorSkipped('skipped in an earlier run — wallet cannot send RegisterData');
-                          return Promise.resolve({
-                            hash: null,
-                            skipped: true,
-                            reason: savedAgent.anchorSkipReason || ANCHOR_SKIP_REASON
-                          });
-                        }
-                        step.active();
-                        var params = RL.registerDataParams(
-                          account,
-                          RL.utf8Encode(RL.anchorJson(pp.passportId, pp.fingerprint))
-                        );
-                        return wcRequest('sign_and_send_transaction', params).then(function (result) {
-                          var h = result && result.hash;
-                          if (typeof h !== 'string' || !/^[0-9a-fA-F]{64}$/.test(h)) {
-                            throw new Error('the wallet returned an unexpected result for this transaction');
-                          }
-                          var hash = h.toLowerCase();
-                          step.sent();
-                          log('Transaction submitted: ' + hash);
-                          return waitForFinalization(hash).then(function () {
-                            savedAgent.txs.anchor = hash;
-                            saveRunState(state);
-                            step.done();
-                            return { hash: hash, skipped: false };
-                          });
-                        }).catch(function (err) {
-                          // ANY anchor failure lands here — a decline, an
-                          // invalid-request rejection, a timeout, a bad
-                          // result, a finalisation error. The anchor is
-                          // optional, so it is marked skipped (recorded in
-                          // the saved run state, so a resume does not retry
-                          // it) and the run carries on to completion.
-                          var raw = (err && err.message) ? err.message : String(err);
-                          savedAgent.anchorSkipped = true;
-                          savedAgent.anchorSkipReason = ANCHOR_SKIP_REASON;
-                          saveRunState(state);
-                          step.anchorSkipped('skipped — anchor not sent from this wallet');
-                          log(def.role + ': anchor skipped (wallet error: ' + raw + '). ' + ANCHOR_SKIP_REASON + ' The run continues.');
-                          return { hash: null, skipped: true, reason: ANCHOR_SKIP_REASON };
                         });
                       }
 
@@ -1803,8 +1700,6 @@
                           passportId: pp.passportId,
                           fingerprint: pp.fingerprint,
                           signature: pp.signature,
-                          anchorSkipped: false,
-                          anchorSkipReason: null,
                           txs: { register: reg.transactionHash }
                         };
                         return recordedStep('Set the ' + def.role + ' role metadata', 'role', function () {
@@ -1824,21 +1719,12 @@
                           });
                         }).then(function (fpHash) {
                           passport.txs.fingerprint = fpHash;
-                          return runAnchorStep(pp);
-                        }).then(function (anchorResult) {
-                          passport.txs.anchor = anchorResult.hash;
-                          passport.anchorSkipped = !!anchorResult.skipped;
-                          passport.anchorSkipReason = anchorResult.skipped ? anchorResult.reason : null;
                           return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
                             passport.badge = addr.badge;
                             passport.tokenAddress = addr.address;
                             passports.push(passport);
                             parent = passport;
-                            if (anchorResult.skipped) {
-                              log(def.role + ': passport ' + pp.passportId + ' issued and linked. Anchor skipped — the fingerprint is on chain as token metadata.');
-                            } else {
-                              log(def.role + ': passport ' + pp.passportId + ' issued, linked and anchored.');
-                            }
+                            log(def.role + ': passport ' + pp.passportId + ' issued and linked. No RegisterData anchor is sent — the fingerprint is on chain as token metadata.');
                           });
                         });
                       });
@@ -1874,15 +1760,8 @@
         }
         function summaryText(result) {
           var lines = ['ROOTLINE live run — Concordium testnet', 'Account: ' + result.account, ''];
-          var skipped = result.agents.filter(function (a) { return a.anchorSkipped; });
-          if (skipped.length) {
-            lines.push('SKIPPED ANCHORS: ' + skipped.length + ' of ' + result.agents.length);
-            skipped.forEach(function (a) {
-              lines.push('  ' + a.role + ' — anchor SKIPPED. ' + (a.anchorSkipReason || ANCHOR_SKIP_REASON));
-            });
-            lines.push('  The passport fingerprints are already on chain as token metadata (see the fingerprint metadata links below), so the run is complete without the separate RegisterData anchors.');
-            lines.push('');
-          }
+          lines.push('REGISTERDATA ANCHORS LEFT OUT: ' + ANCHOR_LEFT_OUT_NOTE);
+          lines.push('');
           result.agents.forEach(function (a) {
             lines.push(a.role + ' — token ' + a.tokenNumber + ' (' + a.tokenId + ')');
             lines.push('  badge: ' + a.badge);
@@ -1892,11 +1771,6 @@
             if (a.txs.register) lines.push('  register: ' + CCDSCAN_TX + a.txs.register);
             lines.push('  role metadata: ' + CCDSCAN_TX + a.txs.role);
             lines.push('  fingerprint metadata: ' + CCDSCAN_TX + a.txs.fingerprint);
-            if (a.anchorSkipped) {
-              lines.push('  anchor: SKIPPED — ' + (a.anchorSkipReason || ANCHOR_SKIP_REASON));
-            } else {
-              lines.push('  anchor: ' + CCDSCAN_TX + a.txs.anchor);
-            }
             lines.push('');
           });
           return lines.join('\n');
@@ -1907,25 +1781,13 @@
           title.className = 'field-label';
           title.textContent = 'REGISTERED AGENTS';
           runResultsEl.appendChild(title);
-          var skippedAgents = result.agents.filter(function (a) { return a.anchorSkipped; });
-          if (skippedAgents.length) {
-            var summary = document.createElement('div');
-            summary.className = 'skipped-summary';
-            var summaryTitle = document.createElement('strong');
-            summaryTitle.textContent = 'Skipped anchors: ' + skippedAgents.length + ' of ' + result.agents.length;
-            summary.appendChild(summaryTitle);
-            summary.appendChild(document.createTextNode(
-              'These RegisterData anchors could not be sent from the wallet — it does not support that transaction type over WalletConnect, so any anchor failure is skipped rather than stopping the run. Each fingerprint below is already on chain as token metadata from the link step, so the run is complete without the separate anchor.'
-            ));
-            var list = document.createElement('ul');
-            skippedAgents.forEach(function (a) {
-              var item = document.createElement('li');
-              item.textContent = a.role + ' — anchor skipped. ' + (a.anchorSkipReason || ANCHOR_SKIP_REASON);
-              list.appendChild(item);
-            });
-            summary.appendChild(list);
-            runResultsEl.appendChild(summary);
-          }
+          var anchorNote = document.createElement('div');
+          anchorNote.className = 'anchor-note';
+          var anchorNoteTitle = document.createElement('strong');
+          anchorNoteTitle.textContent = 'RegisterData anchors left out';
+          anchorNote.appendChild(anchorNoteTitle);
+          anchorNote.appendChild(document.createTextNode(ANCHOR_LEFT_OUT_NOTE));
+          runResultsEl.appendChild(anchorNote);
           result.agents.forEach(function (a) {
             var wrap = document.createElement('div');
             wrap.className = 'result-agent';
@@ -1940,14 +1802,6 @@
             if (a.txs.register) addTxLine(wrap, 'Register tx', a.txs.register);
             addTxLine(wrap, 'Role metadata tx', a.txs.role);
             addTxLine(wrap, 'Fingerprint metadata tx', a.txs.fingerprint);
-            if (a.anchorSkipped) {
-              var note = document.createElement('p');
-              note.className = 'result-note';
-              note.textContent = 'Anchor skipped — ' + (a.anchorSkipReason || ANCHOR_SKIP_REASON) + ' The fingerprint above is already on chain as token metadata, so this agent is linked without the separate RegisterData anchor.';
-              wrap.appendChild(note);
-            } else {
-              addTxLine(wrap, 'Anchor tx', a.txs.anchor);
-            }
             runResultsEl.appendChild(wrap);
           });
           var stack = document.createElement('div');
@@ -2011,15 +1865,8 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              var skippedAnchors = result.agents.filter(function (a) { return a.anchorSkipped; });
-              if (skippedAnchors.length) {
-                var roles = skippedAnchors.map(function (a) { return a.role; }).join(', ');
-                showBanner('warn', 'Live run complete — ' + skippedAnchors.length + ' anchor' + (skippedAnchors.length === 1 ? '' : 's') + ' skipped.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The RegisterData anchor was skipped for: ' + roles + '. The wallet could not send those anchors — it does not support the RegisterData transaction type over WalletConnect — so they were skipped and the run finished anyway. Each fingerprint is already on chain as token metadata from the link step, so the run is complete without the separate anchors. The summary below lists every skipped anchor and why.');
-                log('Live run done: 3 agents registered, 3 passports issued and linked. Anchors skipped for: ' + roles + ' (anchor could not be sent from this wallet).');
-              } else {
-                showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued, linked and anchored. The full record is below.');
-                log('Live run done: 3 agents registered, 3 passports issued, linked and anchored.');
-              }
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. No RegisterData anchors were sent — this wallet cannot send that transaction type over WalletConnect, so they were left out; each fingerprint is already on chain as token metadata from the link step. The full record is below.');
+              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out — the wallet cannot send them.');
               renderResults(result);
             }
           }).catch(function (err) {
