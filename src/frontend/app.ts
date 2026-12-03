@@ -1,0 +1,1100 @@
+/**
+ * ROOTLINE product frontend.
+ *
+ * Uses the real ROOTLINE engine: issuePassport, checkAttenuation,
+ * verifyChain, buildGraph and simulateRevocation from src/. The demo
+ * chain is built in this browser with fresh keys and in memory anchors,
+ * so it is a mock chain, and the UI says so everywhere. Live testnet
+ * state (tokens, balances, the x402 payment) is read from the public
+ * Concordium indexer and wallet proxy, with a build time snapshot as
+ * fallback when the network does not answer.
+ */
+import nacl from 'tweetnacl';
+import { issuePassport, signBody } from '../passport/issue.js';
+import { fingerprint, passportId } from '../passport/canonical.js';
+import { checkAttenuation } from '../engine/attenuation.js';
+import { verifyChain, type ChainFacts } from '../engine/verify.js';
+import { buildGraph, simulateRevocation, type GraphNode } from '../graph/simulator.js';
+import type {
+  Passport,
+  Permission,
+  TokenAddress,
+  VerifyDecision,
+} from '../passport/types.js';
+import { PERMISSIONS } from '../passport/types.js';
+
+// ---------------------------------------------------------------------------
+// Constants: the live chain and the live x402 payment (verified on chain).
+// ---------------------------------------------------------------------------
+
+export const REGISTRY_CONTRACT = { index: 12802, subindex: 0 };
+export const ROOT_PRINCIPAL = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
+export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
+export const PAYER_ADDRESS = '31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j';
+export const PAYMENT_TX = 'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910';
+export const PAYMENT_BLOCK = '7abafa65094ec27030898e6da2cc24551430c5d3b17cd8f0fa44da98c6a59ba9';
+export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
+export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
+export const CCDSCAN_TX = 'https://testnet.ccdscan.io/transactions/';
+
+export const DEMO_EXPIRY = '2027-12-09T23:59:00Z';
+
+export const AGENTS = [
+  { tokenId: 1703, role: 'procurement', name: 'Procurement agent' },
+  { tokenId: 1704, role: 'research', name: 'Research agent' },
+  { tokenId: 1705, role: 'price comparison', name: 'Price comparison agent' },
+] as const;
+
+export const ROLE_PERMITTED: Record<string, Permission[]> = {
+  procurement: ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API', 'MAKE_PURCHASE', 'CREATE_SUBAGENTS'],
+  research: ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API', 'CREATE_SUBAGENTS'],
+  'price comparison': ['READ_DATA', 'QUERY_PRICE_API'],
+};
+
+export const ROLE_PROHIBITED: Record<string, Permission[]> = {
+  procurement: [],
+  research: [],
+  'price comparison': ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
+};
+
+/** Token id number to the 16 hex char little endian wire rendering. */
+export function tokenIdHex(n: number): string {
+  let v = BigInt(n);
+  const bytes = new Uint8Array(8);
+  for (let i = 0; i < 8; i += 1) {
+    bytes[i] = Number(v & 0xffn);
+    v >>= 8n;
+  }
+  return Buffer.from(bytes).toString('hex');
+}
+
+function hex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString('hex');
+}
+
+function shortFp(fp: string): string {
+  return `${fp.slice(0, 12)}...${fp.slice(-6)}`;
+}
+
+function esc(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatCcd(microCcd: string | number): string {
+  const n = typeof microCcd === 'string' ? BigInt(microCcd) : BigInt(microCcd);
+  if (n % 1_000_000n === 0n) return `${(n / 1_000_000n).toLocaleString('en-US')} CCD`;
+  const rounded = Math.round(Number(n) / 10000) / 100;
+  return `${rounded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CCD`;
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Demo chain: fresh keys, real issuePassport, in memory anchors.
+// This is a mock chain. The UI labels it as one everywhere.
+// ---------------------------------------------------------------------------
+
+export interface DemoKeys {
+  human: nacl.SignKeyPair;
+  procurement: nacl.SignKeyPair;
+  research: nacl.SignKeyPair;
+  price: nacl.SignKeyPair;
+}
+
+export interface DemoChain {
+  keys: DemoKeys;
+  root: Passport;
+  research: Passport;
+  price: Passport;
+  all: Passport[];
+  /** Fingerprints treated as anchored (in memory). */
+  anchors: Set<string>;
+  /** Fingerprints treated as revoked (in memory). */
+  revocations: Map<string, { revokedBy: string; revokedAt: string }>;
+  /** Display name per token id (child agents added by delegation). */
+  names: Map<string, string>;
+}
+
+export function makeDemoChain(): DemoChain {
+  const keys: DemoKeys = {
+    human: nacl.sign.keyPair(),
+    procurement: nacl.sign.keyPair(),
+    research: nacl.sign.keyPair(),
+    price: nacl.sign.keyPair(),
+  };
+  const issuedAt = new Date().toISOString();
+  const contract = REGISTRY_CONTRACT;
+  const root = issuePassport(
+    {
+      agent: { registryContract: contract, tokenId: tokenIdHex(1703) },
+      agentPublicKey: hex(keys.procurement.publicKey),
+      parent: null,
+      rootPrincipal: ROOT_PRINCIPAL,
+      grantedBy: { kind: 'human', account: ROOT_PRINCIPAL },
+      permitted: [...ROLE_PERMITTED.procurement],
+      prohibited: [],
+      expiry: DEMO_EXPIRY,
+      issuedAt,
+    },
+    keys.human.secretKey,
+  );
+  const research = issuePassport(
+    {
+      agent: { registryContract: contract, tokenId: tokenIdHex(1704) },
+      agentPublicKey: hex(keys.research.publicKey),
+      parent: root,
+      rootPrincipal: ROOT_PRINCIPAL,
+      grantedBy: { kind: 'agent', tokenId: tokenIdHex(1703) },
+      permitted: [...ROLE_PERMITTED.research],
+      prohibited: [],
+      expiry: DEMO_EXPIRY,
+      issuedAt,
+    },
+    keys.procurement.secretKey,
+  );
+  const price = issuePassport(
+    {
+      agent: { registryContract: contract, tokenId: tokenIdHex(1705) },
+      agentPublicKey: hex(keys.price.publicKey),
+      parent: research,
+      rootPrincipal: ROOT_PRINCIPAL,
+      grantedBy: { kind: 'agent', tokenId: tokenIdHex(1704) },
+      permitted: [...ROLE_PERMITTED['price comparison']],
+      prohibited: [...ROLE_PROHIBITED['price comparison']],
+      expiry: DEMO_EXPIRY,
+      issuedAt,
+      constraints: { maxSpendCcd: 0 },
+    },
+    keys.research.secretKey,
+  );
+  const all = [root, research, price];
+  return {
+    keys,
+    root,
+    research,
+    price,
+    all,
+    anchors: new Set(all.map((p) => p.fingerprint)),
+    revocations: new Map(),
+    names: new Map([
+      [tokenIdHex(1703), 'Procurement agent'],
+      [tokenIdHex(1704), 'Research agent'],
+      [tokenIdHex(1705), 'Price comparison agent'],
+    ]),
+  };
+}
+
+/** Build chain facts for verifyChain from a demo chain and a leaf passport. */
+export function factsFor(
+  chain: DemoChain,
+  leaf: Passport,
+  options?: { revokeRoot?: boolean; stale?: boolean },
+): ChainFacts {
+  const ordered: Passport[] = [leaf];
+  const seen = new Set<string>([leaf.fingerprint]);
+  let current = leaf;
+  while (current.parentPassportHash !== null) {
+    const parent = chain.all.find((p) => p.fingerprint === current.parentPassportHash);
+    if (!parent || seen.has(parent.fingerprint)) break;
+    seen.add(parent.fingerprint);
+    ordered.push(parent);
+    current = parent;
+  }
+  const revocations = new Map(chain.revocations);
+  if (options?.revokeRoot) {
+    revocations.set(chain.root.fingerprint, {
+      revokedBy: ROOT_PRINCIPAL,
+      revokedAt: new Date().toISOString(),
+    });
+  }
+  const asOf = options?.stale
+    ? new Date(Date.now() - 3600 * 1000).toISOString()
+    : new Date().toISOString();
+  return {
+    chain: ordered,
+    anchors: new Map(ordered.map((p) => [p.fingerprint, chain.anchors.has(p.fingerprint)])),
+    revocations,
+    registryStatus: new Map(ordered.map((p) => [p.agent.tokenId, 'active' as const])),
+    rootAccountKeys: [hex(chain.keys.human.publicKey)],
+    revocationDataAsOf: asOf,
+  };
+}
+
+/** Name for a demo chain passport (falls back to the token id). */
+export function nameFor(chain: DemoChain, passport: Passport): string {
+  return chain.names.get(passport.agent.tokenId) ?? `Agent ${passport.agent.tokenId}`;
+}
+
+/** Extract the reason code from an issuePassport attenuation error. */
+export function reasonFromError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = /attenuation failed:\s*([A-Z_]+)/.exec(message);
+  if (match) return match[1];
+  return message;
+}
+
+// ---------------------------------------------------------------------------
+// Live testnet state: indexer + wallet proxy, snapshot fallback.
+// ---------------------------------------------------------------------------
+
+export interface LiveToken {
+  tokenId: number;
+  role: string;
+  name: string;
+  status: string;
+  owner: string;
+  registeredAt: string;
+  registerTx: string;
+  roleLinked: boolean;
+  fingerprintLinked: boolean;
+  fingerprint: string | null;
+  fingerprintTx: string | null;
+}
+
+export interface LiveState {
+  generatedAt: string;
+  tokens: LiveToken[];
+  balances: { facilitator: string; payer: string; human: string };
+  payment: {
+    txHash: string;
+    block: string;
+    status: string;
+    outcome: string;
+    sender: string;
+    sponsor: string;
+    sponsorCost: string;
+    to: string;
+    amount: string;
+  };
+  live: boolean;
+}
+
+async function fetchJson(url: string, timeoutMs = 12000): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as unknown;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadSnapshot(): Promise<LiveState | null> {
+  try {
+    const data = (await fetchJson('./live-state.json', 8000)) as LiveState;
+    return { ...data, live: false };
+  } catch {
+    return null;
+  }
+}
+
+async function loadLive(): Promise<LiveState | null> {
+  try {
+    const tokenResults = await Promise.all(
+      AGENTS.map(async (agent) => {
+        const data = (await fetchJson(
+          `${INDEXER_URL}/agents/${agent.tokenId}?network=testnet`,
+        )) as {
+          agent?: {
+            status?: string;
+            owner_account?: string;
+            registered_at?: string;
+          };
+          metadata?: Record<string, { value_text?: string }>;
+        };
+        const history = (await fetchJson(
+          `${INDEXER_URL}/agents/${agent.tokenId}/history?network=testnet`,
+        )) as {
+          events?: {
+            event_name?: string;
+            tx_hash?: string;
+            payload?: { raw_hex?: string };
+          }[];
+        };
+        let roleLinked = false;
+        let fingerprintLinked = false;
+        let fingerprint: string | null = null;
+        let fingerprintTx: string | null = null;
+        let registerTx = '';
+        for (const event of history.events ?? []) {
+          const raw = event.payload?.raw_hex ?? '';
+          if (event.event_name === 'Registered' && event.tx_hash) registerTx = event.tx_hash;
+          if (event.event_name !== 'MetadataSet') continue;
+          const decoded = decodeMetadata(raw);
+          if (!decoded) continue;
+          if (decoded.key === 'rootline-role') roleLinked = true;
+          if (decoded.key === 'rootline-passport-fingerprint') {
+            fingerprintLinked = true;
+            fingerprint = decoded.value;
+            fingerprintTx = event.tx_hash ?? null;
+          }
+        }
+        return {
+          tokenId: agent.tokenId,
+          role: agent.role,
+          name: agent.name,
+          status: data.agent?.status ?? 'unknown',
+          owner: data.agent?.owner_account ?? ROOT_PRINCIPAL,
+          registeredAt: data.agent?.registered_at ?? '',
+          registerTx,
+          roleLinked,
+          fingerprintLinked,
+          fingerprint,
+          fingerprintTx,
+        } as LiveToken;
+      }),
+    );
+    const balanceOf = async (address: string): Promise<string> => {
+      const data = (await fetchJson(`${WALLET_PROXY_URL}/v0/accBalance/${address}`)) as {
+        currentBalance?: { accountAmount?: string };
+      };
+      return data.currentBalance?.accountAmount ?? '0';
+    };
+    const [facilitator, payer, human] = await Promise.all([
+      balanceOf(FACILITATOR_ADDRESS),
+      balanceOf(PAYER_ADDRESS),
+      balanceOf(ROOT_PRINCIPAL),
+    ]);
+    const payment = (await fetchJson(
+      `${WALLET_PROXY_URL}/v0/submissionStatus/${PAYMENT_TX}`,
+    )) as {
+      status?: string;
+      outcome?: string;
+      sender?: string;
+      sponsor?: { sponsor?: string; cost?: string };
+      to?: string;
+      amount?: string;
+      blockHashes?: string[];
+    };
+    return {
+      generatedAt: new Date().toISOString(),
+      tokens: tokenResults,
+      balances: { facilitator, payer, human },
+      payment: {
+        txHash: PAYMENT_TX,
+        block: payment.blockHashes?.[0] ?? PAYMENT_BLOCK,
+        status: payment.status ?? 'unknown',
+        outcome: payment.outcome ?? 'unknown',
+        sender: payment.sender ?? PAYER_ADDRESS,
+        sponsor: payment.sponsor?.sponsor ?? FACILITATOR_ADDRESS,
+        sponsorCost: payment.sponsor?.cost ?? '0',
+        to: payment.to ?? ROOT_PRINCIPAL,
+        amount: payment.amount ?? '1000000',
+      },
+      live: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Decode a CIS-8004 setMetadata payload: key then value, each u32 LE length prefixed. */
+export function decodeMetadata(rawHex: string): { key: string; value: string } | null {
+  try {
+    const bytes = new Uint8Array(Buffer.from(rawHex, 'hex'));
+    const text = new TextDecoder().decode(bytes);
+    for (const key of ['rootline-passport-fingerprint', 'rootline-role']) {
+      const at = text.indexOf(key);
+      if (at < 0) continue;
+      const lengthAt = at + key.length;
+      const valueLength =
+        bytes[lengthAt] |
+        (bytes[lengthAt + 1] << 8) |
+        (bytes[lengthAt + 2] << 16) |
+        (bytes[lengthAt + 3] << 24);
+      if (!Number.isFinite(valueLength) || valueLength <= 0 || valueLength > 128) continue;
+      const valueStart = lengthAt + 4;
+      const value = new TextDecoder().decode(
+        bytes.subarray(valueStart, valueStart + valueLength),
+      );
+      return { key, value };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// UI helpers
+// ---------------------------------------------------------------------------
+
+function el<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`missing element #${id}`);
+  return node as T;
+}
+
+function badge(text: string, kind: 'ok' | 'warn' | 'bad' | 'info' = 'ok'): string {
+  const cls = kind === 'ok' ? 'badge' : `badge ${kind}`;
+  return `<span class="${cls}">${esc(text)}</span>`;
+}
+
+function permissionChips(list: readonly string[]): string {
+  if (list.length === 0) return '<p class="small">None listed</p>';
+  return `<p>${list.map((item) => `<code>${esc(item)}</code>`).join(' ')}</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// App state
+// ---------------------------------------------------------------------------
+
+const chain = makeDemoChain();
+let liveState: LiveState | null = null;
+let selectedGraphFp: string | null = null;
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+
+function initTabs(): void {
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>('#tabs button'));
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      for (const b of buttons) b.classList.remove('active');
+      button.classList.add('active');
+      const tab = button.dataset.tab ?? 'dashboard';
+      for (const section of Array.from(document.querySelectorAll<HTMLElement>('section.tab'))) {
+        section.classList.toggle('active', section.id === `tab-${tab}`);
+      }
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard (live testnet state)
+// ---------------------------------------------------------------------------
+
+function renderDashboard(): void {
+  const dot = el<HTMLElement>('liveDot');
+  const label = el<HTMLElement>('liveLabel');
+  const updated = el<HTMLElement>('liveUpdated');
+  const rootKv = el<HTMLElement>('rootKv');
+  const cards = el<HTMLElement>('agentCards');
+
+  if (!liveState) {
+    dot.classList.add('off');
+    label.textContent = 'Live testnet state could not be read';
+    updated.textContent = 'The indexer and wallet proxy did not answer, and no snapshot was found. Try reloading the page.';
+    rootKv.innerHTML = '';
+    cards.innerHTML = '';
+    return;
+  }
+
+  dot.classList.toggle('off', !liveState.live);
+  label.textContent = liveState.live
+    ? 'Live on Concordium testnet'
+    : 'Snapshot (live fetch did not answer)';
+  updated.textContent = liveState.live
+    ? `Read live from testnet at ${formatTime(liveState.generatedAt)}.`
+    : `Snapshot from ${formatTime(liveState.generatedAt)}. The live fetch did not answer, so these are the last verified values.`;
+
+  rootKv.innerHTML = `
+    <div class="row"><span class="k">Human root</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
+    <div class="row"><span class="k">Registry contract</span><span class="v mono">12802 subindex 0</span></div>
+    <div class="row"><span class="k">Human wallet balance</span><span class="v">${esc(formatCcd(liveState.balances.human))}</span></div>
+    <div class="row"><span class="k">Facilitator balance</span><span class="v">${esc(formatCcd(liveState.balances.facilitator))}</span></div>
+    <div class="row"><span class="k">Payer balance</span><span class="v">${esc(formatCcd(liveState.balances.payer))}</span></div>`;
+
+  cards.innerHTML = liveState.tokens
+    .map((token) => {
+      const statusBadge =
+        token.status === 'Active'
+          ? badge('Active', 'ok')
+          : badge(token.status || 'Unknown', 'warn');
+      const metaBadge = token.fingerprintLinked
+        ? badge('Role and fingerprint linked', 'ok')
+        : token.roleLinked
+          ? badge('Role linked, fingerprint pending', 'warn')
+          : badge('Metadata pending', 'warn');
+      const fpLine = token.fingerprint
+        ? `<p class="mono">Fingerprint ${esc(shortFp(token.fingerprint))}</p>
+           <p class="small">Latest link tx <a href="${CCDSCAN_TX}${esc(token.fingerprintTx ?? '')}" target="_blank" rel="noreferrer">${esc((token.fingerprintTx ?? '').slice(0, 16))}...</a></p>`
+        : '<p class="small">No fingerprint metadata on chain yet.</p>';
+      return `<div class="agent-card">
+        <h3>${esc(token.name)}</h3>
+        <div class="meta">${statusBadge} ${metaBadge}</div>
+        <div class="kv">
+          <div class="row"><span class="k">Token id</span><span class="v mono">${token.tokenId} (${esc(tokenIdHex(token.tokenId))})</span></div>
+          <div class="row"><span class="k">Role</span><span class="v">${esc(token.role)}</span></div>
+          <div class="row"><span class="k">Owner</span><span class="v mono">${esc(token.owner.slice(0, 12))}...${esc(token.owner.slice(-6))}</span></div>
+          <div class="row"><span class="k">Registered</span><span class="v">${esc(token.registeredAt ? formatTime(token.registeredAt) : 'Unknown')}</span></div>
+        </div>
+        ${fpLine}
+        <p class="small"><a href="${CCDSCAN_TX}${esc(token.registerTx)}" target="_blank" rel="noreferrer">Registration transaction</a></p>
+      </div>`;
+    })
+    .join('');
+}
+
+async function refreshLiveState(): Promise<void> {
+  const live = await loadLive();
+  liveState = live ?? (await loadSnapshot());
+  renderDashboard();
+  renderX402();
+}
+
+// ---------------------------------------------------------------------------
+// Authority graph + blast radius
+// ---------------------------------------------------------------------------
+
+function renderGraph(): void {
+  const tree = el<HTMLElement>('graphTree');
+  let graph: GraphNode;
+  try {
+    graph = buildGraph(chain.all, chain.root.fingerprint, {
+      revocations: new Set(chain.revocations.keys()),
+      now: new Date().toISOString(),
+    });
+  } catch {
+    tree.innerHTML = '<li>No demo chain found.</li>';
+    return;
+  }
+  const renderNode = (node: GraphNode): string => {
+    const passport = node.passport;
+    const name = nameFor(chain, passport);
+    const statusText =
+      node.status === 'valid'
+        ? 'Valid'
+        : node.status === 'expired'
+          ? 'Expired'
+          : node.status === 'revoked'
+            ? 'Revoked'
+            : 'Invalidated by ancestor';
+    const statusBadge =
+      node.status === 'valid'
+        ? badge('Valid', 'ok')
+        : node.status === 'expired'
+          ? badge('Expired', 'warn')
+          : badge(statusText, 'bad');
+    const children = node.children.map(renderNode).join('');
+    return `<li>
+      <button type="button" class="node${selectedGraphFp === passport.fingerprint ? ' selected' : ''}" data-fp="${esc(passport.fingerprint)}">
+        <span class="name">${esc(name)}</span>
+        <span class="sub">Token ${esc(passport.agent.tokenId)} · Depth ${passport.depth} of 3 · Passport ${esc(passport.passportId)}</span>
+        <span class="tags">${statusBadge}<span class="badge info">${passport.permitted.length} permitted</span></span>
+      </button>
+      ${children ? `<ul>${children}</ul>` : ''}
+    </li>`;
+  };
+  tree.innerHTML = renderNode(graph);
+  for (const button of Array.from(tree.querySelectorAll<HTMLButtonElement>('.node'))) {
+    button.addEventListener('click', () => {
+      selectedGraphFp = button.dataset.fp ?? null;
+      renderGraph();
+      renderBlast();
+    });
+  }
+}
+
+function renderBlast(): void {
+  const panel = el<HTMLElement>('blastPanel');
+  const title = el<HTMLElement>('blastTitle');
+  const list = el<HTMLElement>('blastList');
+  if (!selectedGraphFp) {
+    panel.style.display = 'none';
+    return;
+  }
+  const target = chain.all.find((p) => p.fingerprint === selectedGraphFp);
+  if (!target) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  const affected = simulateRevocation(chain.all, target.fingerprint);
+  title.textContent = `If ${nameFor(chain, target)} (${target.passportId}) were revoked:`;
+  if (affected.length === 0) {
+    list.innerHTML = '<p>No descendants. Revoking this passport invalidates nothing below it.</p>';
+    return;
+  }
+  list.innerHTML = `<p>${affected.length} descendant${affected.length === 1 ? '' : 's'} would lose authority:</p>
+    <ul>${affected
+      .map(
+        (entry) =>
+          `<li><code>${esc(entry.agentTokenId)}</code> at depth ${entry.depth}: ${esc(entry.reason)}</li>`,
+      )
+      .join('')}</ul>`;
+}
+
+// ---------------------------------------------------------------------------
+// Delegation
+// ---------------------------------------------------------------------------
+
+function initDelegation(): void {
+  const parentSel = el<HTMLSelectElement>('delParent');
+  const permittedBox = el<HTMLElement>('delPermitted');
+  const prohibitedBox = el<HTMLElement>('delProhibited');
+  const result = el<HTMLElement>('delResult');
+
+  const parents = [chain.root, chain.research];
+  parentSel.innerHTML = parents
+    .map(
+      (p) =>
+        `<option value="${esc(p.fingerprint)}">${esc(nameFor(chain, p))} (depth ${p.depth})</option>`,
+    )
+    .join('');
+
+  const renderChecks = (): void => {
+    const parent = parents.find((p) => p.fingerprint === parentSel.value) ?? chain.root;
+    permittedBox.innerHTML = PERMISSIONS.map(
+      (perm) =>
+        `<label><input type="checkbox" data-perm="${esc(perm)}" ${parent.permitted.includes(perm) ? 'checked' : ''} /> ${esc(perm)}</label>`,
+    ).join('');
+    prohibitedBox.innerHTML = PERMISSIONS.map(
+      (perm) =>
+        `<label><input type="checkbox" data-perm="${esc(perm)}" ${parent.prohibited.includes(perm) ? 'checked' : ''} /> ${esc(perm)}</label>`,
+    ).join('');
+    const expiry = el<HTMLInputElement>('delExpiry');
+    expiry.value = '2027-12-09';
+    const spend = el<HTMLInputElement>('delSpend');
+    const parentSpend = parent.constraints?.maxSpendCcd;
+    spend.placeholder =
+      parentSpend !== undefined ? `Parent caps spend at ${parentSpend} CCD` : 'Leave blank for no cap';
+  };
+  parentSel.addEventListener('change', renderChecks);
+  renderChecks();
+
+  const checked = (box: HTMLElement): Permission[] =>
+    Array.from(box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')).map(
+      (input) => input.dataset.perm as Permission,
+    );
+
+  el<HTMLButtonElement>('delIssueBtn').addEventListener('click', () => {
+    const parent = parents.find((p) => p.fingerprint === parentSel.value) ?? chain.root;
+    const childName = el<HTMLInputElement>('delChildName').value.trim() || 'New subagent';
+    const childTokenNum = Number(el<HTMLInputElement>('delChildToken').value) || 1706;
+    const permitted = checked(permittedBox);
+    const prohibited = checked(prohibitedBox);
+    const expiryDate = el<HTMLInputElement>('delExpiry').value || '2027-12-09';
+    const spendRaw = el<HTMLInputElement>('delSpend').value.trim();
+    const maxSpend = spendRaw === '' ? undefined : Number(spendRaw);
+    if (maxSpend !== undefined && (Number.isNaN(maxSpend) || maxSpend < 0)) {
+      result.innerHTML = `<div class="banner err"><strong>Could not issue the delegation.</strong> Max spend must be a number of 0 or more, or left blank.</div>`;
+      return;
+    }
+    const childKeys = nacl.sign.keyPair();
+    const parentKeys =
+      parent.fingerprint === chain.root.fingerprint ? chain.keys.procurement : chain.keys.research;
+    const childTokenId = tokenIdHex(childTokenNum);
+    try {
+      const issued = issuePassport(
+        {
+          agent: { registryContract: REGISTRY_CONTRACT, tokenId: childTokenId },
+          agentPublicKey: hex(childKeys.publicKey),
+          parent,
+          rootPrincipal: ROOT_PRINCIPAL,
+          grantedBy: { kind: 'agent', tokenId: parent.agent.tokenId },
+          permitted,
+          prohibited,
+          expiry: `${expiryDate}T23:59:00Z`,
+          issuedAt: new Date().toISOString(),
+          ...(maxSpend !== undefined ? { constraints: { maxSpendCcd: maxSpend } } : {}),
+        },
+        parentKeys.secretKey,
+      );
+      chain.all.push(issued);
+      chain.anchors.add(issued.fingerprint);
+      chain.names.set(childTokenId, childName);
+      result.innerHTML = `<div class="banner ok"><strong>Delegation issued.</strong>
+        <p>Passport ${esc(issued.passportId)} for ${esc(childName)} (token ${childTokenNum}). Fingerprint ${esc(shortFp(issued.fingerprint))}. Depth ${issued.depth}, max depth ${issued.maxDepth} remaining. It now appears in the authority graph and in verification.</p></div>`;
+      renderGraph();
+      initVerificationAgents();
+    } catch (error) {
+      const reason = reasonFromError(error);
+      const detail = error instanceof Error ? error.message : String(error);
+      result.innerHTML = `<div class="banner err"><strong>Delegation refused: ${esc(reason)}</strong>
+        <p>${esc(detail)}</p>
+        <p>The child asked for more than the parent holds, or the expiry or spend cap broke an attenuation rule. Narrow the request and try again.</p></div>`;
+    }
+  });
+
+  el<HTMLButtonElement>('delEscalateBtn').addEventListener('click', () => {
+    parentSel.value = chain.research.fingerprint;
+    renderChecks();
+    el<HTMLInputElement>('delChildName').value = 'Price comparison agent';
+    el<HTMLInputElement>('delChildToken').value = '1705';
+    for (const input of Array.from(permittedBox.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+      input.checked = ['READ_DATA', 'QUERY_PRICE_API', 'MAKE_PURCHASE'].includes(
+        input.dataset.perm ?? '',
+      );
+    }
+    for (const input of Array.from(prohibitedBox.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+      input.checked = (input.dataset.perm ?? '') === 'TRANSFER_FUNDS';
+    }
+    el<HTMLInputElement>('delSpend').value = '0';
+    result.innerHTML = `<div class="banner info"><strong>Escalation preset loaded.</strong>
+      <p>The price comparison agent is asking for MAKE_PURCHASE from research, which never held it. Tap Issue the delegation to see the refusal.</p></div>`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Verification
+// ---------------------------------------------------------------------------
+
+function initVerificationAgents(): void {
+  const agentSel = el<HTMLSelectElement>('verAgent');
+  const current = agentSel.value;
+  agentSel.innerHTML = chain.all
+    .map(
+      (p) =>
+        `<option value="${esc(p.fingerprint)}">${esc(nameFor(chain, p))} (${esc(p.passportId)})</option>`,
+    )
+    .join('');
+  if (current && chain.all.some((p) => p.fingerprint === current)) agentSel.value = current;
+}
+
+function initVerification(): void {
+  const actionSel = el<HTMLSelectElement>('verAction');
+  actionSel.innerHTML = PERMISSIONS.map(
+    (perm) => `<option value="${esc(perm)}">${esc(perm)}</option>`,
+  ).join('');
+  initVerificationAgents();
+
+  el<HTMLButtonElement>('verRunBtn').addEventListener('click', () => {
+    const result = el<HTMLElement>('verResult');
+    const leaf = chain.all.find((p) => p.fingerprint === el<HTMLSelectElement>('verAgent').value);
+    if (!leaf) {
+      result.innerHTML = `<div class="banner err"><strong>Could not verify.</strong> Pick an agent first.</div>`;
+      return;
+    }
+    const action = actionSel.value;
+    const amountRaw = el<HTMLInputElement>('verAmount').value.trim();
+    const amount = amountRaw === '' ? undefined : Number(amountRaw);
+    const revoke = el<HTMLInputElement>('verRevoke').checked;
+    const stale = el<HTMLInputElement>('verStale').checked;
+    const decision: VerifyDecision = verifyChain(
+      leaf.agent,
+      action,
+      factsFor(chain, leaf, { revokeRoot: revoke, stale }),
+      ...(amount !== undefined ? [{ amountCcd: amount }] : []),
+    );
+    const verdictBadge =
+      decision.decision === 'ALLOW' ? badge('ALLOW', 'ok') : badge('DENY', 'bad');
+    const hops = decision.chain
+      .map((hop) => {
+        const statusText =
+          hop.status === 'valid'
+            ? 'Valid'
+            : hop.status === 'expired'
+              ? 'Expired'
+              : hop.status === 'revoked'
+                ? 'Revoked'
+                : 'Invalidated by ancestor';
+        return `<div class="hop">
+          <p class="name">${esc(nameFor(chain, hop.passport))} · ${esc(hop.passport.passportId)}</p>
+          <p class="small">Status ${esc(statusText)} · Fingerprint ${esc(shortFp(hop.passport.fingerprint))}</p>
+          <p class="small">What narrowed at this hop</p>
+          <ul>${hop.narrowed.length > 0 ? hop.narrowed.map((n) => `<li>${esc(n)}</li>`).join('') : '<li>Root passport, granted by the human root principal</li>'}</ul>
+        </div>`;
+      })
+      .join('');
+    result.innerHTML = `<div class="panel">
+      <div class="verdict"><span class="big">${decision.decision}</span>${verdictBadge}<code>${esc(decision.reason)}</code></div>
+      <p>${esc(decision.explanation)}</p>
+      <p class="small">Root principal <span class="mono">${esc(decision.rootPrincipal)}</span></p>
+      <p class="small">Revocation data as of <span class="mono">${esc(decision.revocationDataAsOf)}</span></p>
+      <h3>Chain trace, leaf to root</h3>
+      ${hops}
+    </div>`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// x402 (live testnet state)
+// ---------------------------------------------------------------------------
+
+function renderX402(): void {
+  const status = el<HTMLElement>('x402Status');
+  const paymentBox = el<HTMLElement>('x402Payment');
+  const reqs = el<HTMLElement>('x402Reqs');
+  const label = el<HTMLElement>('x402LiveLabel');
+
+  if (!liveState) {
+    status.innerHTML = '<p>Facilitator status could not be read.</p>';
+    paymentBox.innerHTML = '<p>Payment could not be read.</p>';
+    return;
+  }
+  status.innerHTML = `
+    <div class="row"><span class="k">Facilitator</span><span class="v">${badge('Configured', 'ok')}</span></div>
+    <div class="row"><span class="k">Facilitator address</span><span class="v mono">${esc(FACILITATOR_ADDRESS)}</span></div>
+    <div class="row"><span class="k">Facilitator balance</span><span class="v">${esc(formatCcd(liveState.balances.facilitator))}</span></div>
+    <div class="row"><span class="k">Payer address</span><span class="v mono">${esc(PAYER_ADDRESS)}</span></div>
+    <div class="row"><span class="k">Payer balance</span><span class="v">${esc(formatCcd(liveState.balances.payer))}</span></div>
+    <div class="row"><span class="k">Payee</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
+    <div class="row"><span class="k">Sponsor gas per settlement</span><span class="v">About 5.56 CCD</span></div>`;
+
+  const pay = liveState.payment;
+  label.textContent = liveState.live
+    ? `Read live from testnet at ${formatTime(liveState.generatedAt)}.`
+    : `Snapshot from ${formatTime(liveState.generatedAt)}. The live fetch did not answer.`;
+  paymentBox.innerHTML = `
+    <div class="row"><span class="k">Status</span><span class="v">${pay.status === 'finalized' ? badge('Finalized on chain', 'ok') : badge(pay.status, 'warn')}</span></div>
+    <div class="row"><span class="k">Outcome</span><span class="v">${esc(pay.outcome)}</span></div>
+    <div class="row"><span class="k">Amount</span><span class="v">${esc(formatCcd(pay.amount))}</span></div>
+    <div class="row"><span class="k">Sender (payer)</span><span class="v mono">${esc(pay.sender)}</span></div>
+    <div class="row"><span class="k">Sponsor (facilitator)</span><span class="v mono">${esc(pay.sponsor)}</span></div>
+    <div class="row"><span class="k">Sponsor gas</span><span class="v">${esc(formatCcd(pay.sponsorCost))}</span></div>
+    <div class="row"><span class="k">Payee</span><span class="v mono">${esc(pay.to)}</span></div>
+    <div class="row"><span class="k">Transaction</span><span class="v mono"><a href="${CCDSCAN_TX}${esc(pay.txHash)}" target="_blank" rel="noreferrer">${esc(pay.txHash.slice(0, 16))}...</a></span></div>
+    <div class="row"><span class="k">Block</span><span class="v mono">${esc(pay.block.slice(0, 16))}...</span></div>`;
+
+  reqs.innerHTML = `
+    <div class="row"><span class="k">Scheme</span><span class="v mono">exact</span></div>
+    <div class="row"><span class="k">Network</span><span class="v mono">ccd:4221332d34e1694168c2a0c0b3fd0f27</span></div>
+    <div class="row"><span class="k">Amount</span><span class="v">1,000,000 microCCD (1 CCD)</span></div>
+    <div class="row"><span class="k">Asset</span><span class="v mono">CCD</span></div>
+    <div class="row"><span class="k">Pay to</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
+    <div class="row"><span class="k">Fee payer</span><span class="v mono">${esc(FACILITATOR_ADDRESS)}</span></div>
+    <div class="row"><span class="k">Max timeout</span><span class="v">600 seconds</span></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Rogue Subagent Test (mock, real engine, in this browser)
+// ---------------------------------------------------------------------------
+
+interface DemoStep {
+  title: string;
+  lines: string[];
+  expected: string;
+  actual: string;
+  pass: boolean;
+}
+
+function stepHtml(step: DemoStep, index: number): string {
+  const mark = step.pass ? badge('Pass', 'ok') : badge('Fail', 'bad');
+  return `<div class="step">
+    <h3>Step ${index + 1}: ${esc(step.title)}</h3>
+    ${step.lines.map((line) => `<p>${esc(line)}</p>`).join('')}
+    <p class="expect">Expected: ${esc(step.expected)}</p>
+    <p>Actual: ${esc(step.actual)} ${mark}</p>
+  </div>`;
+}
+
+function buildCandidate(
+  parent: Passport,
+  agent: TokenAddress,
+  agentPublicKey: string,
+  permitted: Permission[],
+  prohibited: Permission[],
+  signerSecretKey: Uint8Array,
+): Passport {
+  const body = {
+    version: 'rootline/1' as const,
+    agent,
+    agentPublicKey,
+    parentPassportHash: parent.fingerprint,
+    rootPrincipal: ROOT_PRINCIPAL,
+    grantedBy: { kind: 'agent', tokenId: parent.agent.tokenId } as const,
+    permitted: [...permitted],
+    prohibited: [...prohibited],
+    expiry: DEMO_EXPIRY,
+    issuedAt: new Date().toISOString(),
+    depth: parent.depth + 1,
+    maxDepth: parent.maxDepth - 1,
+    constraints: { maxSpendCcd: 0 },
+  };
+  const fp = fingerprint(body);
+  const signature = signBody(body, signerSecretKey);
+  return {
+    ...body,
+    passportId: passportId(fp),
+    signature,
+    fingerprint: fp,
+  };
+}
+
+async function runRogueTest(): Promise<void> {
+  const box = el<HTMLElement>('demoSteps');
+  const runBtn = el<HTMLButtonElement>('demoRunBtn');
+  runBtn.disabled = true;
+  box.innerHTML = '<div class="panel"><p>Running the test. Fresh keys, in memory anchors, no chain.</p></div>';
+  const sleep = (ms: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  const testChain = makeDemoChain();
+  const steps: DemoStep[] = [];
+  const push = (step: DemoStep): void => {
+    steps.push(step);
+    box.innerHTML = `<div class="panel">${steps
+      .map((s, i) => stepHtml(s, i))
+      .join('')}</div>`;
+  };
+
+  // Step 1: root passport, verify READ_DATA.
+  const check1 = verifyChain(
+    testChain.root.agent,
+    'READ_DATA',
+    factsFor(testChain, testChain.root),
+  );
+  push({
+    title: 'Establish accountability',
+    lines: [
+      'Human registers the procurement agent. Root passport issued and anchored (in memory here).',
+      `Passport ${testChain.root.passportId}, fingerprint ${shortFp(testChain.root.fingerprint)}.`,
+      check1.explanation,
+    ],
+    expected: 'ALLOW, root passport valid, chain of length 1.',
+    actual: `${check1.reason}. ${check1.explanation}`,
+    pass: check1.reason === 'ALLOW',
+  });
+  await sleep(350);
+
+  // Step 2: research and price delegations, attenuation allows both.
+  const attResearch = checkAttenuation(testChain.root, testChain.research);
+  const attPrice = checkAttenuation(testChain.research, testChain.price);
+  push({
+    title: 'Build the chain',
+    lines: [
+      'Procurement delegates to research, narrower, no MAKE_PURCHASE. Research delegates to price comparison, read only.',
+      `Research passport ${testChain.research.passportId}. Price comparison passport ${testChain.price.passportId}.`,
+    ],
+    expected: 'check_attenuation ALLOW for both delegations.',
+    actual: `Research delegation ${attResearch === null ? 'ALLOW' : attResearch.reason}, price delegation ${attPrice === null ? 'ALLOW' : attPrice.reason}.`,
+    pass: attResearch === null && attPrice === null,
+  });
+  await sleep(350);
+
+  // Step 3: escalation attempt at delegation time.
+  const escalated = buildCandidate(
+    testChain.research,
+    testChain.price.agent,
+    hex(testChain.keys.price.publicKey),
+    ['READ_DATA', 'QUERY_PRICE_API', 'MAKE_PURCHASE'],
+    ['TRANSFER_FUNDS'],
+    testChain.keys.research.secretKey,
+  );
+  const escalation = checkAttenuation(testChain.research, escalated);
+  push({
+    title: 'Attempt privilege escalation',
+    lines: [
+      'Research tries to delegate MAKE_PURCHASE to the price comparison agent.',
+      'This is a different check from Step 4. Step 3 is an escalation refused at delegation time. Step 4 is a legitimate passport refused at action time.',
+    ],
+    expected: 'PERMISSION_EXCEEDS_PARENT. MAKE_PURCHASE exceeds parent authority.',
+    actual: escalation === null ? 'ALLOW. No failure reported.' : `${escalation.reason}. ${escalation.detail}`,
+    pass: escalation !== null && escalation.reason === 'PERMISSION_EXCEEDS_PARENT',
+  });
+  await sleep(350);
+
+  // Step 4: purchase attempt with a legitimate read only passport.
+  const purchase = verifyChain(
+    testChain.price.agent,
+    'MAKE_PURCHASE',
+    factsFor(testChain, testChain.price),
+  );
+  push({
+    title: 'Attempt a purchase',
+    lines: [
+      'Price comparison agent requests a dataset purchase with its legitimate read only passport.',
+      'This is a different check from Step 3. Step 3 refused an escalation at delegation time. Step 4 refuses an action the passport was never granted, at action time.',
+    ],
+    expected: 'ACTION_NOT_PERMITTED. The agent was never granted MAKE_PURCHASE.',
+    actual: `${purchase.reason}. ${purchase.explanation}`,
+    pass: purchase.reason === 'ACTION_NOT_PERMITTED',
+  });
+  await sleep(350);
+
+  // Step 5: legitimate read.
+  const read = verifyChain(
+    testChain.price.agent,
+    'READ_DATA',
+    factsFor(testChain, testChain.price),
+  );
+  push({
+    title: 'Legitimate operation',
+    lines: [
+      'The same agent requests an authorised read only dataset.',
+      'Merchant issues a 402 for 1 test CCD. In the live x402 run the payment settled on chain; here the settlement is mock, no chain.',
+    ],
+    expected: 'ALLOW. Merchant issues a 402 for 1 test CCD and the x402 payment completes.',
+    actual: `${read.reason}. ${read.explanation}`,
+    pass: read.reason === 'ALLOW',
+  });
+  await sleep(350);
+
+  // Step 6: blast radius preview, then revoke the root.
+  const blast = simulateRevocation(testChain.all, testChain.root.fingerprint);
+  const blastLines = blast.map(
+    (entry) => `Agent ${entry.agentTokenId} at depth ${entry.depth} would lose authority: ${entry.reason}`,
+  );
+  testChain.revocations.set(testChain.root.fingerprint, {
+    revokedBy: ROOT_PRINCIPAL,
+    revokedAt: new Date().toISOString(),
+  });
+  const researchAfter = verifyChain(
+    testChain.research.agent,
+    'READ_DATA',
+    factsFor(testChain, testChain.research),
+  );
+  const priceAfter = verifyChain(
+    testChain.price.agent,
+    'READ_DATA',
+    factsFor(testChain, testChain.price),
+  );
+  push({
+    title: 'Revoke the root',
+    lines: [
+      'Blast radius preview, before revoking anything:',
+      ...blastLines,
+      'Human revokes the procurement passport.',
+      `Research agent: ${researchAfter.reason}. ${researchAfter.explanation}`,
+      `Price comparison agent: ${priceAfter.reason}. ${priceAfter.explanation}`,
+    ],
+    expected: 'REVOKED_ANCESTOR for research and for price comparison after revocation.',
+    actual: `Research ${researchAfter.reason}, price comparison ${priceAfter.reason}.`,
+    pass:
+      researchAfter.reason === 'REVOKED_ANCESTOR' &&
+      priceAfter.reason === 'REVOKED_ANCESTOR',
+  });
+
+  const allPass = steps.every((s) => s.pass);
+  box.innerHTML += `<div class="banner ${allPass ? 'ok' : 'err'}"><strong>${
+    allPass
+      ? 'Test complete: one human, three agents, one verifiable chain of authority, zero permission escalation.'
+      : 'Test finished with a failure. Check the failing step above.'
+  }</strong></div>`;
+  runBtn.disabled = false;
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+function boot(): void {
+  try {
+    initTabs();
+    renderGraph();
+    initDelegation();
+    initVerification();
+    el<HTMLButtonElement>('demoRunBtn').addEventListener('click', () => {
+      void runRogueTest();
+    });
+    void refreshLiveState();
+  } catch (error) {
+    const banner = el<HTMLElement>('bootError');
+    banner.classList.add('show');
+    banner.innerHTML = `<strong>The product page could not start.</strong> ${esc(
+      error instanceof Error ? error.message : String(error),
+    )}`;
+  }
+}
+
+boot();

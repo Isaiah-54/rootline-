@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-12-03T20:11:23.911Z",
+  "tokens": [
+    {
+      "tokenId": 1703,
+      "role": "procurement",
+      "name": "Procurement agent",
+      "status": "Active",
+      "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+      "registeredAt": "2026-12-03T15:58:08.605+00:00",
+      "registerTx": "b5fdc6b706a33948dc3c82eca14e681adfe661d29797fc099f82362a4c039695",
+      "roleLinked": true,
+      "fingerprintLinked": true,
+      "fingerprint": "14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64",
+      "fingerprintTx": "c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1"
+    },
+    {
+      "tokenId": 1704,
+      "role": "research",
+      "name": "Research agent",
+      "status": "Active",
+      "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+      "registeredAt": "2026-12-03T15:59:34.605+00:00",
+      "registerTx": "5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8",
+      "roleLinked": false,
+      "fingerprintLinked": false,
+      "fingerprint": null,
+      "fingerprintTx": null
+    },
+    {
+      "tokenId": 1705,
+      "role": "price comparison",
+      "name": "Price comparison agent",
+      "status": "Active",
+      "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+      "registeredAt": "2026-12-03T16:00:06.605+00:00",
+      "registerTx": "3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300",
+      "roleLinked": false,
+      "fingerprintLinked": false,
+      "fingerprint": null,
+      "fingerprintTx": null
+    }
+  ],
+  "balances": {
+    "facilitator": "94438435",
+    "payer": "99000000",
+    "human": "19536873596"
+  },
+  "payment": {
+    "txHash": "cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910",
+    "block": "7abafa65094ec27030898e6da2cc24551430c5d3b17cd8f0fa44da98c6a59ba9",
+    "status": "finalized",
+    "outcome": "success",
+    "sender": "31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j",
+    "sponsor": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+    "sponsorCost": "5561565",
+    "to": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+    "amount": "1000000"
+  }
+}

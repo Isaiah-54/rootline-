@@ -25,6 +25,19 @@ Steps 3 and 4 are different checks and the demo says so on screen. Step 3 is an 
 
 The full mapping is in `ARCHITECTURE.md` section 10 and the script outline is in `docs/demo-script.md`.
 
+## Product frontend
+
+The product UI lives in `app/` and is served from GitHub Pages at https://isaiah-54.github.io/rootline-/app/. It is separate from the live run demo page (`index.html`). Six sections:
+
+1. **Dashboard.** Live testnet state: the human root account, the three registered agents (tokens 1703, 1704, 1705) with their status and metadata, balances, and the RegisterData anchor status. Reads the indexer and wallet proxy live, with a build time snapshot (`app/live-state.json`) as fallback.
+2. **Authority graph.** The delegation chain as a visual tree, built with the real `buildGraph`. Click a node to preview its blast radius with the real `simulateRevocation`. Nothing is revoked.
+3. **Delegation.** Issue a child passport from a parent with the real `issuePassport`. The attenuation rules run live in the browser, so an escalation is refused on screen with its exact reason code, for example `PERMISSION_EXCEEDS_PARENT`.
+4. **Verification.** Pick an agent and an action and run the real `verifyChain`. Shows the verdict, the reason code, the explanation, and the chain trace. Toggles cover a revoked root (`REVOKED_ANCESTOR`) and stale revocation data (`STALE_REVOCATION_DATA`).
+5. **x402.** The live facilitator status and the settled 1 CCD dataset payment, read from the wallet proxy. No payment is faked.
+6. **Rogue Subagent Test.** The full demo runs end to end in the browser with the real engine, on a fresh chain with fresh keys.
+
+The graph, delegation, verification and Rogue Test run on a demo chain built in the browser with fresh keys and in memory anchors. The page says so everywhere and never presents that mock chain as live. Build it with `npm run build:frontend`, which regenerates the live state snapshot and bundles `src/frontend/app.ts` into `app/bundle.js` with esbuild. Verify it in a real browser with `node scripts/verify-frontend-browser.mjs`.
+
 ## Honesty box: what ROOTLINE proves and what it does not prove
 
 What it proves: delegated authority. Who authorised this agent, for what, until when, and whether any part of the chain has been revoked. It checks whether an action falls inside that authority, and it refuses on stale revocation data rather than allowing on old good news.

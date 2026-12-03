@@ -15,8 +15,11 @@
   },
   "description": "ROOTLINE: the authority graph for AI agents on Concordium. A verified human owns a registered agent, agents delegate to subagents with narrower authority, a child can never receive more authority than its parent, and revoking an ancestor invalidates all descendants. Testnet only.",
   "devDependencies": {
+    "@noble/hashes": "1.8.0",
     "@types/express": "^5.0.6",
     "@walletconnect/types": "^2.26.1",
+    "buffer": "6.0.3",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
     "vitest": "5.1.2"
@@ -28,6 +31,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "build:frontend": "tsx scripts/build-frontend.ts",
     "demo": "tsx src/demo/rogue-subagent.ts",
     "dev": "tsx watch src/demo/rogue-subagent.ts",
     "register-demo-agents": "tsx scripts/register-demo-agents.ts",
