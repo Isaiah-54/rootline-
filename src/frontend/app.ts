@@ -1484,7 +1484,7 @@ function runLabScenario(id: string): LabResult {
   };
 }
 
-function labResultHtml(result: LabResult): string {
+function labResultHtml(result: LabResult, runLabel?: string): string {
   const verdict = result.pass ? badge('Blocked', 'ok') : badge('Not blocked', 'bad');
   const checksHtml = result.checks
     .map((check) => {
@@ -1504,10 +1504,28 @@ function labResultHtml(result: LabResult): string {
     <ul class="check-list">${checksHtml}</ul>
     <p><strong>Exact reason for rejection:</strong> <code>${esc(result.reason)}</code></p>
     <p>${esc(result.explanation)}</p>
-    <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>`;
+    <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>
+    ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}`;
 }
 
 const labResults = new Map<string, LabResult>();
+let labRunCount = 0;
+let labLastRunAt: string | null = null;
+
+/** Short pause so a running state is visible before the engine answers. */
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function labRunLabel(): string {
+  const time = new Date().toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'Africa/Lagos',
+  });
+  return `Run #${labRunCount} · ${time} WAT · Fresh keys, fresh chain.`;
+}
 
 function renderLabScore(): void {
   const score = el<HTMLElement>('labScore');
@@ -1525,72 +1543,120 @@ function renderLabScore(): void {
       ? `${pending} scenario${pending === 1 ? '' : 's'} not run yet.`
       : blocked === 5
         ? 'Every attack was denied with its expected reason code.'
-        : 'One or more scenarios did not end in the expected denial.');
+        : 'One or more scenarios did not end in the expected denial.') +
+    (labLastRunAt ? ` Last run ${esc(labLastRunAt)}.` : '');
 }
 
 function initAttackLab(): void {
   const ids = ['a', 'b', 'c', 'd', 'e'];
-  const runOne = (id: string): void => {
+  const runOne = async (id: string): Promise<void> => {
+    const button = el<HTMLButtonElement>(`labRun${id.toUpperCase()}`);
+    const box = el<HTMLElement>(`labResult${id.toUpperCase()}`);
+    button.disabled = true;
+    box.innerHTML = '<p class="small">Running the attack against the engine…</p>';
+    await sleepMs(150);
+    labRunCount += 1;
+    labLastRunAt = new Date().toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZone: 'Africa/Lagos',
+    });
     const result = runLabScenario(id);
     labResults.set(id, result);
-    el<HTMLElement>(`labResult${id.toUpperCase()}`).innerHTML = labResultHtml(result);
+    box.innerHTML = labResultHtml(result, labRunLabel());
+    button.disabled = false;
     renderLabScore();
   };
   for (const id of ids) {
-    el<HTMLButtonElement>(`labRun${id.toUpperCase()}`).addEventListener('click', () => runOne(id));
+    el<HTMLButtonElement>(`labRun${id.toUpperCase()}`).addEventListener('click', () => {
+      void runOne(id);
+    });
   }
-  el<HTMLButtonElement>('labRunBtn').addEventListener('click', () => {
-    for (const id of ids) runOne(id);
+  const runAllBtn = el<HTMLButtonElement>('labRunBtn');
+  runAllBtn.addEventListener('click', () => {
+    void (async () => {
+      runAllBtn.disabled = true;
+      for (const id of ids) {
+        await runOne(id);
+      }
+      runAllBtn.disabled = false;
+    })();
   });
-  for (const id of ids) runOne(id);
+  // No auto run. The results start empty and each click runs the engine
+  // through the real code, so a click always has a visible effect.
 }
 
 // ---------------------------------------------------------------------------
 // Merchant Playground: two independent merchants, one agent, one verifier.
 // ---------------------------------------------------------------------------
 
+let merchRunCount = 0;
+
 function merchantDecisionHtml(
   merchant: string,
   action: string,
   decision: VerifyDecision,
   outcome: string,
+  runLabel?: string,
 ): string {
   const verdictBadge =
     decision.decision === 'ALLOW' ? badge('ALLOW', 'ok') : badge('DENY', 'bad');
   return `<div class="verdict"><span class="big">${decision.decision}</span>${verdictBadge}<code>${esc(decision.reason)}</code></div>
     <p>${esc(decision.explanation)}</p>
     <p>${esc(outcome)}</p>
+    ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}
     <p class="small">Verifier: verifyChain, the same engine function the Verification page uses. Agent: price comparison agent, token 1705. Action requested: <code>${esc(action)}</code>.</p>`;
 }
 
 function runMerchants(): void {
-  const readDecision = verifyChain(
-    chain.price.agent,
-    'READ_DATA',
-    factsFor(chain, chain.price),
-  );
-  const buyDecision = verifyChain(
-    chain.price.agent,
-    'MAKE_PURCHASE',
-    factsFor(chain, chain.price),
-  );
-  el<HTMLElement>('merchResultA').innerHTML = merchantDecisionHtml(
-    'Northlight Data',
-    'READ_DATA',
-    readDecision,
-    'Merchant A accepts. The agent holds READ_DATA, so the merchant issues a 402 for 1 test CCD. Mock in this browser: no payment is taken here. The settled 1 test CCD payment on the x402 page is the live proof of this flow.',
-  );
-  el<HTMLElement>('merchResultB').innerHTML = merchantDecisionHtml(
-    'Meridian Intel',
-    'MAKE_PURCHASE',
-    buyDecision,
-    'Merchant B rejects the purchase. The agent was never granted MAKE_PURCHASE, so the merchant refuses before any payment. No 402 is issued.',
-  );
+  const button = el<HTMLButtonElement>('merchRunBtn');
+  button.disabled = true;
+  el<HTMLElement>('merchResultA').innerHTML =
+    '<p class="small">Running both merchant checks against the verifier…</p>';
+  el<HTMLElement>('merchResultB').innerHTML =
+    '<p class="small">Running both merchant checks against the verifier…</p>';
+  window.setTimeout(() => {
+    merchRunCount += 1;
+    const time = new Date().toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZone: 'Africa/Lagos',
+    });
+    const runLabel = `Run #${merchRunCount} · ${time} WAT · Fresh verification against the demo chain.`;
+    const readDecision = verifyChain(
+      chain.price.agent,
+      'READ_DATA',
+      factsFor(chain, chain.price),
+    );
+    const buyDecision = verifyChain(
+      chain.price.agent,
+      'MAKE_PURCHASE',
+      factsFor(chain, chain.price),
+    );
+    el<HTMLElement>('merchResultA').innerHTML = merchantDecisionHtml(
+      'Northlight Data',
+      'READ_DATA',
+      readDecision,
+      'Merchant A accepts. The agent holds READ_DATA, so the merchant issues a 402 for 1 test CCD. Mock in this browser: no payment is taken here. The settled 1 test CCD payment on the x402 page is the live proof of this flow.',
+      runLabel,
+    );
+    el<HTMLElement>('merchResultB').innerHTML = merchantDecisionHtml(
+      'Meridian Intel',
+      'MAKE_PURCHASE',
+      buyDecision,
+      'Merchant B rejects the purchase. The agent was never granted MAKE_PURCHASE, so the merchant refuses before any payment. No 402 is issued.',
+      runLabel,
+    );
+    button.disabled = false;
+  }, 150);
 }
 
 function initMerchants(): void {
   el<HTMLButtonElement>('merchRunBtn').addEventListener('click', runMerchants);
-  runMerchants();
+  // No auto run. The results start as "Not run yet" and each click runs
+  // the verifier, so a click always has a visible effect.
 }
 
 // ---------------------------------------------------------------------------

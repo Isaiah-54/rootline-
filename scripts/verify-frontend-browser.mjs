@@ -246,10 +246,15 @@ async function main() {
   check('rogue test step 6 is REVOKED_ANCESTOR', demoText?.includes('REVOKED_ANCESTOR') ?? false);
   check('rogue test completion banner', demoText?.includes('zero permission escalation') ?? false);
 
-  // Attack Lab: scenarios auto run on load, each ending in its denial.
+  // Attack Lab: nothing runs on load. Clicking Run all runs the five
+  // scenarios through the engine, each ending in its denial.
   await page.goto(`http://127.0.0.1:${PORT}/attack-lab.html`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(800);
   await checkPageShell(page, PAGES[6]);
+  const labScoreBefore = await page.locator('#labScore').textContent();
+  check('attack lab starts unrun', labScoreBefore?.includes('Not run yet') ?? false, labScoreBefore ?? '');
+  await page.click('#labRunBtn');
+  await page.waitForTimeout(1800);
   const labScore = await page.locator('#labScore').textContent();
   check('attack lab scorecard shows 5 of 5 blocked', labScore?.includes('5 of 5') ?? false, labScore ?? '');
   const labText = await page.locator('main').textContent();
@@ -261,22 +266,30 @@ async function main() {
   const labBlocked = await page.locator('.lab-card .badge:text-is("Blocked")').count();
   check('attack lab shows 5 Blocked badges', labBlocked === 5, `${labBlocked} Blocked badges`);
   check('attack lab states it is not a certification', labText?.includes('not a real world security certification') ?? false);
-  // Re-running one scenario keeps its denial.
+  check('attack lab results carry a run marker', labText?.includes('Run #') ?? false);
+  // Re-running one scenario keeps its denial and bumps the run marker.
   await page.click('#labRunD');
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(500);
   const labD = await page.locator('#labResultD').textContent();
   check('attack lab D still denies after re-run', labD?.includes('FINGERPRINT_MISMATCH') ?? false);
+  check('attack lab D shows a later run number', /Run #([6-9]|1[0-9])/.test(labD ?? ''), labD?.slice(-80) ?? '');
 
-  // Merchant Playground: same agent, Merchant A accepts, Merchant B rejects.
+  // Merchant Playground: nothing runs on load. Clicking runs both checks:
+  // same agent, Merchant A accepts, Merchant B rejects.
   await page.goto(`http://127.0.0.1:${PORT}/merchants.html`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(800);
   await checkPageShell(page, PAGES[7]);
+  const merchBefore = await page.locator('#merchResultA').textContent();
+  check('merchants start unrun', merchBefore?.includes('Not run yet') ?? false, merchBefore ?? '');
+  await page.click('#merchRunBtn');
+  await page.waitForTimeout(600);
   const merchA = await page.locator('#merchResultA').textContent();
   check('merchant A accepts the read', merchA?.includes('ALLOW') ?? false, merchA?.slice(0, 80) ?? '');
   const merchB = await page.locator('#merchResultB').textContent();
   check('merchant B rejects the purchase', merchB?.includes('ACTION_NOT_PERMITTED') ?? false, merchB?.slice(0, 80) ?? '');
   const merchText = await page.locator('main').textContent();
   check('merchants labelled mock in this browser', merchText?.includes('Mock in this browser') ?? false);
+  check('merchants results carry a run marker', merchText?.includes('Run #1') ?? false);
 
   // Header navigation works: click a nav link and land on that page.
   await page.click('.site-header nav a[href="./verification.html"]');
