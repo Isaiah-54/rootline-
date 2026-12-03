@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
+         lives outside the artifact's routes and 404s. -->
+    <link rel="icon" href="data:," />
+    <title>ROOTLINE Live Run</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f5f2;
+        --surface: #ffffff;
+        --surface-2: #eceee9;
+        --ink: #17211b;
+        --ink-2: #4c5a51;
+        --line: #d5dad2;
+        --accent: #157347;
+        --accent-strong: #0e5c38;
+        --accent-ink: #ffffff;
+        --warn-bg: #fdf3e0;
+        --warn-line: #e5c877;
+        --warn-ink: #6b5310;
+        --err-bg: #fdeceb;
+        --err-line: #e5a09b;
+        --err-ink: #7c211a;
+        --ok-bg: #e7f4ec;
+        --ok-line: #9fd0b2;
+        --ok-ink: #14532d;
+        --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d120e;
+          --surface: #161d17;
+          --surface-2: #1e2820;
+          --ink: #eef3ee;
+          --ink-2: #a7b5aa;
+          --line: #2c3a2f;
+          --accent: #2fae6e;
+          --accent-strong: #3cc47e;
+          --accent-ink: #08130c;
+          --warn-bg: #2c2410;
+          --warn-line: #6e5a1e;
+          --warn-ink: #f0d48a;
+          --err-bg: #331714;
+          --err-line: #7a352e;
+          --err-ink: #f3aca4;
+          --ok-bg: #122b1c;
+          --ok-line: #2c5c3e;
+          --ok-ink: #9fe0b6;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 17px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 28px 20px 56px;
+      }
+      .brand {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        color: var(--accent);
+        margin: 0 0 10px;
+      }
+      h1 {
+        font-size: 32px;
+        line-height: 1.15;
+        font-weight: 700;
+        margin: 0 0 12px;
+      }
+      .lede { color: var(--ink-2); margin: 0 0 26px; font-size: 17px; }
+      .lede strong { color: var(--ink); }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 22px;
+        margin-bottom: 18px;
+      }
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      .dot {
+        width: 11px; height: 11px;
+        border-radius: 50%;
+        background: var(--ink-2);
+        flex: none;
+      }
+      .dot.waiting { background: #d9a521; }
+      .dot.on { background: var(--accent); }
+      .dot.err { background: #c0392b; }
+      .status-text { font-weight: 600; font-size: 16px; }
+      .status-sub { color: var(--ink-2); font-size: 14.5px; margin-left: auto; text-align: right; font-family: var(--mono); }
+
+      button, .btn {
+        font-family: var(--sans);
+        font-size: 17px;
+        font-weight: 600;
+        min-height: 52px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-decoration: none;
+        padding: 12px 20px;
+        width: 100%;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .btn-primary:hover { background: var(--accent-strong); }
+      .btn-primary:disabled { opacity: 0.55; cursor: default; }
+      .btn-quiet {
+        background: var(--surface-2);
+        color: var(--ink);
+        border-color: var(--line);
+        font-size: 15.5px;
+        min-height: 48px;
+      }
+      .btn-danger-quiet {
+        background: transparent;
+        color: var(--err-ink);
+        border-color: var(--err-line);
+        font-size: 15.5px;
+        min-height: 48px;
+      }
+
+      .hint { color: var(--ink-2); font-size: 15px; margin: 14px 0 0; }
+      .hint strong { color: var(--ink); }
+
+      .banner {
+        border: 1px solid;
+        border-radius: 8px;
+        padding: 14px 16px;
+        font-size: 15.5px;
+        margin-bottom: 18px;
+        display: none;
+      }
+      .banner.show { display: block; }
+      .banner.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+      .banner.err { background: var(--err-bg); border-color: var(--err-line); color: var(--err-ink); }
+      .banner.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
+      .banner strong { display: block; margin-bottom: 2px; }
+
+      #fallbackPanel { display: none; }
+      #fallbackPanel.show { display: block; }
+      .fallback-title { font-weight: 700; font-size: 18px; margin: 0 0 6px; }
+      .countdown { font-family: var(--mono); font-weight: 600; }
+      #qrWrap {
+        display: none;
+        justify-content: center;
+        padding: 16px 0 4px;
+      }
+      #qrWrap.show { display: flex; }
+      #qrCanvas {
+        background: #ffffff;
+        border-radius: 8px;
+        padding: 10px;
+        width: 232px;
+        height: 232px;
+      }
+      .stack { display: grid; gap: 10px; margin-top: 14px; }
+
+      .account-box {
+        font-family: var(--mono);
+        font-size: 14.5px;
+        word-break: break-all;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        margin: 0 0 14px;
+      }
+      .field-label {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        color: var(--ink-2);
+        margin: 0 0 6px;
+      }
+      #connectedPanel { display: none; }
+      #connectedPanel.show { display: block; }
+
+      ol.steps { margin: 0; padding-left: 22px; color: var(--ink-2); font-size: 15.5px; }
+      ol.steps li { margin-bottom: 8px; }
+      ol.steps strong { color: var(--ink); }
+      .section-title { font-size: 19px; font-weight: 700; margin: 0 0 12px; }
+
+      #log {
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink-2);
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 180px;
+        overflow-y: auto;
+        margin: 0;
+      }
+      #log:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="brand">ROOTLINE</p>
+      <h1>Connect the wallet</h1>
+      <p class="lede">
+        This page connects <strong>directly</strong> to the Concordium Wallet app — no pairing
+        codes to copy, no run page to dig through. Tap the button, the wallet opens, approve the
+        connection there, and this page picks it up.
+      </p>
+
+      <div class="banner" id="banner" role="status"></div>
+
+      <section class="panel" id="connectPanel">
+        <div class="status-row">
+          <span class="dot" id="statusDot"></span>
+          <span class="status-text" id="statusText">Not connected</span>
+          <span class="status-sub">Concordium Testnet</span>
+        </div>
+
+        <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
+        <p class="hint">
+          Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
+          account. Best opened in <strong>Chrome</strong> on the phone — the button hands over to
+          the wallet app.
+        </p>
+
+        <div id="fallbackPanel">
+          <hr style="border: none; border-top: 1px solid var(--line); margin: 20px 0;" />
+          <p class="fallback-title">Waiting for the wallet</p>
+          <p class="hint" style="margin-top: 0;">
+            Approve the connection in the Concordium Wallet app, then come back to this page.
+            The pairing expires in <span class="countdown" id="countdown">5:00</span>.
+          </p>
+          <div id="qrWrap"><canvas id="qrCanvas" width="212" height="212"></canvas></div>
+          <div class="stack">
+            <a class="btn btn-quiet" id="openWalletBtn" href="#">Open the wallet again</a>
+            <button class="btn-quiet" id="copyBtn" type="button">Copy the pairing code instead</button>
+          </div>
+          <p class="hint">
+            On a computer? Scan the code above with the wallet app (QR icon, top right).
+            On the phone, the pairing code can also be pasted into the wallet app.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel" id="connectedPanel">
+        <p class="section-title">Wallet connected</p>
+        <p class="field-label">ACCOUNT</p>
+        <p class="account-box" id="accountBox">—</p>
+        <p class="field-label">NETWORK</p>
+        <p class="account-box">Concordium Testnet (ccd:testnet)</p>
+        <div class="stack">
+          <button class="btn-quiet" id="copyAccountBtn" type="button">Copy account address</button>
+          <button class="btn-danger-quiet" id="disconnectBtn" type="button">Disconnect</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <p class="section-title">How it works</p>
+        <ol class="steps">
+          <li><strong>Tap Connect Wallet.</strong> This page creates a fresh WalletConnect pairing and opens the Concordium Wallet app with it.</li>
+          <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve.</li>
+          <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one.</li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <p class="section-title">Session log</p>
+        <p id="log"></p>
+      </section>
+    </main>
+
+    <!-- WalletConnect SignClient (browser UMD build) + a small QR generator.
+         Both are best-effort: if a CDN fails, the page still renders and the
+         connect button reports the problem instead of going blank. -->
+    <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script>
+      (function () {
+        'use strict';
+
+        // ROOTLINE live-run WalletConnect parameters (from src/wallet/wallet-connect.ts).
+        var PROJECT_ID = '76324905a70fe5c388bab46d3e0564dc'; // Concordium's public project ID
+        var NAMESPACE = 'ccd';
+        var CHAIN_ID = 'ccd:testnet';
+        var METHODS = ['sign_and_send_transaction', 'sign_message'];
+        var EVENTS = ['accounts_changed', 'chain_changed'];
+        var WALLET_SCHEME = 'concordiumwallettest://';
+        var PAIRING_TTL_SECONDS = 300; // pairing proposal lives ~5 minutes on the relay
+
+        var connectBtn = document.getElementById('connectBtn');
+        var disconnectBtn = document.getElementById('disconnectBtn');
+        var copyBtn = document.getElementById('copyBtn');
+        var copyAccountBtn = document.getElementById('copyAccountBtn');
+        var openWalletBtn = document.getElementById('openWalletBtn');
+        var fallbackPanel = document.getElementById('fallbackPanel');
+        var connectedPanel = document.getElementById('connectedPanel');
+        var connectPanel = document.getElementById('connectPanel');
+        var accountBox = document.getElementById('accountBox');
+        var statusDot = document.getElementById('statusDot');
+        var statusText = document.getElementById('statusText');
+        var countdownEl = document.getElementById('countdown');
+        var banner = document.getElementById('banner');
+        var logEl = document.getElementById('log');
+        var qrWrap = document.getElementById('qrWrap');
+        var qrCanvas = document.getElementById('qrCanvas');
+
+        var client = null;
+        var initPromise = null;
+        var session = null;
+        var currentUri = null;
+        var countdownTimer = null;
+
+        function log(msg) {
+          var time = new Date().toLocaleTimeString([], { hour12: false });
+          logEl.textContent += '[' + time + '] ' + msg + '\n';
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function showBanner(kind, title, body) {
+          banner.className = 'banner show ' + kind;
+          banner.innerHTML = '';
+          var strong = document.createElement('strong');
+          strong.textContent = title;
+          banner.appendChild(strong);
+          banner.appendChild(document.createTextNode(body));
+        }
+        function hideBanner() {
+          banner.className = 'banner';
+          banner.innerHTML = '';
+        }
+
+        function setStatus(mode, text) {
+          statusDot.className = 'dot' + (mode ? ' ' + mode : '');
+          statusText.textContent = text;
+        }
+
+        function signClientClass() {
+          var ns = window['@walletconnect/sign-client'];
+          if (ns && ns.SignClient && typeof ns.SignClient.init === 'function') return ns.SignClient;
+          if (typeof window.SignClient === 'function' && typeof window.SignClient.init === 'function') return window.SignClient;
+          if (window.SignClient && typeof window.SignClient.init === 'function') return window.SignClient;
+          return null;
+        }
+
+        function ensureClient() {
+          if (client) return Promise.resolve(client);
+          if (initPromise) return initPromise;
+          var SignClient = signClientClass();
+          if (!SignClient) {
+            return Promise.reject(new Error('WalletConnect library did not load. Check the connection and reload the page.'));
+          }
+          initPromise = SignClient.init({
+            projectId: PROJECT_ID,
+            metadata: {
+              name: 'ROOTLINE live run',
+              description: 'Register the ROOTLINE demo agents on Concordium testnet',
+              url: 'https://github.com/Isaiah-54/rootline',
+              icons: []
+            },
+            logger: 'error'
+          }).then(function (c) {
+            client = c;
+            log('WalletConnect client ready.');
+            // Restore an earlier session if the wallet is still paired.
+            try {
+              var sessions = c.session.getAll();
+              if (sessions && sessions.length) {
+                adoptSession(sessions[sessions.length - 1]);
+              }
+            } catch (e) { /* no stored session: fine */ }
+            return c;
+          }).catch(function (err) {
+            initPromise = null;
+            throw err;
+          });
+          return initPromise;
+        }
+
+        function accountFromSession(s) {
+          try {
+            var accounts = (s.namespaces && s.namespaces[NAMESPACE] && s.namespaces[NAMESPACE].accounts) || [];
+            if (!accounts.length) return null;
+            var first = accounts[0];
+            return first.substring(first.lastIndexOf(':') + 1);
+          } catch (e) {
+            return null;
+          }
+        }
+
+        function adoptSession(s) {
+          session = s;
+          var account = accountFromSession(s);
+          stopCountdown();
+          fallbackPanel.classList.remove('show');
+          connectPanel.style.display = 'none';
+          connectedPanel.classList.add('show');
+          accountBox.textContent = account || '(account not reported)';
+          setStatus('on', 'Connected');
+          log('Session active' + (account ? ' for account ' + account : '') + '.');
+        }
+
+        function drawQr(text) {
+          try {
+            if (typeof window.qrcode !== 'function') return;
+            var qr = window.qrcode(0, 'M');
+            qr.addData(text);
+            qr.make();
+            var count = qr.getModuleCount();
+            var size = 212;
+            var cell = size / count;
+            var ctx = qrCanvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+            ctx.fillStyle = '#000000';
+            for (var r = 0; r < count; r++) {
+              for (var c = 0; c < count; c++) {
+                if (qr.isDark(r, c)) ctx.fillRect(c * cell, r * cell, cell + 0.5, cell + 0.5);
+              }
+            }
+            qrWrap.classList.add('show');
+          } catch (e) {
+            qrWrap.classList.remove('show'); // QR is a fallback only; never break the page over it.
+          }
+        }
+
+        function startCountdown() {
+          stopCountdown();
+          var left = PAIRING_TTL_SECONDS;
+          function render() {
+            var m = Math.floor(left / 60);
+            var s = left % 60;
+            countdownEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+          }
+          render();
+          countdownTimer = setInterval(function () {
+            left -= 1;
+            if (left <= 0) {
+              stopCountdown();
+              countdownEl.textContent = 'expired';
+              return;
+            }
+            render();
+          }, 1000);
+        }
+        function stopCountdown() {
+          if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+        }
+
+        function deepLink(uri) {
+          return WALLET_SCHEME + 'wc?uri=' + encodeURIComponent(uri);
+        }
+
+        function resetToIdle(message) {
+          stopCountdown();
+          currentUri = null;
+          fallbackPanel.classList.remove('show');
+          connectBtn.disabled = false;
+          connectBtn.textContent = 'Connect Wallet';
+          setStatus('', 'Not connected');
+          if (message) log(message);
+        }
+
+        function onConnectClick() {
+          hideBanner();
+          connectBtn.disabled = true;
+          connectBtn.textContent = 'Preparing…';
+          setStatus('waiting', 'Contacting WalletConnect…');
+          log('Starting a new pairing…');
+
+          ensureClient().then(function (c) {
+            return c.connect({
+              requiredNamespaces: {
+                ccd: {
+                  chains: [CHAIN_ID],
+                  methods: METHODS,
+                  events: EVENTS
+                }
+              }
+            });
+          }).then(function (result) {
+            var uri = result.uri;
+            var approval = result.approval;
+            if (!uri) throw new Error('WalletConnect returned no pairing URI.');
+            currentUri = uri;
+            var link = deepLink(uri);
+            openWalletBtn.href = link;
+            fallbackPanel.classList.add('show');
+            drawQr(uri);
+            startCountdown();
+            connectBtn.textContent = 'Waiting for approval…';
+            setStatus('waiting', 'Waiting for approval in the wallet');
+            log('Pairing created. Opening the Concordium Wallet app…');
+            // The tap on Connect Wallet is the user gesture: hand over to the wallet app.
+            window.location.href = link;
+            return approval();
+          }).then(function (approvedSession) {
+            adoptSession(approvedSession);
+            showBanner('ok', 'Wallet connected.', 'The account below is paired with this page. You can leave the wallet app open and come back here.');
+          }).catch(function (err) {
+            var msg = (err && err.message) ? err.message : String(err);
+            log('Pairing failed: ' + msg);
+            resetToIdle();
+            if (/expired/i.test(msg)) {
+              showBanner('warn', 'That pairing expired.', 'Pairings only live about 5 minutes. Tap Connect Wallet for a fresh one and approve it promptly in the wallet.');
+            } else if (/rejected|declined|user/i.test(msg)) {
+              showBanner('warn', 'Connection declined in the wallet.', 'Nothing was connected. Tap Connect Wallet to try again and approve the request in the wallet app.');
+            } else {
+              showBanner('err', 'Could not connect.', msg + ' If the wallet app did not open, make sure this page is open in Chrome and the Concordium Wallet (testnet) app is installed, then try again.');
+            }
+          });
+        }
+
+        function copyText(text, btn, doneLabel) {
+          function done() {
+            var old = btn.textContent;
+            btn.textContent = doneLabel;
+            setTimeout(function () { btn.textContent = old; }, 2000);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(); });
+          } else {
+            fallbackCopy();
+          }
+          function fallbackCopy() {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+            document.body.removeChild(ta);
+          }
+        }
+
+        connectBtn.addEventListener('click', onConnectClick);
+
+        copyBtn.addEventListener('click', function () {
+          if (currentUri) copyText(currentUri, copyBtn, 'Copied');
+        });
+
+        copyAccountBtn.addEventListener('click', function () {
+          var account = accountFromSession(session || {});
+          if (account) copyText(account, copyAccountBtn, 'Copied');
+        });
+
+        disconnectBtn.addEventListener('click', function () {
+          var s = session;
+          session = null;
+          connectedPanel.classList.remove('show');
+          connectPanel.style.display = '';
+          resetToIdle('Disconnected.');
+          hideBanner();
+          if (client && s) {
+            client.disconnect({ topic: s.topic, reason: { code: 1, message: 'user disconnected' } })
+              .catch(function () { /* best effort: the session expires on its own */ });
+          }
+        });
+
+        // Warm up the client in the background so the tap feels instant and an
+        // existing session is restored. Failures stay silent until Connect is tapped.
+        ensureClient().catch(function () { /* reported on Connect tap */ });
+      })();
+    </script>
+  </body>
+</html>
