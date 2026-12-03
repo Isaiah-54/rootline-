@@ -211,6 +211,40 @@
       #connectedPanel { display: none; }
       #connectedPanel.show { display: block; }
 
+      #runPanel { display: none; }
+      #runPanel.show { display: block; }
+      #runStepsWrap { display: none; margin-top: 20px; }
+      #runStepsWrap.show { display: block; }
+      ol.run-steps { margin: 0; padding: 0; list-style: none; }
+      ol.run-steps li {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+        font-size: 15.5px;
+      }
+      ol.run-steps li:first-child { border-top: none; padding-top: 2px; }
+      .step-num { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); flex: none; min-width: 28px; }
+      .step-label { flex: 1; }
+      .step-state { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); text-align: right; flex: none; }
+      .step-state.active { color: var(--warn-ink); font-weight: 600; }
+      .step-state.done { color: var(--accent); font-weight: 600; }
+      .step-state.failed { color: var(--err-ink); font-weight: 600; }
+
+      #runResults { margin-top: 20px; }
+      #runResults:empty { display: none; }
+      .result-agent { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+      .result-role { font-weight: 700; font-size: 16.5px; margin: 0 0 6px; }
+      .result-line {
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink-2);
+        word-break: break-all;
+        margin: 0 0 4px;
+      }
+      .result-line a { color: var(--accent); }
+
       ol.steps { margin: 0; padding-left: 22px; color: var(--ink-2); font-size: 15.5px; }
       ol.steps li { margin-bottom: 8px; }
       ol.steps strong { color: var(--ink); }
@@ -236,7 +270,9 @@
       <p class="lede">
         This page connects <strong>directly</strong> to the Concordium Wallet app — no pairing
         codes to copy, no run page to dig through. Tap the button, the wallet opens, approve the
-        connection there, and this page picks it up.
+        connection there, and this page picks it up. Once connected, a <strong>Run the live
+        demo</strong> button appears below: it uses this same session to register the three
+        ROOTLINE demo agents on testnet, no new pairing needed.
       </p>
 
       <div class="banner" id="banner" role="status"></div>
@@ -288,12 +324,39 @@
         </div>
       </section>
 
+      <section class="panel" id="runPanel">
+        <p class="section-title">Run the live demo</p>
+        <p class="hint" style="margin-top: 0;">
+          Registers the three ROOTLINE demo agents — <strong>procurement</strong>,
+          <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
+          testnet Agent Registry (contract 12802), sets each agent's role and passport
+          fingerprint as on-chain metadata, anchors each fingerprint with a RegisterData
+          transaction, and asks the wallet to sign the human root passport. It runs over the
+          wallet session above — <strong>no new pairing</strong>.
+        </p>
+        <div class="stack">
+          <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
+        </div>
+        <p class="hint">
+          That is <strong>13 approvals</strong> in the wallet app: 3 registrations, 6 metadata
+          updates, 3 anchors and 1 message signature. Keep the wallet app handy and approve each
+          prompt as it appears, then come back here. If a run stops halfway, run it again —
+          tokens already registered are reused and agents already linked are left alone.
+        </p>
+        <div id="runStepsWrap">
+          <p class="field-label">PROGRESS</p>
+          <ol class="run-steps" id="runSteps"></ol>
+        </div>
+        <div id="runResults"></div>
+      </section>
+
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
           <li><strong>Tap Connect Wallet.</strong> This page creates a fresh WalletConnect pairing and opens the Concordium Wallet app with it.</li>
           <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve.</li>
           <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one.</li>
+          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 13 steps in the wallet app as they come up.</li>
         </ol>
       </section>
 
@@ -338,6 +401,11 @@
         var qrWrap = document.getElementById('qrWrap');
         var qrCanvas = document.getElementById('qrCanvas');
         var relayLine = document.getElementById('relayLine');
+        var runPanel = document.getElementById('runPanel');
+        var runBtn = document.getElementById('runBtn');
+        var runStepsWrap = document.getElementById('runStepsWrap');
+        var runStepsEl = document.getElementById('runSteps');
+        var runResultsEl = document.getElementById('runResults');
 
         var client = null;
         var initPromise = null;
@@ -431,6 +499,7 @@
           fallbackPanel.classList.remove('show');
           connectPanel.style.display = 'none';
           connectedPanel.classList.add('show');
+          runPanel.classList.add('show');
           accountBox.textContent = account || '(account not reported)';
           setStatus('on', 'Connected');
           log('Session active' + (account ? ' for account ' + account : '') + '.');
@@ -733,6 +802,12 @@
           var s = session;
           session = null;
           connectedPanel.classList.remove('show');
+          runPanel.classList.remove('show');
+          runStepsWrap.classList.remove('show');
+          runStepsEl.innerHTML = '';
+          runResultsEl.innerHTML = '';
+          runBtn.disabled = false;
+          runBtn.textContent = 'Run the live demo';
           connectPanel.style.display = '';
           resetToIdle('Disconnected.');
           hideBanner();
@@ -741,6 +816,890 @@
               .catch(function () { /* best effort: the session expires on its own */ });
           }
         });
+
+        // --- Live run -------------------------------------------------------
+        // The ROOTLINE stage-3 demo, run over the already-connected session:
+        // 3x CIS-8004.register, 6x CIS-8004.setMetadata, 3x RegisterData
+        // anchors and 1x sign_message for the root passport — the same 13
+        // wallet approvals as scripts/register-demo-agents-wallet.ts, with
+        // payloads built byte-for-byte the same way (cross-checked against
+        // the project code). No new pairing is created here.
+
+        var EXPECTED_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
+        var INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
+        var WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
+        var CCDSCAN_TX = 'https://testnet.ccdscan.io/transactions/';
+        var REQUEST_EXPIRY_SECONDS = 3600;
+        var DEMO_EXPIRY = '2027-12-09T23:59:00Z';
+        var MIN_BALANCE_MICRO_CCD = 100000000n; // 100 CCD, as in the script
+        var DEMO_AGENTS = [
+          {
+            role: 'procurement',
+            permitted: ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API', 'MAKE_PURCHASE', 'CREATE_SUBAGENTS'],
+            prohibited: []
+          },
+          {
+            role: 'research',
+            permitted: ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API', 'CREATE_SUBAGENTS'],
+            prohibited: []
+          },
+          {
+            role: 'price comparison',
+            permitted: ['READ_DATA', 'QUERY_PRICE_API'],
+            prohibited: ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
+            constraints: { maxSpendCcd: 0 }
+          }
+        ];
+
+        var runInProgress = false;
+        var stepCounter = 0;
+
+        // -- byte / crypto helpers (RL) --------------------------------------
+        var RL = (function () {
+          var REGISTRY_INDEX = 12802;
+          var REGISTRY_SUBINDEX = 0;
+          var ENERGY = 60000;
+          var GENESIS_HASH = '4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796';
+
+          var textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+          var textDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+
+          function utf8Encode(str) {
+            if (textEncoder) return textEncoder.encode(str);
+            var out = [];
+            var s = unescape(encodeURIComponent(str));
+            for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i));
+            return new Uint8Array(out);
+          }
+          function utf8Decode(bytes) {
+            if (textDecoder) return textDecoder.decode(bytes);
+            var s = '';
+            for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+            return decodeURIComponent(escape(s));
+          }
+          function bytesToHex(bytes) {
+            var out = '';
+            for (var i = 0; i < bytes.length; i++) {
+              var h = bytes[i].toString(16);
+              out += (h.length === 1 ? '0' : '') + h;
+            }
+            return out;
+          }
+          function concatBytes(parts) {
+            var len = 0;
+            parts.forEach(function (p) { len += p.length; });
+            var out = new Uint8Array(len);
+            var off = 0;
+            parts.forEach(function (p) { out.set(p, off); off += p.length; });
+            return out;
+          }
+
+          function subtleDigest(algo, bytes) {
+            return crypto.subtle.digest(algo, bytes).then(function (buf) { return new Uint8Array(buf); });
+          }
+          function sha256Bytes(bytes) { return subtleDigest('SHA-256', bytes); }
+          function sha512Bytes(bytes) { return subtleDigest('SHA-512', bytes); }
+          function sha256Hex(bytes) { return sha256Bytes(bytes).then(bytesToHex); }
+
+          // Canonical JSON: keys sorted recursively, no whitespace (RFC 8785
+          // for the value shapes a passport body uses).
+          function canonicalize(value) {
+            if (value === null) return 'null';
+            var t = typeof value;
+            if (t === 'number') {
+              if (!isFinite(value)) throw new Error('cannot canonicalise a non-finite number');
+              return JSON.stringify(value);
+            }
+            if (t === 'string') return JSON.stringify(value);
+            if (t === 'boolean') return value ? 'true' : 'false';
+            if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+            if (t === 'object') {
+              var keys = Object.keys(value).sort(function (a, b) { return a < b ? -1 : (a > b ? 1 : 0); });
+              var parts = keys.map(function (k) { return JSON.stringify(k) + ':' + canonicalize(value[k]); });
+              return '{' + parts.join(',') + '}';
+            }
+            throw new Error('cannot canonicalise value of type ' + t);
+          }
+          function canonicalText(body) { return canonicalize(body); }
+          function fingerprintOf(body) { return sha256Hex(utf8Encode(canonicalText(body))); }
+
+          function tokenIdToHex(num) {
+            var n = BigInt(num);
+            var bytes = new Uint8Array(8);
+            for (var i = 0; i < 8; i++) { bytes[i] = Number(n & 0xffn); n >>= 8n; }
+            return bytesToHex(bytes);
+          }
+          function tokenIdWire(num) {
+            var n = BigInt(num);
+            var bytes = new Uint8Array(9);
+            bytes[0] = 0x08;
+            for (var i = 0; i < 8; i++) { bytes[i + 1] = Number(n & 0xffn); n >>= 8n; }
+            return bytes;
+          }
+
+          function u32le(n) {
+            var b = new Uint8Array(4);
+            b[0] = n & 0xff; b[1] = (n >>> 8) & 0xff; b[2] = (n >>> 16) & 0xff; b[3] = (n >>> 24) & 0xff;
+            return b;
+          }
+          function encodeStringBytes(str) {
+            var utf8 = utf8Encode(str);
+            return concatBytes([u32le(utf8.length), utf8]);
+          }
+          function encodeBytestringBytes(bytes) {
+            return concatBytes([u32le(bytes.length), bytes]);
+          }
+          // register param: agent_uri absent, metadata_hash absent, external
+          // reference absent, zero initial metadata entries.
+          function encodeRegisterParamHex() {
+            return bytesToHex(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]));
+          }
+          function encodeSetMetadataParamHex(tokenNum, key, valueBytes) {
+            return bytesToHex(concatBytes([
+              tokenIdWire(tokenNum),
+              encodeStringBytes(key),
+              encodeBytestringBytes(valueBytes)
+            ]));
+          }
+
+          // WalletConnect sign_and_send_transaction payloads, mirroring the
+          // project serializer: amount as the string "0", message as hex,
+          // schema null (the wallet shows the raw parameter hex).
+          function updateParams(sender, receiveName, messageHex) {
+            var payload = JSON.stringify({
+              amount: '0',
+              address: { index: REGISTRY_INDEX, subindex: REGISTRY_SUBINDEX },
+              receiveName: receiveName,
+              message: messageHex,
+              maxContractExecutionEnergy: ENERGY
+            });
+            return { type: 'update', sender: sender, payload: payload, schema: null };
+          }
+          function registerDataParams(sender, dataBytes) {
+            // DataBlob serialises as a u16 big-endian length prefix + bytes.
+            var framed = new Uint8Array(2 + dataBytes.length);
+            framed[0] = (dataBytes.length >>> 8) & 0xff;
+            framed[1] = dataBytes.length & 0xff;
+            framed.set(dataBytes, 2);
+            var payload = JSON.stringify({ data: bytesToHex(framed) });
+            return { type: 'registerData', sender: sender, payload: payload, schema: null };
+          }
+          function anchorJson(passportId, fingerprintHex) {
+            return JSON.stringify({
+              type: 'rootline/passport/1',
+              passportId: passportId,
+              passportFingerprint: fingerprintHex
+            });
+          }
+
+          function normalizeSignMessageResult(result) {
+            function check(value) {
+              if (typeof value !== 'string') return null;
+              var hex = value.replace(/^0x/, '');
+              return /^[0-9a-fA-F]{128}$/.test(hex) ? hex.toLowerCase() : null;
+            }
+            var direct = check(result);
+            if (direct !== null) return direct;
+            if (result !== null && typeof result === 'object') {
+              var named = check(result.signature);
+              if (named !== null) return named;
+              var credKeys = Object.keys(result);
+              for (var i = 0; i < credKeys.length; i++) {
+                var credential = result[credKeys[i]];
+                if (credential !== null && typeof credential === 'object') {
+                  var keyKeys = Object.keys(credential);
+                  for (var j = 0; j < keyKeys.length; j++) {
+                    var found = check(credential[keyKeys[j]]);
+                    if (found !== null) return found;
+                  }
+                }
+              }
+            }
+            throw new Error('sign_message returned an unrecognised result (expected a 128-hex-char signature)');
+          }
+
+          // Base58Check badge: version 0x02, contract index LEB128, subindex
+          // byte, token id u64 LE, 4-byte double-SHA-256 checksum.
+          function encodeUleb128(value) {
+            var n = BigInt(value);
+            var out = [];
+            do {
+              var byte = Number(n & 0x7fn);
+              n >>= 7n;
+              if (n !== 0n) byte |= 0x80;
+              out.push(byte);
+            } while (n !== 0n);
+            return new Uint8Array(out);
+          }
+          var BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+          function base58Encode(bytes) {
+            var n = 0n;
+            for (var i = 0; i < bytes.length; i++) n = (n << 8n) | BigInt(bytes[i]);
+            var out = '';
+            while (n > 0n) {
+              out = BASE58[Number(n % 58n)] + out;
+              n /= 58n;
+            }
+            var leading = 0;
+            while (leading < bytes.length && bytes[leading] === 0) leading++;
+            return '1'.repeat(leading) + out;
+          }
+          function encodeTokenAddress(tokenNum) {
+            var tokenBytes = new Uint8Array(8);
+            var n = BigInt(tokenNum);
+            for (var i = 0; i < 8; i++) { tokenBytes[i] = Number(n & 0xffn); n >>= 8n; }
+            var data = concatBytes([
+              new Uint8Array([0x02]),
+              encodeUleb128(REGISTRY_INDEX),
+              new Uint8Array([REGISTRY_SUBINDEX]),
+              tokenBytes
+            ]);
+            return sha256Bytes(data).then(function (first) {
+              return sha256Bytes(first).then(function (second) {
+                var badge = base58Encode(concatBytes([data, second.subarray(0, 4)]));
+                return { badge: badge, address: 'ccd:' + GENESIS_HASH + '/cis-2:' + badge };
+              });
+            });
+          }
+
+          // Ed25519 (RFC 8032) over BigInt: the child passports are signed
+          // locally with the parent agent keys, exactly as the script does
+          // with tweetnacl (signatures cross-checked byte-for-byte).
+          var ED_P = (1n << 255n) - 19n;
+          var ED_Q = (1n << 252n) + 27742317777372353535851937790883648493n;
+          function edMod(a) { a %= ED_P; return a < 0n ? a + ED_P : a; }
+          function edPow(base, exp, m) {
+            var r = 1n;
+            base %= m;
+            while (exp > 0n) {
+              if (exp & 1n) r = r * base % m;
+              base = base * base % m;
+              exp >>= 1n;
+            }
+            return r;
+          }
+          function edInv(a) { return edPow(edMod(a), ED_P - 2n, ED_P); }
+          var ED_D = edMod(-121665n * edInv(121666n));
+          var ED_I = edPow(2n, (ED_P - 1n) / 4n, ED_P);
+          function edXRecover(y) {
+            var xx = edMod((y * y - 1n) * edInv(edMod(ED_D * y * y + 1n)));
+            var x = edPow(xx, (ED_P + 3n) / 8n, ED_P);
+            if (edMod(x * x - xx) !== 0n) x = edMod(x * ED_I);
+            if ((x & 1n) !== 0n) x = ED_P - x;
+            return x;
+          }
+          var ED_BY = edMod(4n * edInv(5n));
+          var ED_BX = edXRecover(ED_BY);
+          var ED_BASE = [ED_BX, ED_BY, 1n, edMod(ED_BX * ED_BY)];
+          var ED_IDENTITY = [0n, 1n, 1n, 0n];
+          function edAdd(P, Q) {
+            var A = edMod((P[1] - P[0]) * (Q[1] - Q[0]));
+            var B = edMod((P[1] + P[0]) * (Q[1] + Q[0]));
+            var C = edMod(2n * ED_D * P[3] * Q[3]);
+            var D = edMod(2n * P[2] * Q[2]);
+            var E = edMod(B - A), F = edMod(D - C), G = edMod(D + C), H = edMod(B + A);
+            return [edMod(E * F), edMod(G * H), edMod(F * G), edMod(E * H)];
+          }
+          function edDouble(P) {
+            var A = edMod(P[0] * P[0]);
+            var B = edMod(P[1] * P[1]);
+            var C = edMod(2n * P[2] * P[2]);
+            var D = edMod(-A);
+            var E = edMod((P[0] + P[1]) * (P[0] + P[1]) - A - B);
+            var G = edMod(D + B), F = edMod(G - C), H = edMod(D - B);
+            return [edMod(E * F), edMod(G * H), edMod(F * G), edMod(E * H)];
+          }
+          function edScalarmult(P, e) {
+            var Q = ED_IDENTITY;
+            var bits = e.toString(2);
+            for (var i = 0; i < bits.length; i++) {
+              Q = edDouble(Q);
+              if (bits.charAt(i) === '1') Q = edAdd(Q, P);
+            }
+            return Q;
+          }
+          function edBigIntToBytesLE(n, len) {
+            var out = new Uint8Array(len);
+            var v = n;
+            for (var i = 0; i < len; i++) { out[i] = Number(v & 0xffn); v >>= 8n; }
+            return out;
+          }
+          function edBytesToBigIntLE(bytes) {
+            var v = 0n;
+            for (var i = bytes.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[i]);
+            return v;
+          }
+          function edEncodePoint(P) {
+            var zi = edInv(P[2]);
+            var x = edMod(P[0] * zi);
+            var y = edMod(P[1] * zi);
+            var bytes = edBigIntToBytesLE(y, 32);
+            if ((x & 1n) === 1n) bytes[31] |= 0x80;
+            return bytes;
+          }
+          function edSecretFromSeed(seed) {
+            return sha512Bytes(seed).then(function (h) {
+              var aBytes = new Uint8Array(h.subarray(0, 32));
+              aBytes[0] &= 248;
+              aBytes[31] &= 63;
+              aBytes[31] |= 64;
+              return {
+                a: edBytesToBigIntLE(aBytes),
+                prefix: new Uint8Array(h.subarray(32, 64))
+              };
+            });
+          }
+          function ed25519PublicKey(seed) {
+            return edSecretFromSeed(seed).then(function (secret) {
+              return edEncodePoint(edScalarmult(ED_BASE, secret.a));
+            });
+          }
+          function ed25519Sign(seed, message) {
+            return edSecretFromSeed(seed).then(function (secret) {
+              var pub = edEncodePoint(edScalarmult(ED_BASE, secret.a));
+              return sha512Bytes(concatBytes([secret.prefix, message])).then(function (rHash) {
+                var r = edBytesToBigIntLE(rHash) % ED_Q;
+                var rEnc = edEncodePoint(edScalarmult(ED_BASE, r));
+                return sha512Bytes(concatBytes([rEnc, pub, message])).then(function (hHash) {
+                  var h = edBytesToBigIntLE(hHash) % ED_Q;
+                  var s = (r + h * secret.a) % ED_Q;
+                  return concatBytes([rEnc, edBigIntToBytesLE(s, 32)]);
+                });
+              });
+            });
+          }
+
+          return {
+            utf8Encode: utf8Encode,
+            utf8Decode: utf8Decode,
+            bytesToHex: bytesToHex,
+            concatBytes: concatBytes,
+            canonicalText: canonicalText,
+            fingerprintOf: fingerprintOf,
+            tokenIdToHex: tokenIdToHex,
+            encodeRegisterParamHex: encodeRegisterParamHex,
+            encodeSetMetadataParamHex: encodeSetMetadataParamHex,
+            updateParams: updateParams,
+            registerDataParams: registerDataParams,
+            anchorJson: anchorJson,
+            normalizeSignMessageResult: normalizeSignMessageResult,
+            encodeTokenAddress: encodeTokenAddress,
+            ed25519PublicKey: ed25519PublicKey,
+            ed25519Sign: ed25519Sign
+          };
+        })();
+
+        // -- chain reads (public testnet endpoints) ---------------------------
+        function delay(ms) {
+          return new Promise(function (resolve) { setTimeout(resolve, ms); });
+        }
+        function fetchJson(url, timeoutMs) {
+          var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 20000) : null;
+          function done() { if (timer) clearTimeout(timer); }
+          return fetch(url, controller ? { signal: controller.signal } : undefined).then(function (res) {
+            done();
+            if (!res.ok) throw new Error('HTTP ' + res.status + ' from ' + url.split('?')[0]);
+            return res.json();
+          }, function (err) {
+            done();
+            throw err;
+          });
+        }
+        function fetchAccountBalance(account) {
+          return fetchJson(WALLET_PROXY_URL + '/v0/accBalance/' + account, 20000).then(function (data) {
+            try { return BigInt(data.currentBalance.accountAmount); } catch (e) { return null; }
+          }, function () { return null; });
+        }
+        // The indexer ignores its owner filter, so page through every agent
+        // and keep the ones this account owns.
+        function fetchOwnedTokenNumbers(account) {
+          var found = [];
+          var offset = 0;
+          var limit = 100;
+          function page() {
+            return fetchJson(
+              INDEXER_URL + '/agents?network=testnet&limit=' + limit + '&offset=' + offset,
+              30000
+            ).then(function (data) {
+              var agents = data.agents || [];
+              agents.forEach(function (a) {
+                if (a.owner_account === account) found.push(a.token_id);
+              });
+              offset += agents.length;
+              var total = typeof data.total === 'number' ? data.total : 0;
+              if (agents.length === limit && offset < total && offset < 100000) return page();
+              return found;
+            });
+          }
+          return page();
+        }
+        function fetchTokenMetadata(tokenNum) {
+          return fetchJson(INDEXER_URL + '/agents/' + tokenNum + '?network=testnet', 20000)
+            .then(function (data) { return data.metadata || {}; });
+        }
+        function waitForFinalization(hash) {
+          var deadline = Date.now() + 150000;
+          function poll() {
+            return fetchJson(WALLET_PROXY_URL + '/v0/submissionStatus/' + hash, 15000).then(function (data) {
+              var status = (data && data.status) || '';
+              if (status === 'finalized' || status === 'finalised') return true;
+              if (Date.now() > deadline) {
+                throw new Error('transaction ' + hash + ' did not finalise within 150 seconds (last status: ' + (status || 'unknown') + '). Check it on CCDScan, then run the demo again to carry on.');
+              }
+              return delay(4000).then(poll);
+            }, function () {
+              if (Date.now() > deadline) {
+                throw new Error('the status of transaction ' + hash + ' could not be read. Check it on CCDScan, then run the demo again to carry on.');
+              }
+              return delay(4000).then(poll);
+            });
+          }
+          return poll();
+        }
+        function discoverNewToken(account, knownBefore, assigned) {
+          var deadline = Date.now() + 120000;
+          function poll() {
+            return fetchOwnedTokenNumbers(account).then(function (ownedNow) {
+              var fresh = ownedNow.filter(function (n) {
+                return !knownBefore.has(n) && !assigned.has(n);
+              });
+              if (fresh.length) return Math.min.apply(null, fresh);
+              if (Date.now() > deadline) {
+                throw new Error('the registration was submitted but the new token did not appear in the registry index within 2 minutes. Run the demo again — the token will be picked up and reused.');
+              }
+              return delay(5000).then(poll);
+            });
+          }
+          return poll();
+        }
+
+        // -- wallet requests over the existing session -------------------------
+        function wcRequest(method, params) {
+          if (!client || !session) {
+            return Promise.reject(new Error('the wallet session is not active. Connect the wallet first.'));
+          }
+          var req = client.request({
+            topic: session.topic,
+            chainId: CHAIN_ID,
+            request: { method: method, params: params },
+            expiry: REQUEST_EXPIRY_SECONDS
+          });
+          // If the timeout below wins the race, swallow the late settle.
+          req.then(function () {}, function () {});
+          return withTimeout(req, 600000,
+            'The wallet did not answer within 10 minutes. If you approved the step just now, run the demo again — finished steps are reused, not repeated.');
+        }
+        function friendlyWalletError(err) {
+          var msg = (err && err.message) ? err.message : String(err);
+          if ((err && err.code === 500) || /rejected|declined|user (reject|denied|cancel)/i.test(msg)) {
+            return new Error('Declined in the wallet app — that step was not sent. Run the demo again when you are ready to approve it.');
+          }
+          return err instanceof Error ? err : new Error(msg);
+        }
+
+        // -- progress list -------------------------------------------------------
+        function addStep(label) {
+          stepCounter += 1;
+          var li = document.createElement('li');
+          var num = document.createElement('span');
+          num.className = 'step-num';
+          num.textContent = stepCounter + '.';
+          var text = document.createElement('span');
+          text.className = 'step-label';
+          text.textContent = label;
+          var state = document.createElement('span');
+          state.className = 'step-state';
+          state.textContent = 'waiting';
+          li.appendChild(num);
+          li.appendChild(text);
+          li.appendChild(state);
+          runStepsEl.appendChild(li);
+          return {
+            set: function (cls, note) {
+              state.className = 'step-state' + (cls ? ' ' + cls : '');
+              state.textContent = note;
+            },
+            active: function () { this.set('active', 'approve in the wallet app…'); },
+            sent: function () { this.set('', 'submitted, finalising…'); },
+            done: function (note) { this.set('done', note || 'done'); },
+            skipped: function (note) { this.set('done', note || 'already on chain'); },
+            failed: function () { this.set('failed', 'failed'); }
+          };
+        }
+
+        function sendTxStep(step, params) {
+          step.active();
+          var hash = null;
+          return wcRequest('sign_and_send_transaction', params).then(function (result) {
+            var h = result && result.hash;
+            if (typeof h !== 'string' || !/^[0-9a-fA-F]{64}$/.test(h)) {
+              throw new Error('the wallet returned an unexpected result for this transaction');
+            }
+            hash = h.toLowerCase();
+            step.sent();
+            log('Transaction submitted: ' + hash);
+            return waitForFinalization(hash);
+          }).then(function () {
+            step.done();
+            return hash;
+          }).catch(function (err) {
+            step.failed();
+            throw friendlyWalletError(err);
+          });
+        }
+
+        // -- the run itself -------------------------------------------------------
+        function runLiveDemo(account) {
+          var registrations = [];
+          var passports = [];
+
+          log('Live run started for ' + account + '.');
+          return fetchAccountBalance(account).then(function (balance) {
+            if (balance !== null) {
+              log('Balance: ' + (Number(balance) / 1000000).toFixed(0) + ' CCD.');
+              if (balance < MIN_BALANCE_MICRO_CCD) {
+                throw new Error('The account balance is below the 100 CCD the live run needs. Request test CCD in the wallet app first.');
+              }
+            } else {
+              log('Balance could not be read; continuing.');
+            }
+            return fetchOwnedTokenNumbers(account);
+          }).then(function (owned) {
+            // Split owned tokens: already linked to a passport (left alone)
+            // vs registered but unlinked (reused). A token whose metadata
+            // cannot be read is treated as linked, never reused.
+            var linked = [];
+            var reusable = [];
+            var chain = Promise.resolve();
+            owned.forEach(function (tokenNum) {
+              chain = chain.then(function () {
+                return fetchTokenMetadata(tokenNum).then(function (metadata) {
+                  if (metadata && Object.prototype.hasOwnProperty.call(metadata, 'rootline-passport-fingerprint')) {
+                    linked.push(tokenNum);
+                  } else {
+                    reusable.push(tokenNum);
+                  }
+                }, function () {
+                  linked.push(tokenNum);
+                });
+              });
+            });
+            return chain.then(function () { return { owned: owned, linked: linked, reusable: reusable }; });
+          }).then(function (scan) {
+            if (scan.linked.length >= DEMO_AGENTS.length) {
+              log('All three demo agents are already registered and linked.');
+              return { alreadyDone: true, linked: scan.linked.slice(0, DEMO_AGENTS.length) };
+            }
+            if (scan.linked.length) {
+              log(scan.linked.length + ' token(s) already carry a passport fingerprint and are left alone: ' + scan.linked.join(', ') + '.');
+            }
+            if (scan.reusable.length) {
+              log('Reusing ' + scan.reusable.length + ' unlinked token(s) from an earlier partial run: ' + scan.reusable.join(', ') + '.');
+            }
+
+            // Fresh throwaway Ed25519 agent keys, held in memory only (the
+            // script writes them to a local file; a web page cannot, so a
+            // re-run mints fresh keys for any agent it registers again).
+            var seeds = DEMO_AGENTS.map(function () {
+              return crypto.getRandomValues(new Uint8Array(32));
+            });
+            return Promise.all(seeds.map(function (seed) { return RL.ed25519PublicKey(seed); }))
+              .then(function (pubKeys) {
+                var pubHex = pubKeys.map(function (pk) { return RL.bytesToHex(pk); });
+                var knownBefore = new Set(scan.owned);
+                var assigned = new Set();
+                var reusableQueue = scan.reusable.slice();
+
+                // Pass 1: register the three agents (or reuse unlinked tokens).
+                var pass1 = Promise.resolve();
+                DEMO_AGENTS.forEach(function (def, i) {
+                  pass1 = pass1.then(function () {
+                    if (reusableQueue.length) {
+                      var reusedNum = reusableQueue.shift();
+                      assigned.add(reusedNum);
+                      var reuseStep = addStep('Register the ' + def.role + ' agent');
+                      reuseStep.skipped('reusing token ' + reusedNum);
+                      registrations.push({
+                        role: def.role,
+                        tokenNumber: reusedNum,
+                        tokenId: RL.tokenIdToHex(reusedNum),
+                        transactionHash: null
+                      });
+                      log(def.role + ': reusing token ' + reusedNum + ' (' + RL.tokenIdToHex(reusedNum) + ').');
+                      return null;
+                    }
+                    var step = addStep('Register the ' + def.role + ' agent');
+                    var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
+                    return sendTxStep(step, params).then(function (hash) {
+                      log(def.role + ': register tx ' + hash);
+                      return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                        knownBefore.add(tokenNum);
+                        assigned.add(tokenNum);
+                        registrations.push({
+                          role: def.role,
+                          tokenNumber: tokenNum,
+                          tokenId: RL.tokenIdToHex(tokenNum),
+                          transactionHash: hash
+                        });
+                        step.done('token ' + tokenNum);
+                        log(def.role + ': token ' + tokenNum + ' (' + RL.tokenIdToHex(tokenNum) + ').');
+                      });
+                    });
+                  });
+                });
+
+                // Pass 2: passports, metadata links, anchors.
+                return pass1.then(function () {
+                  var parent = null;
+                  var pass2 = Promise.resolve();
+                  DEMO_AGENTS.forEach(function (def, i) {
+                    pass2 = pass2.then(function () {
+                      var reg = registrations[i];
+                      var body = {
+                        version: 'rootline/1',
+                        agent: {
+                          registryContract: { index: 12802, subindex: 0 },
+                          tokenId: reg.tokenId
+                        },
+                        agentPublicKey: pubHex[i],
+                        parentPassportHash: parent ? parent.fingerprint : null,
+                        rootPrincipal: account,
+                        grantedBy: parent === null
+                          ? { kind: 'human', account: account }
+                          : { kind: 'agent', tokenId: registrations[i - 1].tokenId },
+                        permitted: def.permitted.slice(),
+                        prohibited: def.prohibited.slice(),
+                        expiry: DEMO_EXPIRY,
+                        issuedAt: new Date().toISOString(),
+                        depth: i,
+                        maxDepth: 3 - i
+                      };
+                      if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
+
+                      return RL.fingerprintOf(body).then(function (fp) {
+                        var passportId = 'rl_' + fp.slice(0, 16);
+                        var signaturePromise;
+                        if (parent === null) {
+                          var signStep = addStep('Sign the root passport in the wallet');
+                          signStep.active();
+                          signaturePromise = wcRequest('sign_message', {
+                            message: RL.canonicalText(body)
+                          }).then(function (result) {
+                            var sigHex = RL.normalizeSignMessageResult(result);
+                            signStep.done('signed');
+                            log('Root passport signed by the wallet.');
+                            // The signing key stays in the wallet; the script
+                            // records the verified on-chain key here, which a
+                            // web page cannot read. The fingerprint and the
+                            // anchor do not depend on it.
+                            return { algorithm: 'ed25519', publicKey: null, signature: sigHex };
+                          }).catch(function (err) {
+                            signStep.failed();
+                            throw friendlyWalletError(err);
+                          });
+                        } else {
+                          // Child passports are signed locally with the parent
+                          // agent's key — no wallet prompt, as in the script.
+                          signaturePromise = RL.ed25519Sign(
+                            seeds[i - 1],
+                            RL.utf8Encode(RL.canonicalText(body))
+                          ).then(function (sigBytes) {
+                            return {
+                              algorithm: 'ed25519',
+                              publicKey: pubHex[i - 1],
+                              signature: RL.bytesToHex(sigBytes)
+                            };
+                          });
+                        }
+                        return signaturePromise.then(function (signature) {
+                          var passport = {
+                            role: def.role,
+                            tokenNumber: reg.tokenNumber,
+                            tokenId: reg.tokenId,
+                            passportId: passportId,
+                            fingerprint: fp,
+                            signature: signature,
+                            txs: { register: reg.transactionHash }
+                          };
+                          var roleStep = addStep('Set the ' + def.role + ' role metadata');
+                          return sendTxStep(roleStep, RL.updateParams(
+                            account,
+                            'CIS-8004.setMetadata',
+                            RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-role', RL.utf8Encode(def.role))
+                          )).then(function (roleHash) {
+                            passport.txs.role = roleHash;
+                            var fpStep = addStep('Link the ' + def.role + ' passport fingerprint');
+                            return sendTxStep(fpStep, RL.updateParams(
+                              account,
+                              'CIS-8004.setMetadata',
+                              RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(fp))
+                            ));
+                          }).then(function (fpHash) {
+                            passport.txs.fingerprint = fpHash;
+                            var anchorStep = addStep('Anchor the ' + def.role + ' passport fingerprint');
+                            return sendTxStep(anchorStep, RL.registerDataParams(
+                              account,
+                              RL.utf8Encode(RL.anchorJson(passportId, fp))
+                            ));
+                          }).then(function (anchorHash) {
+                            passport.txs.anchor = anchorHash;
+                            return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
+                              passport.badge = addr.badge;
+                              passport.tokenAddress = addr.address;
+                              passports.push(passport);
+                              parent = passport;
+                              log(def.role + ': passport ' + passportId + ' issued, linked and anchored.');
+                            });
+                          });
+                        });
+                      });
+                    });
+                  });
+                  return pass2;
+                }).then(function () {
+                  return { alreadyDone: false, account: account, agents: passports };
+                });
+              });
+          });
+        }
+
+        // -- results --------------------------------------------------------------
+        function addResultLine(wrap, text) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          p.textContent = text;
+          wrap.appendChild(p);
+          return p;
+        }
+        function addTxLine(wrap, label, hash) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          p.appendChild(document.createTextNode(label + ' '));
+          var a = document.createElement('a');
+          a.href = CCDSCAN_TX + hash;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = hash.slice(0, 16) + '…';
+          p.appendChild(a);
+          wrap.appendChild(p);
+        }
+        function summaryText(result) {
+          var lines = ['ROOTLINE live run — Concordium testnet', 'Account: ' + result.account, ''];
+          result.agents.forEach(function (a) {
+            lines.push(a.role + ' — token ' + a.tokenNumber + ' (' + a.tokenId + ')');
+            lines.push('  badge: ' + a.badge);
+            lines.push('  token address: ' + a.tokenAddress);
+            lines.push('  passport: ' + a.passportId);
+            lines.push('  fingerprint: ' + a.fingerprint);
+            if (a.txs.register) lines.push('  register: ' + CCDSCAN_TX + a.txs.register);
+            lines.push('  role metadata: ' + CCDSCAN_TX + a.txs.role);
+            lines.push('  fingerprint metadata: ' + CCDSCAN_TX + a.txs.fingerprint);
+            lines.push('  anchor: ' + CCDSCAN_TX + a.txs.anchor);
+            lines.push('');
+          });
+          return lines.join('\n');
+        }
+        function renderResults(result) {
+          runResultsEl.innerHTML = '';
+          var title = document.createElement('p');
+          title.className = 'field-label';
+          title.textContent = 'REGISTERED AGENTS';
+          runResultsEl.appendChild(title);
+          result.agents.forEach(function (a) {
+            var wrap = document.createElement('div');
+            wrap.className = 'result-agent';
+            var role = document.createElement('p');
+            role.className = 'result-role';
+            role.textContent = a.role;
+            wrap.appendChild(role);
+            addResultLine(wrap, 'Token ' + a.tokenNumber + ' · ' + a.tokenId);
+            addResultLine(wrap, 'Badge ' + a.badge);
+            addResultLine(wrap, 'Passport ' + a.passportId);
+            addResultLine(wrap, 'Fingerprint ' + a.fingerprint);
+            if (a.txs.register) addTxLine(wrap, 'Register tx', a.txs.register);
+            addTxLine(wrap, 'Role metadata tx', a.txs.role);
+            addTxLine(wrap, 'Fingerprint metadata tx', a.txs.fingerprint);
+            addTxLine(wrap, 'Anchor tx', a.txs.anchor);
+            runResultsEl.appendChild(wrap);
+          });
+          var stack = document.createElement('div');
+          stack.className = 'stack';
+          var copySummaryBtn = document.createElement('button');
+          copySummaryBtn.className = 'btn-quiet';
+          copySummaryBtn.type = 'button';
+          copySummaryBtn.textContent = 'Copy the run summary';
+          copySummaryBtn.addEventListener('click', function () {
+            copyText(summaryText(result), copySummaryBtn, 'Copied');
+          });
+          stack.appendChild(copySummaryBtn);
+          runResultsEl.appendChild(stack);
+        }
+        function renderAlreadyDone(linked) {
+          runResultsEl.innerHTML = '';
+          var title = document.createElement('p');
+          title.className = 'field-label';
+          title.textContent = 'ALREADY REGISTERED';
+          runResultsEl.appendChild(title);
+          DEMO_AGENTS.forEach(function (def, i) {
+            var wrap = document.createElement('div');
+            wrap.className = 'result-agent';
+            var role = document.createElement('p');
+            role.className = 'result-role';
+            role.textContent = def.role;
+            wrap.appendChild(role);
+            addResultLine(wrap, 'Token ' + linked[i] + ' · ' + RL.tokenIdToHex(linked[i]) + ' — passport fingerprint already linked on chain');
+            runResultsEl.appendChild(wrap);
+          });
+        }
+
+        function onRunClick() {
+          if (runInProgress) return;
+          hideBanner();
+          if (!session || !client) {
+            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that session, with no new pairing.');
+            return;
+          }
+          var account = accountFromSession(session);
+          if (!account) {
+            showBanner('err', 'No account on this session.', 'The connected session did not report an account. Disconnect and connect again.');
+            return;
+          }
+          if (account !== EXPECTED_ACCOUNT) {
+            showBanner('err', 'Wrong account connected.', 'The live run is set up for the ROOTLINE root account ' + EXPECTED_ACCOUNT + ', but the wallet connected ' + account + '. Disconnect and connect the root account instead.');
+            return;
+          }
+          runInProgress = true;
+          runBtn.disabled = true;
+          runBtn.textContent = 'Running…';
+          stepCounter = 0;
+          runStepsEl.innerHTML = '';
+          runResultsEl.innerHTML = '';
+          runStepsWrap.classList.add('show');
+          ensureClient().then(function () {
+            return runLiveDemo(account);
+          }).then(function (result) {
+            runBtn.textContent = 'Run the live demo';
+            if (result.alreadyDone) {
+              showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
+              renderAlreadyDone(result.linked);
+            } else {
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued, linked and anchored. The full record is below.');
+              renderResults(result);
+              log('Live run done: 3 agents registered, 3 passports issued, linked and anchored.');
+            }
+          }).catch(function (err) {
+            var msg = (err && err.message) ? err.message : String(err);
+            log('Live run stopped: ' + msg);
+            runBtn.textContent = 'Resume the live run';
+            showBanner('err', 'The live run stopped.', msg + ' Anything already approved stays on chain — run it again to carry on from there.');
+          }).then(function () {
+            runInProgress = false;
+            runBtn.disabled = false;
+          });
+        }
+
+        runBtn.addEventListener('click', onRunClick);
 
         // Warm up the client in the background so the tap feels instant and an
         // existing session is restored. Failures stay silent until Connect is tapped.
