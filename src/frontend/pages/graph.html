@@ -1,0 +1,13 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Authority graph</h2>
+    <p>The delegation chain from the human root. Each hop narrows authority. Tap a node to preview its blast radius: every descendant that would lose authority if that passport were revoked.</p>
+    <p class="small">Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.</p>
+    <ul class="tree" id="graphTree"></ul>
+  </div>
+  <div class="panel" id="blastPanel" style="display:none">
+    <h2>Blast radius preview</h2>
+    <p id="blastTitle"></p>
+    <div id="blastList"></div>
+    <p class="small">This is a preview only. Nothing is revoked. The simulator is the real one from the project.</p>
+  </div>

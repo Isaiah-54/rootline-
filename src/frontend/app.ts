@@ -457,33 +457,108 @@ function permissionChips(list: readonly string[]): string {
 // App state
 // ---------------------------------------------------------------------------
 
-const chain = makeDemoChain();
-let liveState: LiveState | null = null;
-let selectedGraphFp: string | null = null;
+/**
+ * The demo chain is shared across the six pages in one browser tab via
+ * sessionStorage, so a passport issued on the Delegation page appears in
+ * the authority graph and in verification when the user navigates there.
+ * The keys are throwaway demo keys, held in memory before; sessionStorage
+ * is same origin and cleared when the tab closes. A bad or missing stored
+ * chain falls back to a fresh one.
+ */
+const CHAIN_STORAGE_KEY = 'rootline-demo-chain';
 
-// ---------------------------------------------------------------------------
-// Tabs
-// ---------------------------------------------------------------------------
+interface StoredChain {
+  version: 1;
+  keys: { human: string; procurement: string; research: string; price: string };
+  passports: Passport[];
+  anchors: string[];
+  revocations: [string, { revokedBy: string; revokedAt: string }][];
+  names: [string, string][];
+}
 
-function initTabs(): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLElement>('#tabs button'));
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      for (const b of buttons) b.classList.remove('active');
-      button.classList.add('active');
-      const tab = button.dataset.tab ?? 'dashboard';
-      for (const section of Array.from(document.querySelectorAll<HTMLElement>('section.tab'))) {
-        section.classList.toggle('active', section.id === `tab-${tab}`);
-      }
-    });
+function serializeChain(chain: DemoChain): StoredChain {
+  return {
+    version: 1,
+    keys: {
+      human: hex(chain.keys.human.secretKey),
+      procurement: hex(chain.keys.procurement.secretKey),
+      research: hex(chain.keys.research.secretKey),
+      price: hex(chain.keys.price.secretKey),
+    },
+    passports: chain.all,
+    anchors: [...chain.anchors],
+    revocations: [...chain.revocations.entries()],
+    names: [...chain.names.entries()],
+  };
+}
+
+function saveDemoChain(chain: DemoChain): void {
+  try {
+    sessionStorage.setItem(CHAIN_STORAGE_KEY, JSON.stringify(serializeChain(chain)));
+  } catch {
+    // Storage unavailable (private mode, blocked). The chain still works
+    // on this page; it just does not carry over to the next page.
   }
 }
+
+function loadDemoChain(): DemoChain {
+  try {
+    const raw = sessionStorage.getItem(CHAIN_STORAGE_KEY);
+    if (raw) {
+      const stored = JSON.parse(raw) as StoredChain;
+      const hexKey = (value: unknown): Uint8Array | null => {
+        if (typeof value !== 'string' || !/^[0-9a-f]{128}$/.test(value)) return null;
+        return new Uint8Array(Buffer.from(value, 'hex'));
+      };
+      const humanSec = hexKey(stored.keys?.human);
+      const procSec = hexKey(stored.keys?.procurement);
+      const researchSec = hexKey(stored.keys?.research);
+      const priceSec = hexKey(stored.keys?.price);
+      if (
+        stored.version === 1 &&
+        Array.isArray(stored.passports) &&
+        stored.passports.length >= 3 &&
+        humanSec &&
+        procSec &&
+        researchSec &&
+        priceSec
+      ) {
+        const keys: DemoKeys = {
+          human: nacl.sign.keyPair.fromSecretKey(humanSec),
+          procurement: nacl.sign.keyPair.fromSecretKey(procSec),
+          research: nacl.sign.keyPair.fromSecretKey(researchSec),
+          price: nacl.sign.keyPair.fromSecretKey(priceSec),
+        };
+        return {
+          keys,
+          root: stored.passports[0],
+          research: stored.passports[1],
+          price: stored.passports[2],
+          all: stored.passports,
+          anchors: new Set(stored.anchors ?? []),
+          revocations: new Map(stored.revocations ?? []),
+          names: new Map(stored.names ?? []),
+        };
+      }
+    }
+  } catch {
+    // Corrupt or unreadable stored chain. Fall through to a fresh one.
+  }
+  return makeDemoChain();
+}
+
+const chain = loadDemoChain();
+saveDemoChain(chain);
+let liveState: LiveState | null = null;
+let selectedGraphFp: string | null = null;
 
 // ---------------------------------------------------------------------------
 // Dashboard (live testnet state)
 // ---------------------------------------------------------------------------
 
 function renderDashboard(): void {
+  // No-op on pages without a dashboard (the same bundle runs every page).
+  if (!document.getElementById('agentCards')) return;
   const dot = el<HTMLElement>('liveDot');
   const label = el<HTMLElement>('liveLabel');
   const updated = el<HTMLElement>('liveUpdated');
@@ -557,6 +632,8 @@ async function refreshLiveState(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function renderGraph(): void {
+  // No-op on pages without a graph (the same bundle runs every page).
+  if (!document.getElementById('graphTree')) return;
   const tree = el<HTMLElement>('graphTree');
   let graph: GraphNode;
   try {
@@ -606,6 +683,8 @@ function renderGraph(): void {
 }
 
 function renderBlast(): void {
+  // No-op on pages without a blast panel (the same bundle runs every page).
+  if (!document.getElementById('blastPanel')) return;
   const panel = el<HTMLElement>('blastPanel');
   const title = el<HTMLElement>('blastTitle');
   const list = el<HTMLElement>('blastList');
@@ -713,6 +792,9 @@ function initDelegation(): void {
       chain.all.push(issued);
       chain.anchors.add(issued.fingerprint);
       chain.names.set(childTokenId, childName);
+      // Persist the chain so the new passport shows in the authority
+      // graph and in verification when the user navigates there.
+      saveDemoChain(chain);
       result.innerHTML = `<div class="banner ok"><strong>Delegation issued.</strong>
         <p>Passport ${esc(issued.passportId)} for ${esc(childName)} (token ${childTokenNum}). Fingerprint ${esc(shortFp(issued.fingerprint))}. Depth ${issued.depth}, max depth ${issued.maxDepth} remaining. It now appears in the authority graph and in verification.</p></div>`;
       renderGraph();
@@ -750,6 +832,10 @@ function initDelegation(): void {
 // ---------------------------------------------------------------------------
 
 function initVerificationAgents(): void {
+  // No-op on pages without a verification form (the same bundle runs
+  // every page; delegation calls this after issuing, and it only matters
+  // when the user is on the verification page).
+  if (!document.getElementById('verAgent')) return;
   const agentSel = el<HTMLSelectElement>('verAgent');
   const current = agentSel.value;
   agentSel.innerHTML = chain.all
@@ -822,6 +908,8 @@ function initVerification(): void {
 // ---------------------------------------------------------------------------
 
 function renderX402(): void {
+  // No-op on pages without an x402 section (the same bundle runs every page).
+  if (!document.getElementById('x402Status')) return;
   const status = el<HTMLElement>('x402Status');
   const paymentBox = el<HTMLElement>('x402Payment');
   const reqs = el<HTMLElement>('x402Reqs');
@@ -1075,19 +1163,47 @@ async function runRogueTest(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Header (mobile menu)
+// ---------------------------------------------------------------------------
+
+function initHeader(): void {
+  const button = document.getElementById('menuBtn');
+  const header = button?.closest('.site-header');
+  if (!button || !header) return;
+  button.addEventListener('click', () => {
+    const open = header.classList.toggle('nav-open');
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  const nav = document.getElementById('siteNav');
+  nav?.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement).closest('a')) {
+      header.classList.remove('nav-open');
+      button.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 
 function boot(): void {
   try {
-    initTabs();
-    renderGraph();
-    initDelegation();
-    initVerification();
-    el<HTMLButtonElement>('demoRunBtn').addEventListener('click', () => {
-      void runRogueTest();
-    });
-    void refreshLiveState();
+    // One bundle runs every page. Each page declares its section in
+    // <body data-page="..."> and only that section is initialised.
+    initHeader();
+    const page = document.body.dataset.page ?? 'dashboard';
+    if (page === 'dashboard' || page === 'x402') {
+      void refreshLiveState();
+    }
+    if (page === 'graph') renderGraph();
+    if (page === 'delegate') initDelegation();
+    if (page === 'verify') initVerification();
+    if (page === 'demo') {
+      el<HTMLButtonElement>('demoRunBtn').addEventListener('click', () => {
+        void runRogueTest();
+      });
+    }
   } catch (error) {
     const banner = el<HTMLElement>('bootError');
     banner.classList.add('show');

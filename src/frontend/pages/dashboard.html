@@ -1,0 +1,29 @@
+<h1>The authority graph for AI agents</h1>
+      <p class="lede">
+        A verified human owns a registered agent. That agent delegates work to subagents, and
+        every delegation is narrower than the one above it. A child can never receive more
+        authority than its parent holds. Revoking an ancestor invalidates every descendant at
+        the next verification.
+      </p>
+
+      <div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Dashboard</h2>
+    <p><span class="live-dot" id="liveDot"></span><span id="liveLabel">Reading live testnet state</span></p>
+    <p class="small" id="liveUpdated">State as of the last build. Live data loads below when the network answers.</p>
+    <div class="kv" id="rootKv"></div>
+  </div>
+
+  <div id="agentCards"></div>
+
+  <div class="panel">
+    <h2>RegisterData anchors</h2>
+    <p id="anchorText">Anchors are pending. The wallet cannot send the RegisterData transaction type over WalletConnect, so no anchor transaction exists yet. Each passport fingerprint is already on chain as token metadata from the link step.</p>
+    <p class="small">Only the procurement agent (token 1703) has role and fingerprint metadata on chain. Research (1704) and price comparison (1705) are registered but their metadata links are pending, because the run stopped before their link steps.</p>
+  </div>
+
+  <div class="panel">
+    <h2>What is live and what is mock</h2>
+    <p><strong>Live on testnet:</strong> the three demo agents are registered on the Agent Registry (contract 12802). The procurement agent has role and fingerprint metadata on chain. The x402 payment of 1 test CCD settled on chain. Balances below are read live.</p>
+    <p><strong>Mock in this browser:</strong> the authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser with fresh keys and in memory anchors. They use the real ROOTLINE engine, but they are not the live chain. The live chain passports were signed in the wallet during the live run and are not stored here.</p>
+  </div>

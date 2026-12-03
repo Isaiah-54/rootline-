@@ -4,7 +4,9 @@
  * 1. Regenerate the live testnet snapshot (app/live-state.json) from the
  *    public indexer and wallet proxy. A failed fetch keeps the previous
  *    snapshot; the frontend falls back to it at runtime.
- * 2. Bundle src/frontend/app.ts with esbuild into app/bundle.js.
+ * 2. Generate the six HTML pages (app/*.html) from the partials in
+ *    src/frontend/pages/, wrapped in the shared header and footer.
+ * 3. Bundle src/frontend/app.ts with esbuild into app/bundle.js.
  *    The passport engine is Node code: node:crypto is aliased to a
  *    browser shim and Buffer is injected from the `buffer` package.
  *
@@ -26,6 +28,16 @@ if (gen.status !== 0) {
   console.warn(
     'live-state generation failed; keeping the previous snapshot if one exists.',
   );
+}
+
+const pages = spawnSync('npx', ['tsx', 'scripts/build-frontend-pages.ts'], {
+  cwd: ROOT,
+  stdio: 'inherit',
+  env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
+});
+if (pages.status !== 0) {
+  console.error('frontend page generation failed.');
+  process.exit(1);
 }
 
 await build({

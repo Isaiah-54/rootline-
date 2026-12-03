@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Verification · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="verify">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html" aria-current="page">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Verify a passport chain</h2>
+    <p>Pick an agent and an action. The verifier walks the chain leaf to root, recomputes every fingerprint, checks every anchor and signature, checks revocation and expiry at every hop, checks attenuation at every hop, and only then checks the action. The decision carries the exact reason.</p>
+    <p class="small">Demo chain, built in this browser. Anchors are in memory here; the verifier is the real one.</p>
+
+    <label for="verAgent">Agent</label>
+    <select id="verAgent"></select>
+
+    <label for="verAction">Action</label>
+    <select id="verAction"></select>
+
+    <label for="verAmount">Amount in CCD (only for actions that spend money)</label>
+    <input type="number" id="verAmount" min="0" step="0.1" placeholder="Leave blank when the action spends nothing" />
+
+    <label class="toggle"><input type="checkbox" id="verRevoke" /> Revoke the procurement passport first</label>
+    <label class="toggle"><input type="checkbox" id="verStale" /> Use stale revocation data (older than the freshness window)</label>
+
+    <div class="stack">
+      <button class="btn-primary" id="verRunBtn" type="button">Verify</button>
+    </div>
+  </div>
+  <div id="verResult"></div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the three demo agents are registered and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser, using the real engine. The RegisterData anchor is pending because the wallet cannot send that transaction type.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Rogue Subagent Test · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="demo">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html" aria-current="page">Rogue test</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Rogue Subagent Test</h2>
+    <p>The full demo, end to end, in this browser. Fresh keys, in memory anchors, no chain. The engine is the real one: the same issue, attenuation, verification and revocation code the project tests cover.</p>
+    <p class="small">Step 3 and step 4 are different checks. Step 3 is an escalation refused at delegation time. Step 4 is a legitimate passport refused at action time.</p>
+    <div class="stack">
+      <button class="btn-primary" id="demoRunBtn" type="button">Run the test</button>
+    </div>
+  </div>
+  <div id="demoSteps"></div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the three demo agents are registered and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser, using the real engine. The RegisterData anchor is pending because the wallet cannot send that transaction type.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

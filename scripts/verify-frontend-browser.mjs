@@ -1,10 +1,15 @@
 /**
  * Verify the ROOTLINE product frontend in a real headless browser.
  *
- * Serves app/ over HTTP, loads it at desktop 1280 and phone 390 widths,
- * and exercises every tab: dashboard live state, authority graph, a
- * delegation issue and a delegation denial, verification verdicts, the
- * x402 payment, and the Rogue Subagent Test end to end.
+ * The frontend is a multi page site (app/index.html, app/graph.html,
+ * app/delegation.html, app/verification.html, app/x402.html,
+ * app/rogue-test.html) sharing one header, one footer, one stylesheet
+ * and one bundle. This script serves app/ over HTTP, loads every page
+ * at desktop 1280 and phone 390 widths, and exercises the flows:
+ * dashboard live state, authority graph, a delegation issue and a
+ * delegation denial, the demo chain carrying across pages, verification
+ * verdicts, the x402 payment, the Rogue Subagent Test end to end, and
+ * header navigation (including the mobile menu).
  *
  * Playwright is loaded from the genesis project's node_modules (read only);
  * it is not a dependency of this repo.
@@ -22,6 +27,7 @@ const { chromium } = require('playwright');
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const APP_DIR = join(ROOT, 'app');
+const SHOTS_DIR = join(ROOT, 'verify-shots');
 const PORT = 4173;
 
 const MIME = {
@@ -30,6 +36,15 @@ const MIME = {
   '.json': 'application/json',
   '.css': 'text/css',
 };
+
+const PAGES = [
+  { url: '/', name: 'dashboard', label: 'Dashboard' },
+  { url: '/graph.html', name: 'graph', label: 'Authority graph' },
+  { url: '/delegation.html', name: 'delegate', label: 'Delegation' },
+  { url: '/verification.html', name: 'verify', label: 'Verification' },
+  { url: '/x402.html', name: 'x402', label: 'x402' },
+  { url: '/rogue-test.html', name: 'demo', label: 'Rogue test' },
+];
 
 const server = createServer(async (req, res) => {
   const path = req.url === '/' ? '/index.html' : (req.url ?? '/index.html').split('?')[0];
@@ -55,14 +70,34 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
 }
 
+async function overflowOf(page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+async function checkPageShell(page, def) {
+  check(`${def.name}: boot error banner hidden`, (await page.locator('#bootError.show').count()) === 0);
+  const overflow = await overflowOf(page);
+  check(`${def.name}: no horizontal overflow`, overflow <= 0, `overflow ${overflow}px`);
+  check(`${def.name}: header present`, (await page.locator('.site-header').count()) === 1);
+  check(`${def.name}: footer present`, (await page.locator('.site-footer').count()) === 1);
+  const navLinks = await page.locator('.site-header nav a').count();
+  check(`${def.name}: header has 6 nav links`, navLinks === 6, `${navLinks} links`);
+  const current = await page.locator('.site-header nav a[aria-current="page"]').count();
+  check(`${def.name}: current page highlighted`, current === 1);
+  const currentLabel = await page.locator('.site-header nav a[aria-current="page"]').textContent();
+  check(`${def.name}: highlighted link is ${def.label}`, currentLabel?.trim() === def.label, currentLabel ?? '');
+  const footText = await page.locator('.site-footer').textContent();
+  check(`${def.name}: footer names ROOTLINE and testnet`, (footText?.includes('ROOTLINE') ?? false) && (footText?.includes('Testnet only') ?? false));
+}
+
 async function main() {
   await new Promise((resolve) => server.listen(PORT, resolve));
   console.log(`serving app/ on http://127.0.0.1:${PORT}/`);
 
   const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy ?? '';
   const browser = await chromium.launch({
-    // The installed playwright expects a newer browser than the cached
-    // 1248 build; point it at the cached executable directly.
     executablePath: '/home/hatch/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome',
     args: proxy ? [`--proxy-server=${proxy}`] : [],
   });
@@ -76,15 +111,10 @@ async function main() {
   });
   page.on('pageerror', (error) => pageErrors.push(String(error)));
 
+  // Dashboard.
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2500);
-
-  check('boot error banner hidden', await page.locator('#bootError.show').count() === 0);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  check('desktop no horizontal overflow', overflow <= 0, `overflow ${overflow}px`);
-
+  await checkPageShell(page, PAGES[0]);
   const liveLabel = await page.locator('#liveLabel').textContent();
   check('dashboard live label set', Boolean(liveLabel && liveLabel.length > 5), liveLabel ?? '');
   const agentCards = await page.locator('#agentCards .agent-card').count();
@@ -96,9 +126,10 @@ async function main() {
   check('dashboard shows human root account', rootText?.includes('2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8') ?? false);
   check('dashboard shows facilitator balance', rootText?.includes('94.44 CCD') ?? false);
 
-  // ---------------------------------------------------------- authority graph
-  await page.click('#tabs button[data-tab="graph"]');
-  await page.waitForTimeout(400);
+  // Authority graph.
+  await page.goto(`http://127.0.0.1:${PORT}/graph.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[1]);
   const graphNodes = await page.locator('#graphTree .node').count();
   check('graph shows 3 nodes', graphNodes === 3, `${graphNodes} nodes`);
   await page.click('#graphTree .node[data-fp]');
@@ -108,9 +139,10 @@ async function main() {
   const blastText = await page.locator('#blastList').textContent();
   check('blast radius lists descendants', blastText?.includes('REVOKED_ANCESTOR') ?? false);
 
-  // ---------------------------------------------------------- delegation
-  await page.click('#tabs button[data-tab="delegate"]');
-  await page.waitForTimeout(300);
+  // Delegation.
+  await page.goto(`http://127.0.0.1:${PORT}/delegation.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[2]);
   await page.click('#delEscalateBtn');
   await page.click('#delIssueBtn');
   await page.waitForTimeout(500);
@@ -128,12 +160,19 @@ async function main() {
   await page.waitForTimeout(500);
   const delOk = await page.locator('#delResult').textContent();
   check('valid delegation issued', delOk?.includes('Delegation issued') ?? false, delOk?.slice(0, 80) ?? '');
-  const graphAfter = await page.locator('#graphTree .node').count();
-  check('graph still renders after delegation', graphAfter >= 3, `${graphAfter} nodes`);
 
-  // ---------------------------------------------------------- verification
-  await page.click('#tabs button[data-tab="verify"]');
-  await page.waitForTimeout(300);
+  // The issued passport carries across pages (shared demo chain).
+  await page.goto(`http://127.0.0.1:${PORT}/graph.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  const graphAfter = await page.locator('#graphTree .node').count();
+  check('graph shows issued passport after delegation', graphAfter === 4, `${graphAfter} nodes`);
+
+  // Verification.
+  await page.goto(`http://127.0.0.1:${PORT}/verification.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[3]);
+  const agentOptions = await page.locator('#verAgent option').count();
+  check('verification lists issued passport', agentOptions === 4, `${agentOptions} options`);
   // Price comparison + READ_DATA -> ALLOW.
   await page.selectOption('#verAgent', { index: 2 });
   await page.selectOption('#verAction', 'READ_DATA');
@@ -163,19 +202,21 @@ async function main() {
   check('verify with stale data is STALE_REVOCATION_DATA', verText?.includes('STALE_REVOCATION_DATA') ?? false);
   await page.uncheck('#verStale');
 
-  // ---------------------------------------------------------- x402
-  await page.click('#tabs button[data-tab="x402"]');
-  await page.waitForTimeout(400);
-  const x402Text = await page.locator('#tab-x402').textContent();
+  // x402.
+  await page.goto(`http://127.0.0.1:${PORT}/x402.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  await checkPageShell(page, PAGES[4]);
+  const x402Text = await page.locator('main').textContent();
   check('x402 shows facilitator configured', x402Text?.includes('Configured') ?? false);
   check('x402 shows facilitator address', x402Text?.includes('3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2') ?? false);
   check('x402 shows finalized payment', x402Text?.includes('Finalized on chain') ?? false);
   check('x402 shows 1 CCD amount', x402Text?.includes('1 CCD') ?? false);
   check('x402 shows payment tx', x402Text?.includes('cf07bc909ac62f59') ?? false);
 
-  // ---------------------------------------------------------- rogue test
-  await page.click('#tabs button[data-tab="demo"]');
-  await page.waitForTimeout(300);
+  // Rogue test.
+  await page.goto(`http://127.0.0.1:${PORT}/rogue-test.html`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await checkPageShell(page, PAGES[5]);
   await page.click('#demoRunBtn');
   await page.waitForFunction(
     () => document.querySelector('#demoSteps .banner') !== null,
@@ -189,6 +230,13 @@ async function main() {
   check('rogue test step 6 is REVOKED_ANCESTOR', demoText?.includes('REVOKED_ANCESTOR') ?? false);
   check('rogue test completion banner', demoText?.includes('zero permission escalation') ?? false);
 
+  // Header navigation works: click a nav link and land on that page.
+  await page.click('.site-header nav a[href="./verification.html"]');
+  await page.waitForTimeout(800);
+  check('header nav link navigates to verification', page.url().endsWith('/verification.html'), page.url());
+  const navCurrent = await page.locator('.site-header nav a[aria-current="page"]').textContent();
+  check('nav highlight follows navigation', navCurrent?.trim() === 'Verification', navCurrent ?? '');
+
   // The headless browser in this VM cannot reach the live indexer through
   // the authenticated egress proxy, so the live fetch fails and the page
   // falls back to the snapshot. Those resource load errors are the
@@ -199,47 +247,49 @@ async function main() {
   check('no console errors on desktop', realConsoleErrors.length === 0, realConsoleErrors.slice(0, 3).join(' | '));
   check('no page errors on desktop', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
-  await page.screenshot({ path: join(ROOT, 'app', 'verify-desktop.png'), fullPage: true });
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: join(SHOTS_DIR, 'verify-desktop.png'), fullPage: true });
 
   // ---------------------------------------------------------- phone 390
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const phoneErrors = [];
   phone.on('pageerror', (error) => phoneErrors.push(String(error)));
-  await phone.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-  await phone.waitForTimeout(2500);
-  const phoneOverflow = await phone.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  check('phone no horizontal overflow', phoneOverflow <= 0, `overflow ${phoneOverflow}px`);
-  const phoneCards = await phone.locator('#agentCards .agent-card').count();
-  check('phone shows 3 agent cards', phoneCards === 3, `${phoneCards} cards`);
-  // Every tab renders on phone.
-  for (const tab of ['graph', 'delegate', 'verify', 'x402', 'demo']) {
-    await phone.click(`#tabs button[data-tab="${tab}"]`);
-    await phone.waitForTimeout(300);
-    const visible = await phone.locator(`#tab-${tab}`).isVisible();
-    check(`phone tab ${tab} renders`, visible);
-    const overflowTab = await phone.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    check(`phone tab ${tab} no overflow`, overflowTab <= 0, `overflow ${overflowTab}px`);
-    if (overflowTab > 0) {
-      const wide = await phone.evaluate(() => {
-        const vw = document.documentElement.clientWidth;
-        const out = [];
-        for (const el of document.querySelectorAll('body *')) {
-          const r = el.getBoundingClientRect();
-          if (r.right > vw + 0.5) out.push(`${el.tagName}.${String(el.className).slice(0, 40)} right=${Math.round(r.right)}`);
-        }
-        return out.slice(0, 6);
-      });
-      console.log(`  wide elements on ${tab}: ${wide.join(' | ')}`);
-    }
+  for (const def of PAGES) {
+    await phone.goto(`http://127.0.0.1:${PORT}${def.url}`, { waitUntil: 'networkidle' });
+    await phone.waitForTimeout(1500);
+    await checkPageShell(phone, def);
+    const wide = await phone.evaluate(() => {
+      const vw = document.documentElement.clientWidth;
+      const out = [];
+      for (const el of document.querySelectorAll('body *')) {
+        const r = el.getBoundingClientRect();
+        if (r.right > vw + 0.5) out.push(`${el.tagName}.${String(el.className).slice(0, 40)} right=${Math.round(r.right)}`);
+      }
+      return out.slice(0, 6);
+    });
+    if (wide.length > 0) console.log(`  wide elements on ${def.name}: ${wide.join(' | ')}`);
   }
-  check('no page errors on phone', phoneErrors.length === 0, phoneErrors.slice(0, 3).join(' | '));
-  await phone.click('#tabs button[data-tab="dashboard"]');
+  // Mobile menu: the button is visible, the nav is hidden until opened.
+  await phone.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
+  await phone.waitForTimeout(1500);
+  const menuBtnVisible = await phone.locator('#menuBtn').isVisible();
+  check('phone menu button visible', menuBtnVisible);
+  const navHidden = await phone.locator('.site-header nav').isHidden();
+  check('phone nav hidden until opened', navHidden);
+  await phone.click('#menuBtn');
   await phone.waitForTimeout(300);
-  await phone.screenshot({ path: join(ROOT, 'app', 'verify-phone.png'), fullPage: true });
+  const navShown = await phone.locator('.site-header nav').isVisible();
+  check('phone nav opens on menu tap', navShown);
+  await phone.click('.site-header nav a[href="./graph.html"]');
+  await phone.waitForTimeout(800);
+  check('phone nav link navigates to graph', phone.url().endsWith('/graph.html'), phone.url());
+  const phoneGraphNodes = await phone.locator('#graphTree .node').count();
+  check('phone graph renders 3 nodes', phoneGraphNodes === 3, `${phoneGraphNodes} nodes`);
+  check('no page errors on phone', phoneErrors.length === 0, phoneErrors.slice(0, 3).join(' | '));
+  await phone.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
+  await phone.waitForTimeout(2000);
+  await phone.screenshot({ path: join(SHOTS_DIR, 'verify-phone.png'), fullPage: true });
 
   await browser.close();
   server.close();

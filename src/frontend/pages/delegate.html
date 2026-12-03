@@ -1,0 +1,34 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Issue a delegation</h2>
+    <p>Create a child passport from a parent. The engine enforces attenuation: a child can only receive what its parent holds. If the child asks for more, the issue is refused with the exact reason.</p>
+    <p class="small">Demo chain, built in this browser and kept in this tab. The child is signed with the parent agent key held here, exactly as the protocol requires. A passport issued here shows in the authority graph and in verification when you navigate there.</p>
+
+    <label for="delParent">Parent agent</label>
+    <select id="delParent"></select>
+
+    <label for="delChildName">Child agent name</label>
+    <input type="text" id="delChildName" value="New subagent" autocomplete="off" />
+
+    <label for="delChildToken">Child token id (number)</label>
+    <input type="number" id="delChildToken" value="1706" min="1" />
+
+    <label>Permitted actions</label>
+    <div class="checks" id="delPermitted"></div>
+
+    <label>Prohibited actions</label>
+    <div class="checks" id="delProhibited"></div>
+
+    <label for="delExpiry">Expiry (must be on or before the parent expiry)</label>
+    <input type="date" id="delExpiry" value="2027-12-09" />
+
+    <label for="delSpend">Max spend per action in CCD (blank means no cap)</label>
+    <input type="number" id="delSpend" min="0" step="0.1" placeholder="Leave blank for no cap" />
+
+    <div class="stack">
+      <button class="btn-primary" id="delIssueBtn" type="button">Issue the delegation</button>
+      <button class="btn-quiet" id="delEscalateBtn" type="button">Try an escalation instead</button>
+    </div>
+    <p class="small">The escalation preset asks the price comparison agent for MAKE_PURCHASE, which its parent never held. Expect PERMISSION_EXCEEDS_PARENT.</p>
+  </div>
+  <div id="delResult"></div>

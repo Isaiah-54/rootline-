@@ -1,0 +1,116 @@
+/**
+ * Build the ROOTLINE product frontend pages.
+ *
+ * The frontend is a multi page site: one HTML page per section, all
+ * sharing the same header (ROOTLINE brand + navigation) and footer, and
+ * the same stylesheet (app/styles.css) and bundle (app/bundle.js).
+ * The page bodies live as partials in src/frontend/pages/; this script
+ * wraps each one in the shared shell and writes it to app/.
+ *
+ * Run: npx tsx scripts/build-frontend-pages.ts
+ * (also run by npm run build:frontend before the esbuild bundle step)
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const PAGES_DIR = join(ROOT, 'src/frontend/pages');
+const APP_DIR = join(ROOT, 'app');
+
+interface PageDef {
+  /** File written to app/. */
+  file: string;
+  /** <body data-page> value: the section the bundle initialises. */
+  page: string;
+  title: string;
+  /** Partial in src/frontend/pages/. */
+  partial: string;
+}
+
+const PAGES: PageDef[] = [
+  { file: 'index.html', page: 'dashboard', title: 'ROOTLINE Product', partial: 'dashboard.html' },
+  { file: 'graph.html', page: 'graph', title: 'Authority graph · ROOTLINE', partial: 'graph.html' },
+  { file: 'delegation.html', page: 'delegate', title: 'Delegation · ROOTLINE', partial: 'delegate.html' },
+  { file: 'verification.html', page: 'verify', title: 'Verification · ROOTLINE', partial: 'verify.html' },
+  { file: 'x402.html', page: 'x402', title: 'x402 · ROOTLINE', partial: 'x402.html' },
+  { file: 'rogue-test.html', page: 'demo', title: 'Rogue Subagent Test · ROOTLINE', partial: 'demo.html' },
+];
+
+const NAV: { href: string; label: string; page: string }[] = [
+  { href: './index.html', label: 'Dashboard', page: 'dashboard' },
+  { href: './graph.html', label: 'Authority graph', page: 'graph' },
+  { href: './delegation.html', label: 'Delegation', page: 'delegate' },
+  { href: './verification.html', label: 'Verification', page: 'verify' },
+  { href: './x402.html', label: 'x402', page: 'x402' },
+  { href: './rogue-test.html', label: 'Rogue test', page: 'demo' },
+];
+
+function header(activePage: string): string {
+  const links = NAV.map(
+    (item) =>
+      `        <a href="${item.href}"${item.page === activePage ? ' aria-current="page"' : ''}>${item.label}</a>`,
+  ).join('\n');
+  return `<header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+${links}
+      </nav>
+    </div>
+  </header>`;
+}
+
+const FOOTER = `<footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the three demo agents are registered and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Rogue Subagent Test run on a demo chain built in this browser, using the real engine. The RegisterData anchor is pending because the wallet cannot send that transaction type.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>`;
+
+function shell(page: PageDef, body: string): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>${page.title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="${page.page}">
+    ${header(page.page)}
+    <main>
+${body.trimEnd()}
+    </main>
+    ${FOOTER}
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+`;
+}
+
+export function buildFrontendPages(): void {
+  for (const page of PAGES) {
+    const body = readFileSync(join(PAGES_DIR, page.partial), 'utf-8');
+    const out = join(APP_DIR, page.file);
+    writeFileSync(out, `${shell(page, body)}\n`);
+    console.log(`wrote ${out}`);
+  }
+}
+
+buildFrontendPages();

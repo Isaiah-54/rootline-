@@ -1,0 +1,19 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Paid datasets with x402</h2>
+    <p>The merchant checks authority first, then issues a 402 for 1 test CCD. The facilitator verifies the payment and settles it, and the dataset is served. The payment below is real and settled on testnet.</p>
+    <div class="kv" id="x402Status"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Live payment</h2>
+    <p class="small" id="x402LiveLabel">Reading the payment transaction from testnet.</p>
+    <div class="kv" id="x402Payment"></div>
+  </div>
+
+  <div class="panel">
+    <h2>402 requirements</h2>
+    <p>The merchant returns these requirements on an allowed request. Price 1 test CCD, exact scheme, Concordium testnet.</p>
+    <div class="kv" id="x402Reqs"></div>
+    <p class="small">The dataset service runs on the project machine and is not publicly reachable from this page, so no new payment can be started here. The proof is the settled transaction above, read live from testnet.</p>
+  </div>
