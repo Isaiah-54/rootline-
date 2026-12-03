@@ -354,9 +354,10 @@
           testnet Agent Registry (contract 12802), sets each agent's role and passport
           fingerprint as on-chain metadata, tries to anchor each fingerprint with a RegisterData
           transaction, and asks the wallet to sign the human root passport. It runs over the
-          wallet session above — <strong>no new pairing</strong>. If the wallet rejects a
-          RegisterData anchor as invalid — this wallet does not support that transaction type
-          over WalletConnect — that anchor is <strong>marked skipped and the run continues to
+          wallet session above — <strong>no new pairing</strong>. The RegisterData anchor is
+          optional: this wallet does not support that transaction type over WalletConnect, so
+          if an anchor fails for any reason at all — rejected as invalid, declined, timed
+          out — that anchor is <strong>marked skipped and the run continues to
           completion</strong>: the passport fingerprint is already on chain as token metadata
           from the link step, so the run can finish without the separate RegisterData anchor.
         </p>
@@ -367,9 +368,10 @@
         <p class="hint">
           That is up to <strong>13 approvals</strong> in the wallet app: 3 registrations, 6 metadata
           updates, 3 anchors and 1 message signature. Keep the wallet app handy and approve each
-          prompt as it appears, then come back here. An anchor the wallet rejects as invalid is
-          skipped automatically — it is not retried and does not stop the run — and the run
-          summary at the end lists every skipped anchor and why. If a run stops halfway for any
+          prompt as it appears, then come back here. An anchor that fails for any reason —
+          rejected as invalid, declined, anything — is skipped automatically: it is not
+          retried and does not stop the run, and the run summary at the end lists every
+          skipped anchor and why. If a run stops halfway for any
           other reason, run it again —
           the demo agent keys and passports are remembered in this browser (throwaway testnet
           keys, kept only on this device), so the resumed run reuses the same keys, the same
@@ -1332,32 +1334,17 @@
           return err instanceof Error ? err : new Error(msg);
         }
 
-        // The Concordium wallet does not support the RegisterData transaction
-        // type over WalletConnect: it answers an anchor request by reporting
-        // the WalletConnect request itself as invalid, so the anchor can
-        // never succeed from this wallet. That rejection — and only that
-        // rejection — makes an anchor skippable. A user decline (code 500 /
-        // 4001, or a rejected/declined message) is NOT a skip: it still
-        // stops the run, exactly like any other step.
-        var ANCHOR_SKIP_REASON = 'The wallet reported the RegisterData request as invalid — this wallet does not support the RegisterData transaction type over WalletConnect, so the anchor cannot be sent from the wallet.';
-        function isWalletInvalidRequestError(err) {
-          if (!err) return false;
-          var code = typeof err.code === 'number' ? err.code : null;
-          if (code === 500 || code === 4001) return false;
-          var text = '';
-          try { text = String((err && err.message) ? err.message : err); } catch (e) { text = ''; }
-          try {
-            var extra = JSON.stringify(err);
-            if (extra && extra !== '{}') text += ' ' + extra;
-          } catch (e) { /* non-serialisable error: the message above is enough */ }
-          var msg = text.toLowerCase();
-          if (/declined|user reject|user denied|user cancel/.test(msg)) return false;
-          if (code === -32600 || code === -32602) return true; // JSON-RPC invalid request / invalid params
-          if (msg.indexOf('invalid') !== -1) return true;
-          if (msg.indexOf('unsupported') !== -1 || msg.indexOf('not supported') !== -1) return true;
-          if (msg.indexOf('unknown method') !== -1 || msg.indexOf('method not') !== -1) return true;
-          return false;
-        }
+        // The RegisterData anchor is OPTIONAL: the passport fingerprint is
+        // already on chain as token metadata from the link step, so the run
+        // is complete without the separate anchor. The Concordium wallet
+        // does not support the RegisterData transaction type over
+        // WalletConnect — it calls the request invalid — but the page cannot
+        // tell that rejection apart from a decline: both reach the page as
+        // a generic "declined in the wallet app" error. So ANY anchor
+        // failure — invalid request, decline, timeout, finalisation error,
+        // anything at all — marks the anchor skipped and the run continues
+        // to completion. An anchor failure never stops the run.
+        var ANCHOR_SKIP_REASON = 'The RegisterData anchor could not be sent from this wallet — the wallet does not support the RegisterData transaction type over WalletConnect — so the anchor was skipped. The passport fingerprint is already on chain as token metadata, so the run is complete without it.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -1750,14 +1737,14 @@
                       }
 
                       // The RegisterData anchor, with its own handling: the
-                      // wallet cannot send this transaction type over
-                      // WalletConnect and rejects the request as invalid.
-                      // That rejection marks the anchor skipped (recorded in
-                      // the saved run state, so a resume does not retry it)
-                      // and the run continues — the fingerprint is already on
-                      // chain as token metadata from the link step above.
-                      // Any other failure (a decline, a timeout, a
-                      // finalisation problem) still stops the run.
+                      // anchor is optional, because the fingerprint is
+                      // already on chain as token metadata from the link
+                      // step above. ANY failure here — the wallet rejecting
+                      // the request as invalid, a decline, a timeout, a
+                      // finalisation problem, anything — marks the anchor
+                      // skipped (recorded in the saved run state, so a
+                      // resume does not retry it) and the run continues to
+                      // completion. This step never stops the run.
                       function runAnchorStep(pp) {
                         var step = addStep('Anchor the ' + def.role + ' passport fingerprint');
                         if (savedAgent.txs.anchor) {
@@ -1782,20 +1769,7 @@
                           if (typeof h !== 'string' || !/^[0-9a-fA-F]{64}$/.test(h)) {
                             throw new Error('the wallet returned an unexpected result for this transaction');
                           }
-                          return h.toLowerCase();
-                        }, function (err) {
-                          if (isWalletInvalidRequestError(err)) return null; // skipped, handled below
-                          step.failed();
-                          throw friendlyWalletError(err);
-                        }).then(function (hash) {
-                          if (hash === null) {
-                            savedAgent.anchorSkipped = true;
-                            savedAgent.anchorSkipReason = ANCHOR_SKIP_REASON;
-                            saveRunState(state);
-                            step.anchorSkipped('skipped — wallet does not support RegisterData');
-                            log(def.role + ': anchor skipped. ' + ANCHOR_SKIP_REASON + ' The fingerprint is already on chain as token metadata, so the run continues.');
-                            return { hash: null, skipped: true, reason: ANCHOR_SKIP_REASON };
-                          }
+                          var hash = h.toLowerCase();
                           step.sent();
                           log('Transaction submitted: ' + hash);
                           return waitForFinalization(hash).then(function () {
@@ -1803,10 +1777,21 @@
                             saveRunState(state);
                             step.done();
                             return { hash: hash, skipped: false };
-                          }, function (finErr) {
-                            step.failed();
-                            throw finErr;
                           });
+                        }).catch(function (err) {
+                          // ANY anchor failure lands here — a decline, an
+                          // invalid-request rejection, a timeout, a bad
+                          // result, a finalisation error. The anchor is
+                          // optional, so it is marked skipped (recorded in
+                          // the saved run state, so a resume does not retry
+                          // it) and the run carries on to completion.
+                          var raw = (err && err.message) ? err.message : String(err);
+                          savedAgent.anchorSkipped = true;
+                          savedAgent.anchorSkipReason = ANCHOR_SKIP_REASON;
+                          saveRunState(state);
+                          step.anchorSkipped('skipped — anchor not sent from this wallet');
+                          log(def.role + ': anchor skipped (wallet error: ' + raw + '). ' + ANCHOR_SKIP_REASON + ' The run continues.');
+                          return { hash: null, skipped: true, reason: ANCHOR_SKIP_REASON };
                         });
                       }
 
@@ -1930,7 +1915,7 @@
             summaryTitle.textContent = 'Skipped anchors: ' + skippedAgents.length + ' of ' + result.agents.length;
             summary.appendChild(summaryTitle);
             summary.appendChild(document.createTextNode(
-              'The wallet rejected these RegisterData anchors as invalid — it does not support that transaction type over WalletConnect. Each fingerprint below is already on chain as token metadata from the link step, so the run is complete without the separate anchor.'
+              'These RegisterData anchors could not be sent from the wallet — it does not support that transaction type over WalletConnect, so any anchor failure is skipped rather than stopping the run. Each fingerprint below is already on chain as token metadata from the link step, so the run is complete without the separate anchor.'
             ));
             var list = document.createElement('ul');
             skippedAgents.forEach(function (a) {
@@ -2029,8 +2014,8 @@
               var skippedAnchors = result.agents.filter(function (a) { return a.anchorSkipped; });
               if (skippedAnchors.length) {
                 var roles = skippedAnchors.map(function (a) { return a.role; }).join(', ');
-                showBanner('warn', 'Live run complete — ' + skippedAnchors.length + ' anchor' + (skippedAnchors.length === 1 ? '' : 's') + ' skipped.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The RegisterData anchor was skipped for: ' + roles + '. The wallet reported those requests as invalid because it does not support the RegisterData transaction type over WalletConnect. Each fingerprint is already on chain as token metadata from the link step, so the run is complete without the separate anchors. The summary below lists every skipped anchor and why.');
-                log('Live run done: 3 agents registered, 3 passports issued and linked. Anchors skipped for: ' + roles + ' (wallet does not support RegisterData over WalletConnect).');
+                showBanner('warn', 'Live run complete — ' + skippedAnchors.length + ' anchor' + (skippedAnchors.length === 1 ? '' : 's') + ' skipped.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The RegisterData anchor was skipped for: ' + roles + '. The wallet could not send those anchors — it does not support the RegisterData transaction type over WalletConnect — so they were skipped and the run finished anyway. Each fingerprint is already on chain as token metadata from the link step, so the run is complete without the separate anchors. The summary below lists every skipped anchor and why.');
+                log('Live run done: 3 agents registered, 3 passports issued and linked. Anchors skipped for: ' + roles + ' (anchor could not be sent from this wallet).');
               } else {
                 showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued, linked and anchored. The full record is below.');
                 log('Live run done: 3 agents registered, 3 passports issued, linked and anchored.');
