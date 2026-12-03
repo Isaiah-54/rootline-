@@ -1,0 +1,124 @@
+# ROOTLINE
+
+ROOTLINE is the authority graph for AI agents on Concordium. A verified human owns a registered agent, that agent delegates work to subagents, and every delegation is narrower than the one above it, so a child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+
+## Status
+
+Hackathon: Concordium Trusted Agents, Encode Club. Submissions close 9 December 2026, 23:59 UTC. Testnet only. Entry is free and testnet identity is a mock identity, so there is no KYC step in the build.
+
+The mock demo runs end to end with no chain and no network. The live testnet run is the step that turns the mock anchors into real RegisterData transactions and the mock settlement into a real x402 payment. Live links land with that run and are listed in the CCDExplorer links section below.
+
+## How the protocol works
+
+1. **Authority Passport.** One signed credential per delegation. It names the agent, its parent, the human root principal, what the agent may and may not do, when the authority expires, and how deep delegation may go. The full passport stays off chain. Only its fingerprint is anchored on chain with a RegisterData transaction. The passport format is defined in `ARCHITECTURE.md` section 3 and the types live in `src/passport/types.ts`.
+2. **Attenuation.** A child permission set must fit inside its parent. A prohibited action is never delegable. Expiry cannot outlive the parent. Depth cannot exceed the parent limit. The root principal never changes down a chain. The rules are defined in `ARCHITECTURE.md` section 5 and implemented in `src/engine/attenuation.ts`.
+3. **Verification.** The verifier walks the chain from leaf to root, recomputes every fingerprint, checks every anchor, verifies every signature against the key above it, checks revocation and expiry at every hop, checks attenuation at every hop, checks the root against the human account keys, and only then checks the requested action. A decision is never a bare yes or no. It carries the reason code, the passport it failed on, and a human readable explanation. The algorithm is defined in `ARCHITECTURE.md` section 6 and implemented in `src/engine/verify.ts`.
+4. **Revocation.** Two layers. Layer one is registry revocation of the agent token. Layer two is a passport revocation record anchored with a RegisterData transaction. Revoking a passport invalidates every descendant, because the verifier walks the chain and fails the first revoked ancestor with `REVOKED_ANCESTOR`. Revocation is permanent in v1. There is no unrevoke. The rules are defined in `ARCHITECTURE.md` section 8.
+5. **Authority Graph.** The graph is derived from the passport store, not stored separately. Nodes are passports and edges run parent to child by parent passport hash. The blast radius simulator is a pure function over the same graph: give it a passport fingerprint and it returns every descendant that would lose authority if that passport were revoked. See `src/graph/simulator.ts`.
+6. **Universal Authority Verifier.** An MCP server any merchant or service can call before serving an agent or accepting an x402 payment. It never holds keys and never issues passports. See `src/verifier/mcp.ts`.
+
+## The demo: the Rogue Subagent Test
+
+A human registers a procurement agent. Procurement delegates to a research agent. Research delegates to a price comparison agent with read only authority. The price comparison agent tries to buy a dataset and is refused, with the exact reason on screen. The same agent then requests an authorised read only dataset and is allowed, and the x402 payment completes. Finally the human revokes the procurement agent and the whole branch is invalidated. One human. Three agents. One verifiable chain of authority. Zero permission escalation.
+
+Steps 3 and 4 are different checks and the demo says so on screen. Step 3 is an escalation refused at delegation time, with reason `PERMISSION_EXCEEDS_PARENT`. Step 4 is a legitimate passport refused at action time, with reason `ACTION_NOT_PERMITTED`. Confusing the two would misrepresent the system.
+
+The full mapping is in `ARCHITECTURE.md` section 10 and the script outline is in `docs/demo-script.md`.
+
+## Honesty box: what ROOTLINE proves and what it does not prove
+
+What it proves: delegated authority. Who authorised this agent, for what, until when, and whether any part of the chain has been revoked. It checks whether an action falls inside that authority, and it refuses on stale revocation data rather than allowing on old good news.
+
+What it does not prove:
+
+1. It does not stop a compromised parent agent key. If an attacker holds the parent agent private key, they can issue valid delegations. Key custody for agent keys is the deployer responsibility. In the demo the keys are local testnet files. In production they belong in the agent framework secret store.
+2. It does not stop a compromised human account key. The root of trust is the human Concordium account. If it is stolen, the attacker can issue a new root passport. Concordium account security is outside this project.
+3. It does not stop an agent that stays inside its authority and still does harm. Authority is not behaviour. A read only agent can still read and republish data it was allowed to read. That is a policy question for the human who wrote the passport, not something the verifier can detect.
+4. It does not stop a merchant that does not check. Enforcement is opt in per service. A rogue agent can pay a merchant that never calls `verify_authority`. The product is the verifiable credential, not protocol enforcement.
+5. It does not find revocations issued outside the service in v1. Revocations are issued through the ROOTLINE service, which anchors them and records them in the local revocation index. Discovering arbitrary RegisterData revocations by scanning the chain is out of scope for v1.
+
+Concordium does not enforce delegation on chain for this deadline, because Protocol Level Locks are not live. ROOTLINE implements the signature verification, the scope attenuation, and the ancestor revocation checks in its own verification engine. The chain provides the identity layer and the tamper evident evidence layer: the registry, the anchored fingerprints, and the anchored revocation records. That distinction is explicit everywhere in this design and in the demo.
+
+Delegation that can only shrink is not a new mechanism. Capability attenuation already exists as UCANs, macaroons, and Biscuit tokens, and the IETF has drafts on agent identity and delegation chains. What is new here is a working Concordium native product: the chain of authority is rooted in a verified human identity, agent identities resolve through the CIS 8004 registry, delegation fingerprints are anchored with RegisterData, and any service can verify it through one MCP call. No shipped Concordium product does that today.
+
+## How to run
+
+```sh
+npm install
+npm test
+```
+
+### Mock demo
+
+The mock demo needs nothing but the repo. It uses an in memory fake registry client with configurable anchors, a temporary in memory passport store, and no chain and no network.
+
+```sh
+npm run demo
+```
+
+It prints one clear block per step, with the expected decision and the actual decision, and it fails loudly if any step returns the wrong reason code.
+
+### Live demo prerequisites
+
+The live demo runs only when the testnet pieces are in place:
+
+1. A throwaway Concordium testnet account with a mock identity, to act as the human root principal.
+2. Testnet CCD from the faucet, to pay for RegisterData anchors.
+3. Three registered demo agents on the testnet registry contract 12802 subindex 0: procurement, research, and price comparison, with their token ids recorded exactly as the registry returns them.
+4. The environment variables the registry client reads, including the testnet node gRPC host and port.
+
+Then run:
+
+```sh
+ROOTLINE_LIVE=1 npm run demo
+```
+
+Live mode uses the real RegistryClient built from the environment. If the real client is not ready, live mode says so and stops instead of silently falling back to mock data.
+
+### Dashboard
+
+```sh
+npm run dashboard
+```
+
+The dashboard listens on port 3108, or on `PORT` when that is set. It serves four pages: the chain overview at `/`, one agent page per token id at `/agent/:tokenId`, the tree view at `/graph`, and the dataset request page at `/merchant`. The merchant page shows the allow screen and the deny screen side by side. Dashboard copy contains no hyphens or dashes, and the pages read cleanly at 390 pixels wide.
+
+### Verifier MCP
+
+```sh
+npm run verifier
+```
+
+The verifier exposes five MCP tools: `verify_authority`, `trace_authority`, `check_attenuation`, `revoke_delegation`, and `simulate_revocation`. The demo merchant calls `verify_authority` before issuing a 402. On allow the merchant returns a 402 priced at 1 test CCD and the x402 payment completes. On deny the merchant refuses with the reason and no 402 is issued.
+
+## The five non negotiables
+
+The submission is not shippable unless all five are true on a live testnet run, witnessed end to end:
+
+1. Real Concordium testnet agent registration.
+2. Real cryptographic delegation signatures.
+3. A working permission escalation rejection.
+4. Real ancestor revocation and descendant invalidation.
+5. An independent verifier that actually makes an access decision.
+
+## CCDExplorer links
+
+Live links land with the live testnet run. No links are listed here yet, and none are invented. After the live run, this section lists the CCDExplorer link for each anchor transaction: the root passport anchor, the research delegation anchor, the price comparison delegation anchor, and the revocation transaction for the procurement passport. Each link will be verified to resolve before the submission is sent.
+
+## Repository layout
+
+1. `ARCHITECTURE.md`: the full design, passport format, signature model, authority rules, verification algorithm, revocation and freshness policy, assumptions.
+2. `BUILD_PLAN.md`: day by day plan, 3 to 9 December, with done criteria and the biggest risk per day.
+3. `src/passport/`: passport schema, types, canonicalisation, fingerprinting, issuance, store.
+4. `src/engine/`: attenuation checks and chain verification.
+5. `src/registry/`: Concordium testnet client, registry lookup, RegisterData anchoring, revocation index.
+6. `src/verifier/`: MCP server and REST API.
+7. `src/graph/`: authority graph data and blast radius simulation.
+8. `src/dashboard/`: dashboard server.
+9. `src/demo/`: the Rogue Subagent Test script.
+10. `src/x402/`: paid dataset service and facilitator wiring.
+11. `test/`: 123 tests, all passing. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
+
+## Testnet only
+
+Every account, key, and transaction in this repository is testnet. Demo keys live in local files under `demo-accounts/` and are gitignored. Nothing here is mainnet, and no real identity is involved: testnet identities are mock identities. No private key is ever printed in demo output or in logs.
