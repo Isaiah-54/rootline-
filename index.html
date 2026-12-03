@@ -116,6 +116,7 @@
       .dot.err { background: #c0392b; }
       .status-text { font-weight: 600; font-size: 16px; }
       .status-sub { color: var(--ink-2); font-size: 14.5px; margin-left: auto; text-align: right; font-family: var(--mono); }
+      .relay-line { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); margin: -10px 0 18px; }
 
       button, .btn {
         font-family: var(--sans);
@@ -247,6 +248,8 @@
           <span class="status-sub">Concordium Testnet</span>
         </div>
 
+        <p class="relay-line" id="relayLine">WalletConnect relay: not checked yet</p>
+
         <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
@@ -334,12 +337,14 @@
         var logEl = document.getElementById('log');
         var qrWrap = document.getElementById('qrWrap');
         var qrCanvas = document.getElementById('qrCanvas');
+        var relayLine = document.getElementById('relayLine');
 
         var client = null;
         var initPromise = null;
         var session = null;
         var currentUri = null;
         var countdownTimer = null;
+        var attemptSeq = 0;
 
         function log(msg) {
           var time = new Date().toLocaleTimeString([], { hour12: false });
@@ -392,6 +397,7 @@
           }).then(function (c) {
             client = c;
             log('WalletConnect client ready.');
+            watchRelay(c);
             // Restore an earlier session if the wallet is still paired.
             try {
               var sessions = c.session.getAll();
@@ -491,15 +497,143 @@
           if (message) log(message);
         }
 
+        // --- Relay plumbing -------------------------------------------------
+        // SignClient.init() resolving only means the library loaded; the
+        // pairing request itself travels over the relay websocket. If that
+        // socket is not actually up, connect() can sit pending forever with
+        // no error — the "stuck on Preparing…" failure. So: verify the relay
+        // is connected before asking for a pairing, clear leftover pairings
+        // (an earlier stuck attempt can leave one the client reuses), and
+        // time-box the pairing request so the page always reports back.
+
+        function relayerOf(c) {
+          try { return (c && c.core && c.core.relayer) || null; } catch (e) { return null; }
+        }
+
+        function relayConnected(c) {
+          var r = relayerOf(c);
+          return !!(r && r.connected);
+        }
+
+        function setRelayLine(text) {
+          if (relayLine) relayLine.textContent = 'WalletConnect relay: ' + text;
+        }
+
+        function watchRelay(c) {
+          var r = relayerOf(c);
+          if (!r || typeof r.on !== 'function' || r.__rootlineWatched) return;
+          r.__rootlineWatched = true;
+          r.on('relayer_connect', function () {
+            setRelayLine('connected');
+            log('Relay connection open.');
+          });
+          r.on('relayer_disconnect', function () {
+            setRelayLine('disconnected');
+            log('Relay connection closed.');
+          });
+          r.on('relayer_error', function (e) {
+            setRelayLine('error — see the session log');
+            log('Relay error: ' + ((e && e.message) ? e.message : String(e || 'unknown')));
+          });
+          setRelayLine(r.connected ? 'connected' : 'connecting…');
+        }
+
+        function waitForRelay(c, timeoutMs) {
+          if (relayConnected(c)) return Promise.resolve(true);
+          var r = relayerOf(c);
+          if (!r || typeof r.on !== 'function') return Promise.resolve(false);
+          return new Promise(function (resolve) {
+            var done = false;
+            var poll = setInterval(function () {
+              if (done || relayConnected(c)) finish(true);
+            }, 400);
+            var timer = setTimeout(function () { finish(relayConnected(c)); }, timeoutMs);
+            function finish(ok) {
+              if (done) return;
+              done = true;
+              clearInterval(poll);
+              clearTimeout(timer);
+              resolve(ok);
+            }
+            r.on('relayer_connect', function () { finish(true); });
+          });
+        }
+
+        function restartRelay(c) {
+          var r = relayerOf(c);
+          try {
+            if (r && typeof r.restartConnection === 'function') {
+              log('Restarting the relay connection…');
+              r.restartConnection();
+            }
+          } catch (e) { /* best effort */ }
+        }
+
+        function clearStalePairings(c) {
+          var pairing = null;
+          try { pairing = c && c.core && c.core.pairing; } catch (e) { pairing = null; }
+          if (!pairing || typeof pairing.getPairings !== 'function' || typeof pairing.disconnect !== 'function') {
+            return Promise.resolve();
+          }
+          var topics = [];
+          try {
+            pairing.getPairings().forEach(function (p) { if (p && p.topic) topics.push(p.topic); });
+          } catch (e) { return Promise.resolve(); }
+          if (!topics.length) return Promise.resolve();
+          log('Clearing ' + topics.length + ' leftover pairing(s) from earlier attempts…');
+          var jobs = topics.map(function (topic) {
+            var attempt;
+            try { attempt = Promise.resolve(pairing.disconnect({ topic: topic })); }
+            catch (e) { attempt = Promise.resolve(); }
+            return Promise.race([
+              attempt.catch(function () { /* a stuck delete must not block a fresh pairing */ }),
+              new Promise(function (res) { setTimeout(res, 3000); })
+            ]);
+          });
+          return Promise.all(jobs).then(function () { log('Leftover pairings cleared.'); });
+        }
+
+        function withTimeout(promise, ms, label) {
+          return Promise.race([
+            promise,
+            new Promise(function (resolve, reject) {
+              setTimeout(function () { reject(new Error(label)); }, ms);
+            })
+          ]);
+        }
+
         function onConnectClick() {
           hideBanner();
+          var myAttempt = ++attemptSeq;
           connectBtn.disabled = true;
           connectBtn.textContent = 'Preparing…';
           setStatus('waiting', 'Contacting WalletConnect…');
           log('Starting a new pairing…');
 
           ensureClient().then(function (c) {
-            return c.connect({
+            watchRelay(c);
+            if (relayConnected(c)) {
+              log('Relay is connected.');
+              return c;
+            }
+            setStatus('waiting', 'Waiting for the relay…');
+            log('The relay is not connected yet — waiting for it…');
+            return waitForRelay(c, 15000).then(function (ok) {
+              if (ok) { log('Relay is connected.'); return c; }
+              restartRelay(c);
+              return waitForRelay(c, 10000).then(function (ok2) {
+                if (ok2) { log('Relay is connected.'); return c; }
+                throw new Error('relay-unreachable');
+              });
+            });
+          }).then(function (c) {
+            if (myAttempt !== attemptSeq) return null;
+            return clearStalePairings(c).then(function () { return c; });
+          }).then(function (c) {
+            if (!c || myAttempt !== attemptSeq) return null;
+            setStatus('waiting', 'Requesting a pairing code…');
+            log('Requesting a pairing code from the relay…');
+            var connectPromise = c.connect({
               requiredNamespaces: {
                 ccd: {
                   chains: [CHAIN_ID],
@@ -508,7 +642,11 @@
                 }
               }
             });
+            // If the request times out below, swallow its late settle quietly.
+            connectPromise.then(function () {}, function () {});
+            return withTimeout(connectPromise, 25000, 'pairing-timeout');
           }).then(function (result) {
+            if (!result) return null;
             var uri = result.uri;
             var approval = result.approval;
             if (!uri) throw new Error('WalletConnect returned no pairing URI.');
@@ -521,17 +659,33 @@
             connectBtn.textContent = 'Waiting for approval…';
             setStatus('waiting', 'Waiting for approval in the wallet');
             log('Pairing created. Opening the Concordium Wallet app…');
-            // The tap on Connect Wallet is the user gesture: hand over to the wallet app.
-            window.location.href = link;
+            // Hand over to the wallet app via a temporary anchor click: the
+            // same navigation as assigning the deep link, without touching
+            // the page's own URL.
+            var handoff = document.createElement('a');
+            handoff.href = link;
+            handoff.style.display = 'none';
+            document.body.appendChild(handoff);
+            handoff.click();
+            document.body.removeChild(handoff);
             return approval();
           }).then(function (approvedSession) {
+            if (!approvedSession) return;
             adoptSession(approvedSession);
             showBanner('ok', 'Wallet connected.', 'The account below is paired with this page. You can leave the wallet app open and come back here.');
           }).catch(function (err) {
+            if (myAttempt !== attemptSeq) return;
             var msg = (err && err.message) ? err.message : String(err);
             log('Pairing failed: ' + msg);
             resetToIdle();
-            if (/expired/i.test(msg)) {
+            if (msg === 'relay-unreachable') {
+              connectBtn.textContent = 'Try again';
+              showBanner('err', 'The WalletConnect relay did not connect.', 'This page needs a live connection to relay.walletconnect.com to create a pairing, and it never came up. Check the phone connection, switch off any VPN or ad blocker for this site, then tap Try again.');
+            } else if (msg === 'pairing-timeout') {
+              restartRelay(client);
+              connectBtn.textContent = 'Try again';
+              showBanner('warn', 'The pairing request timed out.', 'The relay connected but never returned a pairing code, so there was nothing to open the wallet with. Tap Try again — the relay connection has been restarted for the next attempt.');
+            } else if (/expired/i.test(msg)) {
               showBanner('warn', 'That pairing expired.', 'Pairings only live about 5 minutes. Tap Connect Wallet for a fresh one and approve it promptly in the wallet.');
             } else if (/rejected|declined|user/i.test(msg)) {
               showBanner('warn', 'Connection declined in the wallet.', 'Nothing was connected. Tap Connect Wallet to try again and approve the request in the wallet app.');
