@@ -1,0 +1,42 @@
+{
+  "dependencies": {
+    "@concordium/common-sdk": "9.4.0",
+    "@concordium/node-sdk": "9.4.0",
+    "@concordium/web-sdk": "^12.1.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@protobuf-ts/grpcweb-transport": "2.8.2",
+    "@walletconnect/sign-client": "^2.26.1",
+    "@x402/concordium": "2.33.0",
+    "canonicalize": "5.1.0",
+    "express": "5.3.0",
+    "qrcode-terminal": "^0.12.0",
+    "tweetnacl": "1.0.3",
+    "zod": "4.6.7"
+  },
+  "description": "ROOTLINE: the authority graph for AI agents on Concordium. A verified human owns a registered agent, agents delegate to subagents with narrower authority, a child can never receive more authority than its parent, and revoking an ancestor invalidates all descendants. Testnet only.",
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@walletconnect/types": "^2.26.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "rootline",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "demo": "tsx src/demo/rogue-subagent.ts",
+    "dev": "tsx watch src/demo/rogue-subagent.ts",
+    "register-demo-agents": "tsx scripts/register-demo-agents.ts",
+    "register-demo-agents:wallet": "tsx scripts/register-demo-agents-wallet.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verifier": "tsx src/verifier/mcp.ts",
+    "dashboard": "tsx src/dashboard/server.ts"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
