@@ -38,7 +38,12 @@
  * the pairing URI, account addresses, transaction hashes, token ids.
  */
 import { appendFileSync } from 'node:fs';
-import SignClient from '@walletconnect/sign-client';
+// Named import, not the default: under Node ESM this package resolves to
+// its CJS build, whose default export is the whole module namespace
+// (no .init on it), while the named SignClient is the class. The default
+// import works under vitest (ESM build) and fails at runtime with
+// "SignClient.init is not a function", which is how the first live run died.
+import { SignClient } from '@walletconnect/sign-client';
 import type { SessionTypes } from '@walletconnect/types';
 import qrcode from 'qrcode-terminal';
 import {
@@ -199,7 +204,7 @@ export function printPairing(uri: string): void {
 /** A live WalletConnect session to one wallet account. */
 export class WalletConnectSession {
   readonly chainId = WALLET_CONNECT_CHAIN_ID;
-  private client: SignClient | null = null;
+  private client: InstanceType<typeof SignClient> | null = null;
   private session: SessionTypes.Struct | null = null;
 
   /**
