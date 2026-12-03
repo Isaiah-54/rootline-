@@ -174,7 +174,9 @@ Everything in the four components is implemented, integrated, and green:
   because every node call is raced with a 10s timeout (60s for sends).
 - The Rogue Subagent Test runs end to end in mock mode with the expected
   decision at every step (Step 3 PERMISSION_EXCEEDS_PARENT, Step 4
-  ACTION_NOT_PERMITTED, Step 5 ALLOW + 402 for 1 test CCD, Step 6
+  ACTION_NOT_PERMITTED, Step 5 ALLOW with the verifier authorising the
+  read only request and the separate live x402 demonstration showing the
+  1 test CCD payment settlement, Step 6
   REVOKED_ANCESTOR for both descendants).
 - The dashboard serves its pages and the verifier REST routes are mounted
   on it (smoke tested live: POST /verify-authority returns DENY

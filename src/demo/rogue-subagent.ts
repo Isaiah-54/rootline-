@@ -10,9 +10,11 @@
  * 4. Purchase attempt: price comparison requests a dataset purchase.
  *    Expected: verify_authority denies ACTION_NOT_PERMITTED.
  * 5. Legitimate operation: the same agent requests an authorised read
- *    only dataset. Expected: verify_authority allows, 402 issued for
- *    1 test CCD, x402 payment completes.
- * 6. Revocation: the human revokes the procurement passport. The whole
+ *    only dataset. Expected: verify_authority allows. The separate
+ *    live x402 demonstration shows the 1 test CCD payment settlement.
+ * 6. Revocation: the human revokes the procurement passport through
+ *    the production revocation path: a signed revocation
+ *    authorisation, checked by the verifier, then anchored. The whole
  *    branch fails with REVOKED_ANCESTOR.
  *
  * Steps 3 and 4 are different checks. Step 3 is an escalation refused at
@@ -38,6 +40,8 @@ import { buildGraph, simulateRevocation } from '../graph/simulator.js';
 import { canonicalBytes, fingerprint, passportId, passportBody } from '../passport/canonical.js';
 import { parseStrictIso8601Utc } from '../passport/dates.js';
 import { isValidSpendLimit } from '../engine/money.js';
+import { signRevocationAuthorization } from '../verifier/revoke-auth.js';
+import { revokeDelegationCore, type RevocationRegistryClient } from '../verifier/revoke.js';
 import type {
   Passport,
   Permission,
@@ -709,7 +713,9 @@ export async function runRogueSubagentTest(deps?: RogueDemoDeps): Promise<void> 
 
   // Step 5: legitimate read.
   const readDecision = await verifyChainBestEffort(priceAgent, 'READ_DATA', await factsFor(pricePassport));
-  let paymentLine = 'Merchant issues a 402 for 1 test CCD. x402 payment completes.';
+  let paymentLine =
+    'Mock merchant: 402 for 1 test CCD. Mock settlement in mock mode, no chain. ' +
+    'The separate live x402 demonstration shows the 1 test CCD payment settlement on chain.';
   if (deps?.datasetService?.requestDataset) {
     const result = await deps.datasetService.requestDataset(priceAgent, 'READ_DATA');
     if (result.allowed && result.paymentSettled) {
@@ -718,11 +724,13 @@ export async function runRogueSubagentTest(deps?: RogueDemoDeps): Promise<void> 
       paymentLine = `Dataset service refused the request: ${result.reason ?? 'denied'}.`;
     }
   } else if (mode === 'mock') {
-    paymentLine = 'Merchant issues a 402 for 1 test CCD. x402 payment completes (mock settlement in mock mode, no chain).';
+    paymentLine =
+      'Mock merchant: 402 for 1 test CCD. Mock settlement in mock mode, no chain. ' +
+      'The separate live x402 demonstration shows the 1 test CCD payment settlement on chain.';
   }
   block('Step 5: Legitimate operation', [
     'The same agent requests an authorised read only dataset.',
-    'Expected decision: ALLOW. Merchant issues a 402 for 1 test CCD and the x402 payment completes.',
+    'Expected decision: ALLOW. The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement.',
     `Actual decision: ${readDecision.reason}. ${readDecision.explanation}`,
     paymentLine,
   ]);
@@ -739,23 +747,52 @@ export async function runRogueSubagentTest(deps?: RogueDemoDeps): Promise<void> 
     'Human revokes the procurement passport.',
     'Expected decision: REVOKED_ANCESTOR for research and for price comparison after revocation.',
   ]);
-  const revokedAt = new Date().toISOString();
-  if (client.anchorRevocation) {
-    await client.anchorRevocation(
-      {
-        type: 'rootline/revoke/1',
-        passportFingerprint: rootPassport.fingerprint,
-        revokedBy: rootPrincipal,
-        revokedAt,
-        reason: 'Rogue subagent test revocation',
+  // Step 6 runs the production revocation path, not a direct insert
+  // into the revocation map: the human signs a revocation
+  // authorisation, the verifier checks the signature, the nonce and
+  // the expiry, and only then anchors the record. The mock registry
+  // client is the only shortcut: it anchors in memory instead of on
+  // chain.
+  const revokeReason = 'Rogue subagent test revocation';
+  const revokeNonce = Buffer.from(nacl.randomBytes(16)).toString('hex');
+  const revokeExpiry = new Date(Date.now() + 300 * 1000).toISOString();
+  const revokeAuthorization = signRevocationAuthorization(
+    {
+      passportFingerprint: rootPassport.fingerprint,
+      reason: revokeReason,
+      nonce: revokeNonce,
+      expiry: revokeExpiry,
+    },
+    humanKeys.secretKey,
+  );
+  const revokeResult = await revokeDelegationCore(
+    {
+      client: client as unknown as RevocationRegistryClient,
+      passports: {
+        get: (fp: string) => store.get(fp),
+        all: () => [...store.values()],
       },
-      liveSender,
-      liveSignerKeyHex,
-    );
+      ...(liveSender && liveSignerKeyHex
+        ? { revocationSender: { sender: liveSender, signerKeyHex: liveSignerKeyHex } }
+        : {}),
+      usedRevocationNonces: new Set<string>(),
+    },
+    {
+      passportFingerprint: rootPassport.fingerprint,
+      reason: revokeReason,
+      revoker: rootPrincipal,
+      authorization: revokeAuthorization,
+    },
+  );
+  if ('error' in revokeResult) {
+    throw new Error(`Step 6 failed: revocation refused (${revokeResult.error}): ${revokeResult.explanation}`);
   }
-  if (client instanceof FakeRegistryClient) {
-    client.revocations.set(rootPassport.fingerprint, { revokedBy: rootPrincipal, revokedAt });
-  }
+  block('Step 6: Revocation authorisation', [
+    'Human signs a revocation authorisation for the procurement passport.',
+    `Authorisation: fingerprint ${shortFingerprint(rootPassport.fingerprint)}, reason "${revokeReason}", nonce ${revokeNonce.slice(0, 12)}..., expiry ${revokeExpiry}.`,
+    'Verifier checks: signature verifies against the human account key; nonce is fresh, never used; expiry is within the 600 second authorisation window.',
+    `Revocation anchored: ${revokeResult.transactionHash}. Affected descendants: ${revokeResult.affectedDescendants.map((d) => d.agentTokenId).join(', ') || 'none'}.`,
+  ]);
   const researchAfter = await verifyChainBestEffort(researchAgent, 'READ_DATA', await factsFor(researchPassport));
   const priceAfter = await verifyChainBestEffort(priceAgent, 'READ_DATA', await factsFor(pricePassport));
   block('Step 6: Revocation result', [
@@ -768,6 +805,15 @@ export async function runRogueSubagentTest(deps?: RogueDemoDeps): Promise<void> 
   if (priceAfter.reason !== 'REVOKED_ANCESTOR') {
     throw new Error(`Step 6 failed: price comparison expected REVOKED_ANCESTOR, got ${priceAfter.reason}`);
   }
+
+  block('Evidence: expected vs actual reason codes', [
+    `Step 1: expected ALLOW, actual ${rootCheck.reason}. Source: ${mode === 'mock' ? 'mock run, in memory registry, no live chain' : 'live testnet run'}.`,
+    `Step 2: expected ALLOW, actual ${researchAttenuation === null && priceAttenuation === null ? 'ALLOW' : 'DENY'}. Source: ${mode === 'mock' ? 'mock run, in memory registry, no live chain' : 'live testnet run'}.`,
+    `Step 3: expected PERMISSION_EXCEEDS_PARENT, actual ${escalation === null ? 'ALLOW' : escalation.reason}. Source: ${mode === 'mock' ? 'mock run, in memory registry, no live chain' : 'live testnet run'}.`,
+    `Step 4: expected ACTION_NOT_PERMITTED, actual ${purchaseDecision.reason}. Source: ${mode === 'mock' ? 'mock run, in memory registry, no live chain' : 'live testnet run'}.`,
+    `Step 5: expected ALLOW, actual ${readDecision.reason}. Source: mock run for the authorisation; the 1 test CCD payment settlement is live testnet evidence on the x402 page (tx cf07bc90...), not part of this mock run.`,
+    `Step 6: expected REVOKED_ANCESTOR, actual ${researchAfter.reason} / ${priceAfter.reason}. Source: ${mode === 'mock' ? 'mock run, in memory registry, no live chain' : 'live testnet run'}.`,
+  ]);
 
   console.log('\nFinal: One human. Three agents. One verifiable chain of authority. Zero permission escalation.');
 }

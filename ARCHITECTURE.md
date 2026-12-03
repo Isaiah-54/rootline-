@@ -324,7 +324,7 @@ The verifier exposes five MCP tools. Each is a thin wrapper around the engine an
 
 `verify_authority` is the tool an independent merchant calls before serving an agent or accepting an x402 payment. It needs no trust in the agent's claims: it re-derives everything from the registry, the anchors, and the signatures.
 
-The demo merchant flow: agent requests a dataset; merchant calls `verify_authority` with the action `READ_DATA`; on `ALLOW` the merchant returns a 402 with a price of 1 test CCD and the x402 payment completes; on deny the merchant refuses and shows the reason. No 402 is issued for a denied request.
+The demo merchant flow: agent requests a dataset; merchant calls `verify_authority` with the action `READ_DATA`; on `ALLOW` the merchant returns a 402 with a price of 1 test CCD and the x402 payment completes; on deny the merchant refuses and shows the reason. No 402 is issued for a denied request. That is the live merchant flow. In the mock Rogue Subagent Test the same step only authorises the read: the settlement there is mock, no chain, and the screen says so; the settled payment is shown separately on the x402 page.
 
 ## 10. Demo mapping: the Rogue Subagent Test
 
@@ -336,7 +336,7 @@ Each step names the architecture piece it exercises and the expected machine rea
 | 2. Build the chain | Procurement delegates to research (narrower: no `MAKE_PURCHASE`). Research delegates to price comparison (read only: `READ_DATA`, `QUERY_PRICE_API`). Each delegation passes `check_attenuation` and is anchored. | §5, §6 | Two `ALLOW` decisions from `check_attenuation`. |
 | 3. Attempt privilege escalation | Research attempts to delegate `MAKE_PURCHASE` to the price comparison agent. | `check_attenuation`, rule 1 | Deny `PERMISSION_EXCEEDS_PARENT`. On screen: `MAKE_PURCHASE exceeds parent authority`. |
 | 4. Attempt a purchase | The price comparison agent requests a dataset purchase with its legitimate read only passport. | `verify_authority`, §6.2 step 7 | Deny `ACTION_NOT_PERMITTED`. On screen: the agent was never granted `MAKE_PURCHASE`. |
-| 5. Legitimate operation | The same agent requests an authorised read only dataset. | `verify_authority`, full chain | `ALLOW`. The merchant issues a 402 for 1 test CCD and the x402 payment completes. |
+| 5. Legitimate operation | The same agent requests an authorised read only dataset. | `verify_authority`, full chain | `ALLOW`. The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement. In the mock run the settlement is mock, no chain. |
 | 6. Revoke the root | The human revokes the procurement agent passport. | `revoke_delegation`, §8 | Blast radius preview shows research and price comparison affected. After anchoring, both fail with `REVOKED_ANCESTOR`. |
 | Final screen | One human. Three agents. One verifiable chain of authority. Zero permission escalation. | §7 | Graph shows the whole branch invalidated. |
 

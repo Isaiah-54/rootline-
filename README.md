@@ -25,7 +25,7 @@ Live on testnet now: three demo agents registered on the Agent Registry (contrac
 
 ## The demo: the Rogue Subagent Test
 
-A human registers a procurement agent. Procurement delegates to a research agent. Research delegates to a price comparison agent with read only authority. The price comparison agent tries to buy a dataset and is refused, with the exact reason on screen. The same agent then requests an authorised read only dataset and is allowed, and the x402 payment completes. Finally the human revokes the procurement agent and the whole branch is invalidated. One human. Three agents. One verifiable chain of authority. Zero permission escalation.
+A human registers a procurement agent. Procurement delegates to a research agent. Research delegates to a price comparison agent with read only authority. The price comparison agent tries to buy a dataset and is refused, with the exact reason on screen. The same agent then requests an authorised read only dataset and is allowed; the separate live x402 demonstration shows the 1 test CCD payment settlement, while the mock run labels its own settlement as mock, no chain. Finally the human revokes the procurement agent through the signed revocation path and the whole branch is invalidated. One human. Three agents. One verifiable chain of authority. Zero permission escalation.
 
 Steps 3 and 4 are different checks and the demo says so on screen. Step 3 is an escalation refused at delegation time, with reason `PERMISSION_EXCEEDS_PARENT`. Step 4 is a legitimate passport refused at action time, with reason `ACTION_NOT_PERMITTED`. Confusing the two would misrepresent the system.
 

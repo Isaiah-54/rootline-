@@ -245,6 +245,28 @@ async function main() {
   check('rogue test step 4 is ACTION_NOT_PERMITTED', demoText?.includes('ACTION_NOT_PERMITTED') ?? false);
   check('rogue test step 6 is REVOKED_ANCESTOR', demoText?.includes('REVOKED_ANCESTOR') ?? false);
   check('rogue test completion banner', demoText?.includes('zero permission escalation') ?? false);
+  check(
+    'rogue test step 5 is honest about the payment',
+    (demoText?.includes('The verifier authorises the read only request') ?? false) &&
+      (demoText?.includes('The separate live x402 demonstration shows the 1 test CCD payment settlement') ?? false) &&
+      !(demoText?.includes('Merchant issues a 402 for 1 test CCD and the x402 payment completes.') ?? true),
+  );
+  check(
+    'rogue test step 6 runs the signed authorisation path',
+    (demoText?.includes('Human signs a revocation authorisation') ?? false) &&
+      (demoText?.includes('signature verifies against the human account key') ?? false) &&
+      (demoText?.includes('nonce is fresh') ?? false) &&
+      (demoText?.includes('expiry is within the 600 second authorisation window') ?? false) &&
+      (demoText?.includes('Revocation anchored: mock_tx_revoke_') ?? false),
+  );
+  const evidenceText = await page.locator('#demoEvidence').textContent();
+  check(
+    'rogue test evidence section shows expected vs actual with mock source',
+    (evidenceText?.includes('Evidence: expected vs actual reason codes') ?? false) &&
+      (evidenceText?.includes('PERMISSION_EXCEEDS_PARENT') ?? false) &&
+      (evidenceText?.includes('REVOKED_ANCESTOR') ?? false) &&
+      (evidenceText?.includes('Mock: in-browser chain') ?? false),
+  );
 
   // Attack Lab: nothing runs on load. Clicking Run all runs the five
   // scenarios through the engine, each ending in its denial.
@@ -265,6 +287,11 @@ async function main() {
   check('attack lab E is BAD_SIGNATURE', labText?.includes('BAD_SIGNATURE') ?? false);
   const labBlocked = await page.locator('.lab-card .badge:text-is("Blocked")').count();
   check('attack lab shows 5 Blocked badges', labBlocked === 5, `${labBlocked} Blocked badges`);
+  check(
+    'attack lab evidence lines show expected vs actual with mock source',
+    (labText?.includes('Evidence: expected') ?? false) &&
+      (labText?.includes('Source: mock in-browser chain') ?? false),
+  );
   check('attack lab states it is not a certification', labText?.includes('not a real world security certification') ?? false);
   check('attack lab results carry a run marker', labText?.includes('Run #') ?? false);
   // Re-running one scenario keeps its denial and bumps the run marker.

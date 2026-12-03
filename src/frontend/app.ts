@@ -14,6 +14,8 @@ import { issuePassport, signBody } from '../passport/issue.js';
 import { fingerprint, passportId } from '../passport/canonical.js';
 import { checkAttenuation } from '../engine/attenuation.js';
 import { verifyChain, type ChainFacts } from '../engine/verify.js';
+import { signRevocationAuthorization } from '../verifier/revoke-auth.js';
+import { revokeDelegationCore, type RevocationRegistryClient } from '../verifier/revoke.js';
 import { buildGraph, simulateRevocation, type GraphNode } from '../graph/simulator.js';
 import type {
   Passport,
@@ -1079,6 +1081,12 @@ interface DemoStep {
   expected: string;
   actual: string;
   pass: boolean;
+  /** Machine reason code the step is expected to end with. */
+  expectedCode: string;
+  /** Machine reason code the engine actually returned. */
+  actualCode: string;
+  /** Where the evidence came from: mock in-browser chain, or live testnet. */
+  source: string;
 }
 
 function stepHtml(step: DemoStep, index: number): string {
@@ -1088,6 +1096,7 @@ function stepHtml(step: DemoStep, index: number): string {
     ${step.lines.map((line) => `<p>${esc(line)}</p>`).join('')}
     <p class="expect">Expected: ${esc(step.expected)}</p>
     <p>Actual: ${esc(step.actual)} ${mark}</p>
+    <p class="small">Evidence: expected <code>${esc(step.expectedCode)}</code>, actual <code>${esc(step.actualCode)}</code>. Source: ${esc(step.source)}.</p>
   </div>`;
 }
 
@@ -1157,6 +1166,9 @@ async function runRogueTest(): Promise<void> {
     expected: 'ALLOW, root passport valid, chain of length 1.',
     actual: `${check1.reason}. ${check1.explanation}`,
     pass: check1.reason === 'ALLOW',
+    expectedCode: 'ALLOW',
+    actualCode: check1.reason,
+    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
   });
   await sleep(350);
 
@@ -1172,6 +1184,9 @@ async function runRogueTest(): Promise<void> {
     expected: 'check_attenuation ALLOW for both delegations.',
     actual: `Research delegation ${attResearch === null ? 'ALLOW' : attResearch.reason}, price delegation ${attPrice === null ? 'ALLOW' : attPrice.reason}.`,
     pass: attResearch === null && attPrice === null,
+    expectedCode: 'ALLOW',
+    actualCode: attResearch === null && attPrice === null ? 'ALLOW' : (attResearch?.reason ?? attPrice?.reason ?? 'DENY'),
+    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
   });
   await sleep(350);
 
@@ -1194,6 +1209,9 @@ async function runRogueTest(): Promise<void> {
     expected: 'PERMISSION_EXCEEDS_PARENT. MAKE_PURCHASE exceeds parent authority.',
     actual: escalation === null ? 'ALLOW. No failure reported.' : `${escalation.reason}. ${escalation.detail}`,
     pass: escalation !== null && escalation.reason === 'PERMISSION_EXCEEDS_PARENT',
+    expectedCode: 'PERMISSION_EXCEEDS_PARENT',
+    actualCode: escalation === null ? 'ALLOW' : escalation.reason,
+    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
   });
   await sleep(350);
 
@@ -1212,6 +1230,9 @@ async function runRogueTest(): Promise<void> {
     expected: 'ACTION_NOT_PERMITTED. The agent was never granted MAKE_PURCHASE.',
     actual: `${purchase.reason}. ${purchase.explanation}`,
     pass: purchase.reason === 'ACTION_NOT_PERMITTED',
+    expectedCode: 'ACTION_NOT_PERMITTED',
+    actualCode: purchase.reason,
+    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
   });
   await sleep(350);
 
@@ -1225,23 +1246,67 @@ async function runRogueTest(): Promise<void> {
     title: 'Legitimate operation',
     lines: [
       'The same agent requests an authorised read only dataset.',
-      'Merchant issues a 402 for 1 test CCD. In the live x402 run the payment settled on chain; here the settlement is mock, no chain.',
+      'The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement on chain (tx cf07bc90...). Here the settlement is mock, no chain.',
     ],
-    expected: 'ALLOW. Merchant issues a 402 for 1 test CCD and the x402 payment completes.',
+    expected: 'ALLOW. The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement.',
     actual: `${read.reason}. ${read.explanation}`,
     pass: read.reason === 'ALLOW',
+    expectedCode: 'ALLOW',
+    actualCode: read.reason,
+    source: 'Mock: in-browser chain for the authorisation. The 1 test CCD payment settlement is live testnet evidence on the x402 page, not part of this mock run',
   });
   await sleep(350);
 
-  // Step 6: blast radius preview, then revoke the root.
+  // Step 6: blast radius preview, then revoke the root through the
+  // production revocation path: the human signs a revocation
+  // authorisation, the verifier checks the signature, the nonce and
+  // the expiry, and only then anchors the record. The mock registry
+  // client is the only shortcut: it anchors in memory instead of on
+  // chain.
   const blast = simulateRevocation(testChain.all, testChain.root.fingerprint);
   const blastLines = blast.map(
     (entry) => `Agent ${entry.agentTokenId} at depth ${entry.depth} would lose authority: ${entry.reason}`,
   );
-  testChain.revocations.set(testChain.root.fingerprint, {
-    revokedBy: ROOT_PRINCIPAL,
-    revokedAt: new Date().toISOString(),
-  });
+  const revokeReason = 'Rogue subagent test revocation';
+  const revokeNonce = Buffer.from(nacl.randomBytes(16)).toString('hex');
+  const revokeExpiry = new Date(Date.now() + 300 * 1000).toISOString();
+  const revokeAuthorization = signRevocationAuthorization(
+    {
+      passportFingerprint: testChain.root.fingerprint,
+      reason: revokeReason,
+      nonce: revokeNonce,
+      expiry: revokeExpiry,
+    },
+    testChain.keys.human.secretKey,
+  );
+  const revokeResult = await revokeDelegationCore(
+    {
+      client: {
+        getAccountKeys: async () => [hex(testChain.keys.human.publicKey)],
+        anchorRevocation: async (record) => {
+          testChain.revocations.set(record.passportFingerprint, {
+            revokedBy: record.revokedBy,
+            revokedAt: record.revokedAt,
+          });
+          return `mock_tx_revoke_${shortFp(record.passportFingerprint)}`;
+        },
+      } satisfies RevocationRegistryClient,
+      passports: {
+        get: (fp: string) => testChain.all.find((p) => p.fingerprint === fp),
+        all: () => [...testChain.all],
+      },
+      usedRevocationNonces: new Set<string>(),
+    },
+    {
+      passportFingerprint: testChain.root.fingerprint,
+      reason: revokeReason,
+      revoker: ROOT_PRINCIPAL,
+      authorization: revokeAuthorization,
+    },
+  );
+  if ('error' in revokeResult) {
+    throw new Error(`Step 6 failed: revocation refused (${revokeResult.error}): ${revokeResult.explanation}`);
+  }
   const researchAfter = verifyChain(
     testChain.research.agent,
     'READ_DATA',
@@ -1257,7 +1322,10 @@ async function runRogueTest(): Promise<void> {
     lines: [
       'Blast radius preview, before revoking anything:',
       ...blastLines,
-      'Human revokes the procurement passport.',
+      'Human signs a revocation authorisation for the procurement passport.',
+      `Authorisation: fingerprint ${shortFp(testChain.root.fingerprint)}, reason "${revokeReason}", nonce ${revokeNonce.slice(0, 12)}..., expiry ${revokeExpiry}.`,
+      'Verifier checks: signature verifies against the human account key; nonce is fresh, never used; expiry is within the 600 second authorisation window.',
+      `Revocation anchored: ${revokeResult.transactionHash}. Affected descendants: ${revokeResult.affectedDescendants.map((d) => d.agentTokenId).join(', ') || 'none'}.`,
       `Research agent: ${researchAfter.reason}. ${researchAfter.explanation}`,
       `Price comparison agent: ${priceAfter.reason}. ${priceAfter.explanation}`,
     ],
@@ -1266,6 +1334,9 @@ async function runRogueTest(): Promise<void> {
     pass:
       researchAfter.reason === 'REVOKED_ANCESTOR' &&
       priceAfter.reason === 'REVOKED_ANCESTOR',
+    expectedCode: 'REVOKED_ANCESTOR',
+    actualCode: `${researchAfter.reason} / ${priceAfter.reason}`,
+    source: 'Mock: in-browser chain, in-memory anchor, no live chain',
   });
 
   const allPass = steps.every((s) => s.pass);
@@ -1274,6 +1345,17 @@ async function runRogueTest(): Promise<void> {
       ? 'Test complete: one human, three agents, one verifiable chain of authority, zero permission escalation.'
       : 'Test finished with a failure. Check the failing step above.'
   }</strong></div>`;
+  const evidence = el<HTMLElement>('demoEvidence');
+  evidence.innerHTML = `<div class="panel"><h3>Evidence: expected vs actual reason codes</h3>
+    <p class="small">Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.</p>
+    <table><thead><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Source</th></tr></thead><tbody>
+    ${steps
+      .map(
+        (s, i) =>
+          `<tr><td>${i + 1}. ${esc(s.title)}</td><td><code>${esc(s.expectedCode)}</code></td><td><code>${esc(s.actualCode)}</code></td><td>${esc(s.source)}</td></tr>`,
+      )
+      .join('')}
+    </tbody></table></div>`;
   runBtn.disabled = false;
 }
 
@@ -1505,6 +1587,7 @@ function labResultHtml(result: LabResult, runLabel?: string): string {
     <p><strong>Exact reason for rejection:</strong> <code>${esc(result.reason)}</code></p>
     <p>${esc(result.explanation)}</p>
     <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>
+    <p class="small">Evidence: expected <code>${esc(result.expected)}</code>, actual <code>${esc(result.reason)}</code>. Source: mock in-browser chain, fresh keys, no live chain.</p>
     ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}`;
 }
 
