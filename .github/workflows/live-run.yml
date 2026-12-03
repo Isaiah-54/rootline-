@@ -1,0 +1,82 @@
+# ROOTLINE live run (WalletConnect).
+#
+# Registers the three demo agents on the Concordium testnet registry with
+# the wallet-held human account (state/wallet-human-account.json).
+# Stages 1 (account) and 2 (faucet) are already done; this runs stage 3
+# only: 3 registers + 6 metadata links + 3 RegisterData anchors (12
+# transactions) + 1 message signature for the root passport = 13
+# approvals on Isaiah's phone. The signing key never leaves the wallet.
+#
+# How to run it (Isaiah):
+#   1. Open this workflow in the Actions tab and press "Run workflow".
+#   2. Have the Concordium Wallet app open on Testnet, funded account
+#      2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8 present.
+#   3. Within 5 minutes of the run starting, pair: tap the pairing link
+#      in the step summary (or scan the QR code / copy the PAIRING_URI
+#      from the log into the wallet app) and approve the session.
+#   4. Approve the 13 prompts as they come ([prompt N/13] in the log).
+#      Each request stays open for up to 1 hour; the run itself has 5.5
+#      hours. Do not close the wallet app until the run finishes.
+#
+# The repo is PRIVATE for the run, so the pairing URI in the log is not
+# public. On success the demo outputs are uploaded as a workflow
+# artifact AND committed back to the repo (state/demo-agents.json +
+# state/passports/). Re-runs are safe: unlinked tokens are reused,
+# linked ones are left alone, and a completed run refuses to run again.
+# The script never touches demo-accounts/ or the identity seed, and
+# never prints a key.
+name: ROOTLINE live run (WalletConnect)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  live-run:
+    runs-on: ubuntu-latest
+    # Generous: Isaiah approves 13 prompts on his phone at his own pace.
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck + tests (safety net before the live run)
+        run: |
+          npx tsc --noEmit
+          npm test
+
+      - name: Live run (WalletConnect)
+        # No short step timeout: the script waits on the phone.
+        timeout-minutes: 330
+        run: npm run register-demo-agents:wallet
+
+      - name: Upload demo outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootline-live-run
+          path: |
+            state/demo-agents.json
+            state/passports/
+          if-no-files-found: warn
+
+      - name: Commit demo outputs
+        if: success()
+        run: |
+          git config user.name "ROOTLINE live run"
+          git config user.email "rootline-live-run@github-actions"
+          # state/ is gitignored (local runtime state); force-add only the
+          # public outputs. Never anything under demo-accounts/.
+          git add -f state/demo-agents.json state/passports/
+          git diff --cached --quiet || git commit -m "Live run: demo agents + passports (testnet)"
+          git push
