@@ -1,0 +1,156 @@
+/**
+ * ROOTLINE Authority Passport types.
+ * See ARCHITECTURE.md sections 3-6. The JSON Schema at
+ * passport.schema.json is the authority; these types mirror it.
+ */
+
+/** Closed permission vocabulary, v1. Unknown strings are rejected at creation. */
+export type Permission =
+  | 'READ_DATA'
+  | 'SEARCH_WEB'
+  | 'QUERY_PRICE_API'
+  | 'MAKE_PURCHASE'
+  | 'TRANSFER_FUNDS'
+  | 'CREATE_SUBAGENTS';
+
+export const PERMISSIONS: readonly Permission[] = [
+  'READ_DATA',
+  'SEARCH_WEB',
+  'QUERY_PRICE_API',
+  'MAKE_PURCHASE',
+  'TRANSFER_FUNDS',
+  'CREATE_SUBAGENTS',
+];
+
+/** Maximum delegation depth. Root passport has maxDepth 3, depth 0. */
+export const MAX_DELEGATION_DEPTH = 3;
+
+export interface RegistryContract {
+  index: number;
+  subindex: number;
+}
+
+/** A CIS-8004 agent token address. */
+export interface TokenAddress {
+  registryContract: RegistryContract;
+  /** Hex token id, exactly as the registry returns it. */
+  tokenId: string;
+}
+
+export type GrantedBy =
+  | { kind: 'human'; account: string }
+  | { kind: 'agent'; tokenId: string };
+
+export interface PassportConstraints {
+  /** Maximum spend per single action, in CCD. Absent means unbounded. */
+  maxSpendCcd?: number;
+}
+
+export interface PassportSignature {
+  algorithm: 'ed25519';
+  /** Hex encoded Ed25519 public key of the signer. */
+  publicKey: string;
+  /** Hex encoded Ed25519 signature over the canonical passport bytes. */
+  signature: string;
+}
+
+/**
+ * One Authority Passport. The full passport stays off chain; only its
+ * fingerprint is anchored with a RegisterData transaction.
+ */
+export interface Passport {
+  version: 'rootline/1';
+  /** "rl_" plus the first 16 hex chars of the fingerprint. */
+  passportId: string;
+  agent: TokenAddress;
+  /** Hex Ed25519 public key of the agent this passport is issued to. */
+  agentPublicKey: string;
+  /** SHA-256 hex of the parent passport, or null for a root passport. */
+  parentPassportHash: string | null;
+  /** Concordium account address of the human root principal. */
+  rootPrincipal: string;
+  grantedBy: GrantedBy;
+  permitted: Permission[];
+  prohibited: Permission[];
+  /** ISO 8601 UTC. Authority ends at this time. */
+  expiry: string;
+  /** ISO 8601 UTC. */
+  issuedAt: string;
+  /** Hops from the root. Root is 0. */
+  depth: number;
+  /** Remaining delegation depth allowed below this passport. Root is 3. */
+  maxDepth: number;
+  constraints?: PassportConstraints;
+  signature: PassportSignature;
+  /** SHA-256 hex of the canonical bytes (passport without signature/fingerprint). */
+  fingerprint: string;
+}
+
+/** Passport without the signature and fingerprint: the signed body. */
+export type PassportBody = Omit<Passport, 'signature' | 'fingerprint' | 'passportId'>;
+
+/** RegisterData anchor payload for a passport fingerprint. */
+export interface PassportAnchor {
+  type: 'rootline/passport/1';
+  passportFingerprint: string;
+  passportId: string;
+}
+
+/** RegisterData revocation record. See ARCHITECTURE.md section 8. */
+export interface RevocationRecord {
+  type: 'rootline/revoke/1';
+  passportFingerprint: string;
+  revokedBy: string;
+  revokedAt: string;
+  reason: string;
+}
+
+/** Every decision the verifier can return. See ARCHITECTURE.md section 6.3. */
+export type ReasonCode =
+  | 'ALLOW'
+  | 'ACTION_NOT_PERMITTED'
+  | 'ACTION_PROHIBITED'
+  | 'PERMISSION_EXCEEDS_PARENT'
+  | 'PROHIBITION_REMOVED'
+  | 'EXPIRY_EXCEEDS_PARENT'
+  | 'DEPTH_EXCEEDED'
+  | 'CHAIN_TOO_DEEP'
+  | 'CHAIN_BROKEN'
+  | 'ROOT_PRINCIPAL_CHANGED'
+  | 'PARENT_LINK_BROKEN'
+  | 'GRANTER_MISMATCH'
+  | 'SPEND_LIMIT_EXCEEDED'
+  | 'BAD_SIGNATURE'
+  | 'BAD_ROOT'
+  | 'FINGERPRINT_MISMATCH'
+  | 'ANCHOR_NOT_FOUND'
+  | 'AGENT_REVOKED'
+  | 'REVOKED'
+  | 'REVOKED_ANCESTOR'
+  | 'EXPIRED'
+  | 'UNKNOWN_AGENT'
+  | 'UNKNOWN_ACTION'
+  | 'PASSPORT_AGENT_MISMATCH'
+  | 'STALE_REVOCATION_DATA'
+  | 'REGISTRY_UNAVAILABLE';
+
+export interface ChainHop {
+  passport: Passport;
+  /** What narrowed at this hop relative to the parent, for display. */
+  narrowed: string[];
+  status: 'valid' | 'expired' | 'revoked' | 'invalidated-by-ancestor';
+}
+
+export interface VerifyDecision {
+  decision: 'ALLOW' | 'DENY';
+  reason: ReasonCode;
+  /** Human readable explanation, shown on screen in the demo. */
+  explanation: string;
+  /** The passport the decision failed on, if any. */
+  failedOn?: string;
+  /** Full chain trace, leaf to root. */
+  chain: ChainHop[];
+  rootPrincipal: string;
+  /** Timestamp of the revocation data used, for the freshness policy. */
+  revocationDataAsOf: string;
+}

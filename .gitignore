@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Secrets. Never commit keys, wallets, or environment files.
+.env
+.env.*
+!.env.example
+*.pem
+*.key.json
+keys/
+wallets/
+demo-accounts/
+*-account.json
+*-keypair.json
+
+# Local runtime state (anchor index, passport store, demo data).
+# Fingerprints in here are public by design, but the store is local state, not source.
+state/
+*.log
+
+# Editor and OS files
+.DS_Store
+.vscode/

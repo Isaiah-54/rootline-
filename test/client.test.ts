@@ -1,0 +1,276 @@
+/**
+ * Tests for src/registry/client.ts.
+ *
+ * The pure tests (token ids, badges, parameter encoding, AgentView
+ * parsing, anchor payloads) run offline. The golden vectors come from
+ * the live network: the badge values are real testnet badges, and the
+ * setAgentURI parameter hex is exactly what the hosted MCP returned
+ * for token 0 on 2026-12-03.
+ *
+ * The live tests at the bottom use HTTP GET fallbacks only (indexer,
+ * wallet proxy). They prove the read path works from this VM.
+ */
+import { describe, expect, it } from 'vitest';
+import nacl from 'tweetnacl';
+import { issuePassport } from '../src/passport/issue.js';
+import {
+  RegistryClient,
+  anchorPayload,
+  decodeTokenAddress,
+  encodeRegisterParam,
+  encodeRevokeParam,
+  encodeSetAgentUriParam,
+  encodeSetMetadataParam,
+  encodeTokenAddress,
+  parseAgentView,
+  revocationPayload,
+  tokenAddressString,
+  tokenIdFromHex,
+  tokenIdToHex,
+  tokenIdWire,
+} from '../src/registry/client.js';
+import type { Passport } from '../src/passport/types.js';
+
+describe('token ids', () => {
+  it('renders the 8 little-endian bytes as 16 hex characters', () => {
+    expect(tokenIdToHex(0)).toBe('0000000000000000');
+    expect(tokenIdToHex(1)).toBe('0100000000000000');
+    expect(tokenIdToHex(3)).toBe('0300000000000000');
+    expect(tokenIdToHex(10)).toBe('0a00000000000000');
+    expect(tokenIdToHex(1380)).toBe('6405000000000000');
+  });
+
+  it('round trips through the hex form', () => {
+    for (const id of [0n, 1n, 3n, 10n, 1380n, 0xffffffffffffffffn]) {
+      expect(tokenIdFromHex(tokenIdToHex(id))).toBe(id);
+    }
+  });
+
+  it('rejects bad hex', () => {
+    expect(() => tokenIdFromHex('0000000000000003x')).toThrow();
+    expect(() => tokenIdFromHex('03')).toThrow();
+  });
+
+  it('wire form is 0x08 plus the 8 little-endian bytes', () => {
+    expect(tokenIdWire(10).toString('hex')).toBe('080a00000000000000');
+    expect(tokenIdWire(0).toString('hex')).toBe('080000000000000000');
+  });
+});
+
+describe('badges', () => {
+  it('encodes the live testnet badges for tokens 0 and 1', () => {
+    expect(encodeTokenAddress(12802, 0, 0)).toBe('JyP9TtQC3HCNrTYR3sc2T');
+    expect(encodeTokenAddress(12802, 0, 1)).toBe('JyP9TuVfyJhJganGq2W8d');
+  });
+
+  it('decodes badges back to contract, subindex and token id', () => {
+    expect(decodeTokenAddress('JyP9TtQC3HCNrTYR3sc2T')).toEqual({
+      contractIndex: 12802n,
+      subindex: 0n,
+      tokenId: 0n,
+    });
+    expect(decodeTokenAddress('JyP9TuVfyJhJganGq2W8d')).toEqual({
+      contractIndex: 12802n,
+      subindex: 0n,
+      tokenId: 1n,
+    });
+  });
+
+  it('rejects a badge with a bad checksum', () => {
+    expect(() => decodeTokenAddress('JyP9TtQC3HCNrTYR3sc2U')).toThrow();
+  });
+
+  it('builds the full token address string', () => {
+    expect(tokenAddressString(12802, 0, 0)).toBe(
+      'ccd:4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796/cis-2:JyP9TtQC3HCNrTYR3sc2T',
+    );
+  });
+});
+
+describe('parameter encoding', () => {
+  const CARD_URL = 'https://example.com/card.json';
+  const CARD_HASH = 'e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc';
+
+  it('setAgentURI matches the hosted MCP payload byte for byte', () => {
+    expect(encodeSetAgentUriParam(0, CARD_URL, CARD_HASH).toString('hex')).toBe(
+      '080000000000000000011d00000068747470733a2f2f6578616d706c652e636f6d2f636172642e6a736f6e01e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc',
+    );
+  });
+
+  it('register encodes uri, hash, absent reference and zero entries', () => {
+    expect(encodeRegisterParam({ agentUri: CARD_URL, metadataHash: CARD_HASH }).toString('hex')).toBe(
+      '01' +
+        '1d000000' +
+        '68747470733a2f2f6578616d706c652e636f6d2f636172642e6a736f6e' +
+        '01' +
+        CARD_HASH +
+        '00' +
+        '00000000',
+    );
+  });
+
+  it('register with nothing set is all absent plus a zero count', () => {
+    // Three absent optionals (uri, hash, external reference) plus a u32
+    // zero metadata count: 7 bytes.
+    expect(encodeRegisterParam({}).toString('hex')).toBe('00000000000000');
+  });
+
+  it('revoke encodes the token id and an optional reason', () => {
+    expect(encodeRevokeParam(3, 'rogue subagent').toString('hex')).toBe(
+      '080300000000000000' + '01' + '0e000000' + Buffer.from('rogue subagent', 'utf8').toString('hex'),
+    );
+    expect(encodeRevokeParam(3).toString('hex')).toBe('08030000000000000000');
+  });
+
+  it('setMetadata encodes token, key and value', () => {
+    const value = Buffer.from('hello', 'utf8');
+    expect(encodeSetMetadataParam(2, 'rootline', value).toString('hex')).toBe(
+      '080200000000000000' +
+        '08000000' +
+        Buffer.from('rootline', 'utf8').toString('hex') +
+        '05000000' +
+        value.toString('hex'),
+    );
+  });
+});
+
+describe('AgentView parsing', () => {
+  it('parses a full active view', () => {
+    const owner = Buffer.alloc(32, 0xaa);
+    const wallet = Buffer.alloc(32, 0xbb);
+    const hash = Buffer.from(
+      'e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc',
+      'hex',
+    );
+    const url = Buffer.from('https://example.com/card.json', 'utf8');
+    const urlLength = Buffer.alloc(4);
+    urlLength.writeUInt32LE(url.length);
+    const registeredAt = Buffer.alloc(8);
+    registeredAt.writeBigUInt64LE(1777380000000n);
+    const bytes = Buffer.concat([
+      Buffer.from([0x08]),
+      Buffer.alloc(8), // token 0
+      owner,
+      Buffer.from([0x01]),
+      urlLength,
+      url,
+      Buffer.from([0x01]),
+      hash,
+      Buffer.from([0x00]), // no external reference
+      Buffer.from([0x01]),
+      wallet,
+      Buffer.from([0x00]), // active
+      registeredAt,
+      Buffer.from([0x00]), // no revoked at
+      Buffer.from([0x00]), // no reason
+    ]);
+    const agent = parseAgentView(bytes);
+    expect(agent.token.tokenId).toBe('0000000000000000');
+    expect(agent.owner).toBe('aa'.repeat(32));
+    expect(agent.status).toBe('active');
+    expect(agent.cardUrl).toBe('https://example.com/card.json');
+    expect(agent.cardHash).toBe(
+      'e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc',
+    );
+  });
+
+  it('parses a revoked view with absent optionals', () => {
+    const bytes = Buffer.concat([
+      Buffer.from([0x08]),
+      Buffer.from([0x03, 0, 0, 0, 0, 0, 0, 0]), // token 3
+      Buffer.alloc(32, 0xcc),
+      Buffer.from([0x00]), // no uri
+      Buffer.from([0x00]), // no hash
+      Buffer.from([0x00]), // no external reference
+      Buffer.from([0x00]), // no wallet
+      Buffer.from([0x01]), // revoked
+      Buffer.alloc(8),
+      Buffer.from([0x00]),
+      Buffer.from([0x00]),
+    ]);
+    const agent = parseAgentView(bytes);
+    expect(agent.token.tokenId).toBe('0300000000000000');
+    expect(agent.status).toBe('revoked');
+    expect(agent.cardUrl).toBeUndefined();
+    expect(agent.cardHash).toBeUndefined();
+  });
+});
+
+describe('anchor payloads', () => {
+  // A real issued passport, so the stored fingerprint is the fingerprint
+  // of the body (the anchor recomputes it from the body, never trusting
+  // a stored field).
+  const keys = nacl.sign.keyPair();
+  const passport = issuePassport(
+    {
+      agent: { registryContract: { index: 12802, subindex: 0 }, tokenId: '0300000000000000' },
+      agentPublicKey: Buffer.from(keys.publicKey).toString('hex'),
+      parent: null,
+      rootPrincipal: '3Jx9Kq4vW8mR2tY7pL5nB1cD6fH3jK8sA4vX2zQ9wE7rT',
+      grantedBy: { kind: 'human', account: '3Jx9Kq4vW8mR2tY7pL5nB1cD6fH3jK8sA4vX2zQ9wE7rT' },
+      permitted: ['READ_DATA'],
+      prohibited: [],
+      expiry: '2026-12-09T23:59:00Z',
+      issuedAt: '2026-12-03T10:00:00Z',
+    },
+    keys.secretKey,
+  );
+
+  it('anchor payload is small JSON carrying id and fingerprint', () => {
+    const payload = anchorPayload(passport);
+    expect(payload.length).toBeLessThanOrEqual(256);
+    const parsed = JSON.parse(payload.toString('utf8')) as Record<string, string>;
+    expect(parsed.type).toBe('rootline/passport/1');
+    expect(parsed.passportId).toBe(passport.passportId);
+    expect(parsed.passportFingerprint).toBe(passport.fingerprint);
+  });
+
+  it('revocation payload is small JSON carrying the record', () => {
+    const payload = revocationPayload({
+      type: 'rootline/revoke/1',
+      passportFingerprint: 'd7'.repeat(32),
+      revokedBy: '3Jx9Kq4vW8mR2tY7pL5nB1cD6fH3jK8sA4vX2zQ9wE7rT',
+      revokedAt: '2026-12-03T12:00:00Z',
+      reason: 'rogue subagent',
+    });
+    expect(payload.length).toBeLessThanOrEqual(256);
+    const parsed = JSON.parse(payload.toString('utf8')) as Record<string, string>;
+    expect(parsed.type).toBe('rootline/revoke/1');
+    expect(parsed.reason).toBe('rogue subagent');
+  });
+});
+
+describe('live HTTP reads (testnet, GET only)', () => {
+  const client = new RegistryClient();
+  const TIPPING_ACCOUNT = '3dt3UMPzRASZndjmKpSWgCP2HhmoxZrgs8FDPtZjNHZzj13hhB';
+
+  it('reads agent token 0 through the indexer fallback', async () => {
+    const agent = await client.getAgentById('0000000000000000');
+    expect(agent.owner).toBe(TIPPING_ACCOUNT);
+    expect(agent.status).toBe('active');
+    expect(agent.cardUrl).toBe(
+      'https://tippingservice.co.uk/agents/quiet_ledger_63/.well-known/agent-card.json',
+    );
+    expect(agent.cardHash).toBe(
+      'e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc',
+    );
+    expect(agent.badge).toBe('JyP9TtQC3HCNrTYR3sc2T');
+  }, 30000);
+
+  it('lists the tokens owned by an account', async () => {
+    const ids = await client.getAgentTokenIds(TIPPING_ACCOUNT);
+    expect(ids).toContain('0000000000000000');
+    expect(ids.length).toBeGreaterThanOrEqual(30);
+  }, 30000);
+
+  it('reads balance and nonce through the wallet proxy fallback', async () => {
+    const facts = await client.getAccountFacts(TIPPING_ACCOUNT);
+    expect(facts.balanceMicroCcd).toBeGreaterThan(0n);
+    expect(facts.nonce).toBeGreaterThan(0n);
+  }, 30000);
+
+  it('reads consensus status', async () => {
+    const status = await client.getConsensusStatus();
+    expect(status.lastFinalizedBlockHeight).toBeGreaterThan(0n);
+  }, 30000);
+});

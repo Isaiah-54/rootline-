@@ -1,0 +1,179 @@
+# ROOTLINE testnet notes (verified live 2026-12-03)
+
+Everything here was verified from this VM unless marked otherwise.
+The live run (identity, account, faucet, registration, anchors) is one
+command each once chain writes work; see the blockers at the bottom.
+
+## Contracts (testnet)
+
+| Item | Value |
+|---|---|
+| CIS-8004 Agent Registry | `<12802,0>`, contract name `CIS-8004` |
+| CIS-8 External Key Registry | `<12801,0>` |
+| Testnet genesis hash | `4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796` |
+| Mainnet registry (reference) | `<10082,0>`, module `ba03e95330de2ad70cb8551d132bc7afe291b22068172a44e3a00dc09b63855f` |
+
+Receive functions are `CIS-8004.<entrypoint>`: register, agentOf,
+agentByExternalReference, revoke, setAgentURI, setMetadata, getMetadata,
+getAgentWallet, getAgentWalletNonce, setExternalReference, setAgentWallet,
+plus the CIS-2 set (transfer, balanceOf, operatorOf, updateOperator,
+tokenMetadata) and CIS-0 supports.
+
+## Token ids
+
+- Assigned sequentially from 0. Testnet total about 1690 on 2026-12-03.
+- Rendered as 16 lowercase hex characters: the 8 little-endian bytes of
+  the u64 id. Id 10 is `0a00000000000000`, id 3 is `0300000000000000`.
+- Wire form: one `0x08` length byte followed by those 8 bytes.
+- Badge (Base58Check token address): version byte `0x02`, contract index
+  as unsigned LEB128, token id as 8 little-endian bytes, subindex as one
+  byte, then the first 4 bytes of SHA-256(SHA-256(data)). Reversed from
+  live badges and verified against two (token 0
+  `JyP9TtQC3HCNrTYR3sc2T`, token 1 `JyP9TuVfyJhJganGq2W8d`).
+- Full token address: `ccd:<genesisHash>/cis-2:<badge>`.
+
+## Register parameter (wire)
+
+`OptionalString agent_uri`, `OptionalHash256 metadata_hash`,
+`OptionalExtRef` (absent for ROOTLINE), u32 LE count of initial metadata
+entries, then the entries. Optional fields are one `0x00` byte when
+absent, `0x01` plus the value when present. Strings and bytestrings are
+u32 LE length plus bytes. On success the contract mints the NFT to the
+sender, emits Registered (tag 240, carrying the token id) and
+AgentWalletSet with the new wallet set to the sender.
+
+The hosted MCP proves the encoding: a `build-set-agent-uri` GET for
+token 0 returned `parameter_hex`
+`080000000000000000011d00000068747470733a2f2f6578616d706c652e636f6d2f636172642e6a736f6e01e1299b4e1de23375342f4d2de6d19858d5d02217b4a87a526aa06deb539fc1fc`
+with `receive_name` `CIS-8004.setAgentURI` and `suggested_energy` 30000.
+
+## AgentView (agentOf return)
+
+`AgentTokenId` (9 bytes), owner account (32 bytes), `OptionalString`
+agent URI, `OptionalHash256` metadata hash, `OptionalExtRef`,
+`OptionalAddress` agent wallet, status byte (0 Active, 1 Revoked),
+`Timestamp` registered at (8 bytes LE), `OptionalTimestamp` revoked at,
+`OptionalString` revocation reason.
+
+## Live HTTP reads (all GET, all work from this VM)
+
+- Indexer `https://agent-registry-indexer.concordium.com`:
+  `GET /agents?network=testnet&status=Active&limit=N`,
+  `GET /agents/:id?network=testnet` (one agent plus `metadata: {}`),
+  `GET /agents/:id/history`, `GET /events/recent?...`,
+  `GET /cis8/keys?...`, `GET /status`, `GET /healthz`.
+  List items carry `token_id` (number), `owner_account`,
+  `agent_uri`, `metadata_hash_hex`, `agent_wallet`, `status`,
+  `registered_at`, `last_event_block`.
+- Wallet proxy `https://wallet-proxy.testnet.concordium.com`:
+  `GET /v0/health`, `/v0/consensusInfo`, `/v0/genesisHash`,
+  `/v0/chainParameters`, `/v0/global`, `/v0/ip_info`, `/v1/ip_info`,
+  `/v0/accBalance/<address>`, `/v0/accNonce/<address>`,
+  `/v0/submissionStatus/<hash>`,
+  `/v0/accTransactions/<address>?limit=N&order=descending`,
+  `/v0/CIS2Tokens`, `/v0/CIS2TokenMetadata`.
+- Hosted MCP `https://agent-registry-mcp.concordium.com`:
+  `GET /v1/check-badge/<badge or account>?network=testnet`,
+  `GET /v1/badge-check/<id>` (alias),
+  `GET /v1/verify-agent-card/<badge>`,
+  `GET /v1/build-set-agent-uri/<badge>?metadata_hash_hex=&agent_uri=&sender=`,
+  `GET /v1/get-badge-JSON/<badge>`, `GET /openapi.json`, `GET /healthz`.
+  Note: badge checks default to mainnet; pass `?network=testnet`.
+- CCDScan testnet: `https://testnet.ccdscan.io` returns 200. The exact
+  contract-page URL path was not pinned down (two guesses 404d); use the
+  indexer and MCP for lookups instead.
+
+## Writes (code complete, not yet run live)
+
+- Node: `grpc.testnet.concordium.com:20000`, gRPCv2 and gRPC-web.
+  SDK: `@concordium/node-sdk@9.4.0` (9.5.3 is BROKEN on npm: its
+  published tarball lacks `lib/util.js` and `lib/clientV2.js`).
+  Client: `ConcordiumGRPCClient` over `GrpcWebFetchTransport`.
+  Sign locally with `buildBasicAccountSigner(hexKey)` plus
+  `signTransaction`; submit with `sendAccountTransaction`.
+- RegisterData: payload at most 256 bytes. The ROOTLINE anchor JSON is
+  about 120 bytes. Read back through the finalised summary
+  (`dataRegistered` event) or the wallet proxy account transactions.
+- Faucet: `PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<account-address>`,
+  one drop per account. The wallet "Request CCD" flow gives 20,000 CCD,
+  once per account, only for accounts with no incoming transactions.
+- Identity: testnet IP is "Test IDP (Personal)" (id 0). Issuance URL
+  (from the wallet proxy `ip_info` metadata):
+  `https://id-service.testnet.concordium.com/api/v1/identity`
+  (recovery `.../api/v1/recover`). The request is built by
+  `scripts/create-identity-request.ts` and saved in
+  `state/identity-request.json`; the issuance URL is in
+  `state/identity-issuance-url.txt`.
+
+## VM network reality (2026-12-03)
+
+GET requests to Concordium services work. POST and PUT requests hang
+(grpc-web POST, MCP POST, faucet PUT, wallet proxy submitCredential
+POST all timed out at 10 to 20 seconds; the egress proxy establishes
+the CONNECT but no response body arrives). Native gRPC fails three
+ways (proxy socket hang up, direct TLS wrong version number, direct
+insecure protocol error). Node fetch to the node hangs while curl GET
+to the same URL works; Node fetch to the wallet proxy works. Net
+effect: reads through HTTP GET work; no chain write is possible from
+this VM until POST/PUT works or the work runs from a normal network.
+
+## Blockers for the live run
+
+1. Identity issuance: the id-service GET hangs from the VM and its
+   approval prompt timed out. The request is ready to submit the
+   moment the path works.
+2. Faucet claim: PUT hangs from the VM.
+3. Account creation, registration, anchors: all need a working POST
+   path (node gRPC-web or wallet proxy submit) or a normal network.
+4. Headless signing itself is NOT disproven: signing is local SDK
+   work; only submission needs the network.
+
+## Full build run (2026-12-03, one-day build)
+
+Everything in the four components is implemented, integrated, and green:
+
+- `npx tsc --noEmit`: 0 errors, whole repo.
+- `npx vitest run`: 123 passed, 0 failed, 10 files, including 4 live HTTP
+  tests against testnet (token 0 read, token list, balance/nonce,
+  consensus status). The live tests pass through the HTTP GET fallbacks
+  because every node call is raced with a 10s timeout (60s for sends).
+- The Rogue Subagent Test runs end to end in mock mode with the expected
+  decision at every step (Step 3 PERMISSION_EXCEEDS_PARENT, Step 4
+  ACTION_NOT_PERMITTED, Step 5 ALLOW + 402 for 1 test CCD, Step 6
+  REVOKED_ANCESTOR for both descendants).
+- The dashboard serves its pages and the verifier REST routes are mounted
+  on it (smoke tested live: POST /verify-authority returns DENY
+  UNKNOWN_AGENT for an unknown agent).
+
+Corrections found and fixed during integration (see ARCHITECTURE.md
+section 12.2a for the full list):
+
+- Badge byte order: the subindex byte comes BEFORE the 8 little-endian
+  token id bytes. Token 0: `02 82 64 00 0000000000000000`. Token 1:
+  `02 82 64 00 0100000000000000`. The old order produced a wrong badge
+  for token 1 and decoded the live token 1 badge to id 256.
+- Fingerprint convention (a): fingerprint AND signature are both taken
+  over the canonical body with passportId omitted. One build agent had
+  implemented the competing convention and its issuer and verifier
+  disagreed; the test fixtures carried the same error.
+- Register with nothing set is 7 bytes (three absent optionals + u32
+  zero count), not 6.
+- The verifier revocation call now passes the signer through when
+  configured and lets the real client throw a clear error when absent.
+
+Live run script: `scripts/register-demo-agents.ts`, three stages
+(account, faucet, agents). Stage 1 builds a credential deployment with
+`createCredentialPayload` (seed based), derives the account key and
+credential id with `ConcordiumHdWallet`, signs the deployment digest,
+and submits it with `RegistryClient.deployCredential`. Stage 3 registers
+the three demo agents, issues their passports, links each fingerprint
+with a `rootline-passport-fingerprint` metadata entry, anchors each
+fingerprint with RegisterData, and saves the passports to
+`state/passports/`. The precise next input for stage 1 is the identity
+object: submit the form at the URL in
+`state/identity-issuance-url.txt` in a browser and save the returned
+identity object JSON to `state/identity-object.json`, then run
+`npx tsx scripts/register-demo-agents.ts`. The token id is only known
+after registration, so the fingerprint cannot be the register
+metadata_hash; registration happens first with no hash, and the
+fingerprint is linked afterwards (metadata entry + RegisterData anchor).
