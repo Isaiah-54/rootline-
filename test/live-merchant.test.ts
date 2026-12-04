@@ -14,6 +14,7 @@ import { passportBody } from '../src/passport/canonical.js';
 import type { PassportBody } from '../src/passport/types.js';
 import { verifyChain } from '../src/engine/verify.js';
 import {
+  MERCHANT_PAY_URL,
   ROOT_PRINCIPAL,
   liveFactsFor,
   liveMerchantChains,
@@ -113,6 +114,14 @@ function factsForTestChain(
 }
 
 describe('liveMerchantChains', () => {
+  test('the live merchant call targets the absolute hosted endpoint, not a relative path', () => {
+    // The frontend is served from both GitHub Pages and Vercel. A relative
+    // /api/merchant-pay POST works on Vercel but 405s on GitHub Pages, so
+    // the live merchant call must use the hosted Vercel endpoint.
+    expect(MERCHANT_PAY_URL).toBe('https://rootline-fawn.vercel.app/api/merchant-pay');
+    expect(MERCHANT_PAY_URL.startsWith('https://')).toBe(true);
+  });
+
   test('Merchant A uses the procurement agent alone, Merchant B the price agent with the full chain', () => {
     const { chain } = loadTestChain();
     const chains = liveMerchantChains(chain);

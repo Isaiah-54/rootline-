@@ -18,6 +18,14 @@ import type { LiveAnchor } from './live-agents.js';
 export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
 
 /**
+ * The hosted live merchant endpoint. The product frontend is served from
+ * both GitHub Pages and Vercel, so a relative /api/merchant-pay path only
+ * works on Vercel — on GitHub Pages the same POST 405s. The dApp's public
+ * verifier uses the same pattern (PUBLIC_VERIFIER_URL in index.html).
+ */
+export const MERCHANT_PAY_URL = 'https://rootline-fawn.vercel.app/api/merchant-pay';
+
+/**
  * RegisterData anchor state, verified live on 2026-12-03 (procurement)
  * and 2026-12-04 (research and price comparison); see
  * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json

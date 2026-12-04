@@ -36,6 +36,7 @@ import {
 import {
   FACILITATOR_ADDRESS,
   KNOWN_ANCHORS,
+  MERCHANT_PAY_URL,
   ROOT_ACCOUNT_KEY,
   RUN_STATE_KEY,
   ROOT_PRINCIPAL,
@@ -1710,13 +1711,13 @@ interface MerchantPayCall {
   raw: string;
 }
 
-/** POST one check to the live merchant endpoint on this site. */
+/** POST one check to the hosted live merchant endpoint. */
 async function postMerchantPay(
   agent: TokenAddress,
   action: string,
   passports: Passport[],
 ): Promise<MerchantPayCall> {
-  const res = await fetch('/api/merchant-pay', {
+  const res = await fetch(MERCHANT_PAY_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ agent, action, passports }),
@@ -1810,7 +1811,7 @@ async function runMerchants(): Promise<void> {
     // allowed and paid. Merchant B verifies the price comparison agent
     // with the full saved chain, so the purchase is denied.
     merchRunCount += 1;
-    const runLabel = `Run #${merchRunCount} · ${time} WAT · LIVE on Concordium testnet via /api/merchant-pay.`;
+    const runLabel = `Run #${merchRunCount} · ${time} WAT · LIVE on Concordium testnet via rootline-fawn.vercel.app/api/merchant-pay.`;
     el<HTMLElement>('merchResultA').innerHTML =
       '<p class="small">Live mode: asking the merchant endpoint to verify and pay on testnet.</p>';
     el<HTMLElement>('merchResultB').innerHTML =
