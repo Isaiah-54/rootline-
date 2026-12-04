@@ -1,8 +1,9 @@
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
     <h2>Rogue Subagent Test</h2>
-    <p>The full demo, end to end, in this browser. Fresh keys, in memory anchors, no chain. The engine is the real one: the same issue, attenuation, verification and revocation code the project tests cover.</p>
+    <p>The full demo, end to end, in this browser. When this browser holds the saved live chain from the live run, the test runs against that chain and the results are labelled LIVE. When it does not, the test runs a fresh mock chain in memory and the results are labelled MOCK. The engine is the real one in both cases: the same issue, attenuation, verification and revocation code the project tests cover.</p>
     <p class="small">Step 3 and step 4 are different checks. Step 3 is an escalation refused at delegation time. Step 4 is a legitimate passport refused at action time.</p>
+    <p class="small" id="demoModeLine">Checking for a saved live chain…</p>
     <div class="stack">
       <button class="btn-primary" id="demoRunBtn" type="button">Run the test</button>
     </div>

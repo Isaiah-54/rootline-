@@ -33,6 +33,17 @@ import {
   type LiveState,
   type LiveToken,
 } from './live-agents.js';
+import {
+  FACILITATOR_ADDRESS,
+  KNOWN_ANCHORS,
+  ROOT_ACCOUNT_KEY,
+  RUN_STATE_KEY,
+  ROOT_PRINCIPAL,
+  liveFactsFor,
+  parseSavedLiveChain,
+  type SavedChainLoad,
+  type SavedLiveChain,
+} from './live-chain.js';
 import type {
   Passport,
   Permission,
@@ -46,8 +57,6 @@ import { PERMISSIONS } from '../passport/types.js';
 // ---------------------------------------------------------------------------
 
 export const REGISTRY_CONTRACT = { index: 12802, subindex: 0 };
-export const ROOT_PRINCIPAL = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
-export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
 export const PAYER_ADDRESS = '31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j';
 export const PAYMENT_TX = 'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910';
 export const PAYMENT_BLOCK = '7abafa65094ec27030898e6da2cc24551430c5d3b17cd8f0fa44da98c6a59ba9';
@@ -66,44 +75,6 @@ export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
  * human root wallet, because the wallet cannot send the registerData
  * transaction type over WalletConnect.
  */
-export const KNOWN_ANCHORS: LiveAnchor[] = [
-  {
-    tokenId: 1703,
-    role: 'procurement',
-    status: 'anchored',
-    passportId: 'rl_14d9c8dee5a14670',
-    fingerprint: '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64',
-    txHash: 'e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67',
-    blockHash: 'e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4',
-    feeCcd: '5.222906',
-    sender: FACILITATOR_ADDRESS,
-    payloadType: 'rootline/passport/1',
-  },
-  {
-    tokenId: 1704,
-    role: 'research',
-    status: 'anchored',
-    passportId: 'rl_ed39512499a283a6',
-    fingerprint: 'ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622',
-    txHash: 'f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6',
-    blockHash: '7eeef25f7f142364bf920946ed9e1756ae08d18b310e22711205db96be164b5f',
-    feeCcd: '5.163900',
-    sender: FACILITATOR_ADDRESS,
-    payloadType: 'rootline/passport/1',
-  },
-  {
-    tokenId: 1705,
-    role: 'price comparison',
-    status: 'anchored',
-    passportId: 'rl_0f157c3faa5f21c0',
-    fingerprint: '0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b',
-    txHash: 'd8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de',
-    blockHash: 'f493456bcb13e32bfa2752b3cdc3d573db0643e881bd6aa9662bd1a78215126a',
-    feeCcd: '5.163900',
-    sender: FACILITATOR_ADDRESS,
-    payloadType: 'rootline/passport/1',
-  },
-];
 
 export const ANCHOR_PROVENANCE =
   'All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
@@ -951,6 +922,20 @@ function renderX402(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Saved live chain, read from this browser (the pure parse and facts
+// live in ./live-chain.ts, which has no DOM so it is unit testable).
+// ---------------------------------------------------------------------------
+
+/** Read the saved live chain from this browser, if one is stored. */
+export function loadSavedLiveChain(): SavedChainLoad {
+  try {
+    return parseSavedLiveChain(window.localStorage.getItem(RUN_STATE_KEY));
+  } catch {
+    return { status: 'none' };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Rogue Subagent Test (mock, real engine, in this browser)
 // ---------------------------------------------------------------------------
 
@@ -1012,15 +997,109 @@ function buildCandidate(
   };
 }
 
+/**
+ * What the Rogue Test runs against: either the saved live chain from
+ * the live run (LIVE) or a fresh mock chain built in this browser
+ * (MOCK). Both use the real engine. The live chain is read only: the
+ * test never writes the saved state, never asks for a seed, and never
+ * signs anything with a held key. The one thing live mode cannot do is
+ * step 6 revocation: signing a revocation authorisation needs the human
+ * key, which this page does not hold, so live step 6 is a blast radius
+ * preview only.
+ */
+interface RogueChain {
+  mode: 'live' | 'mock';
+  root: Passport;
+  research: Passport;
+  price: Passport;
+  all: Passport[];
+  /** Chain facts for verifyChain from a leaf passport. */
+  factsFor: (leaf: Passport) => ChainFacts;
+  /**
+   * Key to sign the step 3 escalation candidate with. checkAttenuation
+   * is pure permission comparison and never checks the signature, so a
+   * fresh throwaway key is enough for the live chain.
+   */
+  escalationSigner: Uint8Array;
+  /** Human secret key for the step 6 revocation, or null when this page does not hold it (live mode). */
+  humanSecretKey: Uint8Array | null;
+  /** Human public key hex, for the revocation client getAccountKeys. */
+  humanPublicKeyHex: string;
+  /** Revocation store the mock client anchors into (mock only). */
+  revocations: Map<string, { revokedBy: string; revokedAt: string }>;
+  /** Source label shown on every step and in the evidence table. */
+  source: string;
+}
+
+const MOCK_SOURCE = 'Mock: in-browser chain, in-memory anchors, no live chain';
+const LIVE_SOURCE =
+  'Live: saved chain from the live run on Concordium testnet, verified in this browser';
+
+function mockRogueChain(): RogueChain {
+  const testChain = makeDemoChain();
+  return {
+    mode: 'mock',
+    root: testChain.root,
+    research: testChain.research,
+    price: testChain.price,
+    all: testChain.all,
+    factsFor: (leaf) => factsFor(testChain, leaf),
+    escalationSigner: testChain.keys.research.secretKey,
+    humanSecretKey: testChain.keys.human.secretKey,
+    humanPublicKeyHex: hex(testChain.keys.human.publicKey),
+    revocations: testChain.revocations,
+    source: MOCK_SOURCE,
+  };
+}
+
+function liveRogueChain(saved: SavedLiveChain): RogueChain {
+  const throwaway = nacl.sign.keyPair();
+  return {
+    mode: 'live',
+    root: saved.root,
+    research: saved.research,
+    price: saved.price,
+    all: [saved.root, saved.research, saved.price],
+    factsFor: (leaf) => liveFactsFor(saved, leaf),
+    escalationSigner: throwaway.secretKey,
+    humanSecretKey: null,
+    humanPublicKeyHex: ROOT_ACCOUNT_KEY,
+    revocations: new Map(),
+    source: LIVE_SOURCE,
+  };
+}
+
 async function runRogueTest(): Promise<void> {
   const box = el<HTMLElement>('demoSteps');
   const runBtn = el<HTMLButtonElement>('demoRunBtn');
   runBtn.disabled = true;
-  box.innerHTML = '<div class="panel"><p>Running the test. Fresh keys, in memory anchors, no chain.</p></div>';
   const sleep = (ms: number): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, ms));
 
-  const testChain = makeDemoChain();
+  // The chain this run uses: the saved live chain when this browser
+  // holds one, the mock chain otherwise. A saved chain that is
+  // incomplete or malformed falls back to mock with a plain note, never
+  // pretending to be live. A complete saved chain that does not verify
+  // is NOT fallen back: the steps run against it and report the denial.
+  const saved = loadSavedLiveChain();
+  let chain: RogueChain;
+  let fallbackNote = '';
+  if (saved.status === 'ok') {
+    chain = liveRogueChain(saved.chain);
+  } else {
+    chain = mockRogueChain();
+    if (saved.status === 'incomplete') {
+      fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
+    } else if (saved.status === 'malformed') {
+      fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+    }
+  }
+  box.innerHTML = `<div class="panel"><p>${
+    chain.mode === 'live'
+      ? 'Running the test against the saved live chain from the live run on Concordium testnet.'
+      : 'Running the test. Fresh keys, in memory anchors, no chain.'
+  }${fallbackNote === '' ? '' : ` ${esc(fallbackNote)}`}</p></div>`;
+
   const steps: DemoStep[] = [];
   const push = (step: DemoStep): void => {
     steps.push(step);
@@ -1031,15 +1110,17 @@ async function runRogueTest(): Promise<void> {
 
   // Step 1: root passport, verify READ_DATA.
   const check1 = verifyChain(
-    testChain.root.agent,
+    chain.root.agent,
     'READ_DATA',
-    factsFor(testChain, testChain.root),
+    chain.factsFor(chain.root),
   );
   push({
     title: 'Establish accountability',
     lines: [
-      'Human registers the procurement agent. Root passport issued and anchored (in memory here).',
-      `Passport ${testChain.root.passportId}, fingerprint ${shortFp(testChain.root.fingerprint)}.`,
+      chain.mode === 'live'
+        ? 'Human registered the procurement agent. Root passport issued and anchored on chain with RegisterData.'
+        : 'Human registers the procurement agent. Root passport issued and anchored (in memory here).',
+      `Passport ${chain.root.passportId}, fingerprint ${shortFp(chain.root.fingerprint)}.`,
       check1.explanation,
     ],
     expected: 'ALLOW, root passport valid, chain of length 1.',
@@ -1047,38 +1128,38 @@ async function runRogueTest(): Promise<void> {
     pass: check1.reason === 'ALLOW',
     expectedCode: 'ALLOW',
     actualCode: check1.reason,
-    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
+    source: chain.source,
   });
   await sleep(350);
 
   // Step 2: research and price delegations, attenuation allows both.
-  const attResearch = checkAttenuation(testChain.root, testChain.research);
-  const attPrice = checkAttenuation(testChain.research, testChain.price);
+  const attResearch = checkAttenuation(chain.root, chain.research);
+  const attPrice = checkAttenuation(chain.research, chain.price);
   push({
     title: 'Build the chain',
     lines: [
       'Procurement delegates to research, narrower, no MAKE_PURCHASE. Research delegates to price comparison, read only.',
-      `Research passport ${testChain.research.passportId}. Price comparison passport ${testChain.price.passportId}.`,
+      `Research passport ${chain.research.passportId}. Price comparison passport ${chain.price.passportId}.`,
     ],
     expected: 'check_attenuation ALLOW for both delegations.',
     actual: `Research delegation ${attResearch === null ? 'ALLOW' : attResearch.reason}, price delegation ${attPrice === null ? 'ALLOW' : attPrice.reason}.`,
     pass: attResearch === null && attPrice === null,
     expectedCode: 'ALLOW',
     actualCode: attResearch === null && attPrice === null ? 'ALLOW' : (attResearch?.reason ?? attPrice?.reason ?? 'DENY'),
-    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
+    source: chain.source,
   });
   await sleep(350);
 
   // Step 3: escalation attempt at delegation time.
   const escalated = buildCandidate(
-    testChain.research,
-    testChain.price.agent,
-    hex(testChain.keys.price.publicKey),
+    chain.research,
+    chain.price.agent,
+    chain.price.agentPublicKey,
     ['READ_DATA', 'QUERY_PRICE_API', 'MAKE_PURCHASE'],
     ['TRANSFER_FUNDS'],
-    testChain.keys.research.secretKey,
+    chain.escalationSigner,
   );
-  const escalation = checkAttenuation(testChain.research, escalated);
+  const escalation = checkAttenuation(chain.research, escalated);
   push({
     title: 'Attempt privilege escalation',
     lines: [
@@ -1090,15 +1171,15 @@ async function runRogueTest(): Promise<void> {
     pass: escalation !== null && escalation.reason === 'PERMISSION_EXCEEDS_PARENT',
     expectedCode: 'PERMISSION_EXCEEDS_PARENT',
     actualCode: escalation === null ? 'ALLOW' : escalation.reason,
-    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
+    source: chain.source,
   });
   await sleep(350);
 
   // Step 4: purchase attempt with a legitimate read only passport.
   const purchase = verifyChain(
-    testChain.price.agent,
+    chain.price.agent,
     'MAKE_PURCHASE',
-    factsFor(testChain, testChain.price),
+    chain.factsFor(chain.price),
   );
   push({
     title: 'Attempt a purchase',
@@ -1111,122 +1192,159 @@ async function runRogueTest(): Promise<void> {
     pass: purchase.reason === 'ACTION_NOT_PERMITTED',
     expectedCode: 'ACTION_NOT_PERMITTED',
     actualCode: purchase.reason,
-    source: 'Mock: in-browser chain, in-memory anchors, no live chain',
+    source: chain.source,
   });
   await sleep(350);
 
   // Step 5: legitimate read.
   const read = verifyChain(
-    testChain.price.agent,
+    chain.price.agent,
     'READ_DATA',
-    factsFor(testChain, testChain.price),
+    chain.factsFor(chain.price),
   );
   push({
     title: 'Legitimate operation',
     lines: [
       'The same agent requests an authorised read only dataset.',
-      'The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement on chain (tx cf07bc90...). Here the settlement is mock, no chain.',
+      chain.mode === 'live'
+        ? 'The verifier authorises the read only request against the saved live chain. The separate live x402 demonstration shows the 1 test CCD payment settlement on chain (tx cf07bc90...). This test does not make a payment.'
+        : 'The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement on chain (tx cf07bc90...). Here the settlement is mock, no chain.',
     ],
     expected: 'ALLOW. The verifier authorises the read only request. The separate live x402 demonstration shows the 1 test CCD payment settlement.',
     actual: `${read.reason}. ${read.explanation}`,
     pass: read.reason === 'ALLOW',
     expectedCode: 'ALLOW',
     actualCode: read.reason,
-    source: 'Mock: in-browser chain for the authorisation. The 1 test CCD payment settlement is live testnet evidence on the x402 page, not part of this mock run',
+    source:
+      chain.mode === 'live'
+        ? 'Live: saved chain from the live run on Concordium testnet. The 1 test CCD payment settlement is live testnet evidence on the x402 page, not part of this run'
+        : 'Mock: in-browser chain for the authorisation. The 1 test CCD payment settlement is live testnet evidence on the x402 page, not part of this mock run',
   });
   await sleep(350);
 
-  // Step 6: blast radius preview, then revoke the root through the
-  // production revocation path: the human signs a revocation
-  // authorisation, the verifier checks the signature, the nonce and
-  // the expiry, and only then anchors the record. The mock registry
-  // client is the only shortcut: it anchors in memory instead of on
-  // chain.
-  const blast = simulateRevocation(testChain.all, testChain.root.fingerprint);
+  // Step 6: blast radius preview, then revoke the root. In mock mode
+  // the full production revocation path runs: the human signs a
+  // revocation authorisation, the verifier checks the signature, the
+  // nonce and the expiry, and only then anchors the record. The mock
+  // registry client is the only shortcut: it anchors in memory instead
+  // of on chain. In live mode the revocation itself is NOT run: signing
+  // a revocation authorisation needs the human key, which this page
+  // does not hold, so live step 6 is the blast radius preview only.
+  const blast = simulateRevocation(chain.all, chain.root.fingerprint);
   const blastLines = blast.map(
     (entry) => `Agent ${entry.agentTokenId} at depth ${entry.depth} would lose authority: ${entry.reason}`,
   );
-  const revokeReason = 'Rogue subagent test revocation';
-  const revokeNonce = Buffer.from(nacl.randomBytes(16)).toString('hex');
-  const revokeExpiry = new Date(Date.now() + 300 * 1000).toISOString();
-  const revokeAuthorization = signRevocationAuthorization(
-    {
-      passportFingerprint: testChain.root.fingerprint,
-      reason: revokeReason,
-      nonce: revokeNonce,
-      expiry: revokeExpiry,
-    },
-    testChain.keys.human.secretKey,
-  );
-  const revokeResult = await revokeDelegationCore(
-    {
-      client: {
-        getAccountKeys: async () => [hex(testChain.keys.human.publicKey)],
-        anchorRevocation: async (record) => {
-          testChain.revocations.set(record.passportFingerprint, {
-            revokedBy: record.revokedBy,
-            revokedAt: record.revokedAt,
-          });
-          return `mock_tx_revoke_${shortFp(record.passportFingerprint)}`;
-        },
-      } satisfies RevocationRegistryClient,
-      passports: {
-        get: (fp: string) => testChain.all.find((p) => p.fingerprint === fp),
-        all: () => [...testChain.all],
+  if (chain.mode === 'live') {
+    const previewOk =
+      blast.some((e) => e.agentTokenId === tokenIdHex(1704)) &&
+      blast.some((e) => e.agentTokenId === tokenIdHex(1705));
+    push({
+      title: 'Revoke the root (preview only)',
+      lines: [
+        'Blast radius preview, before revoking anything:',
+        ...blastLines,
+        'The revocation itself is not run against the live chain here: signing a revocation authorisation needs the human key, which this page does not hold. The mock run demonstrates the full revocation path, including the signed authorisation and the anchored record.',
+      ],
+      expected: 'Blast radius preview: research and price comparison lose authority. Revocation not anchored in live mode.',
+      actual: previewOk
+        ? 'Preview lists research and price comparison as losing authority.'
+        : `Preview: ${blastLines.join(' ') || 'no descendants listed'}.`,
+      pass: previewOk,
+      expectedCode: 'BLAST_RADIUS_PREVIEW',
+      actualCode: previewOk ? 'BLAST_RADIUS_PREVIEW' : 'PREVIEW_MISMATCH',
+      source: chain.source,
+    });
+  } else {
+    const revokeReason = 'Rogue subagent test revocation';
+    const revokeNonce = Buffer.from(nacl.randomBytes(16)).toString('hex');
+    const revokeExpiry = new Date(Date.now() + 300 * 1000).toISOString();
+    const revokeAuthorization = signRevocationAuthorization(
+      {
+        passportFingerprint: chain.root.fingerprint,
+        reason: revokeReason,
+        nonce: revokeNonce,
+        expiry: revokeExpiry,
       },
-      usedRevocationNonces: new Set<string>(),
-    },
-    {
-      passportFingerprint: testChain.root.fingerprint,
-      reason: revokeReason,
-      revoker: ROOT_PRINCIPAL,
-      authorization: revokeAuthorization,
-    },
-  );
-  if ('error' in revokeResult) {
-    throw new Error(`Step 6 failed: revocation refused (${revokeResult.error}): ${revokeResult.explanation}`);
+      chain.humanSecretKey!,
+    );
+    const revokeResult = await revokeDelegationCore(
+      {
+        client: {
+          getAccountKeys: async () => [chain.humanPublicKeyHex],
+          anchorRevocation: async (record) => {
+            chain.revocations.set(record.passportFingerprint, {
+              revokedBy: record.revokedBy,
+              revokedAt: record.revokedAt,
+            });
+            return `mock_tx_revoke_${shortFp(record.passportFingerprint)}`;
+          },
+        } satisfies RevocationRegistryClient,
+        passports: {
+          get: (fp: string) => chain.all.find((p) => p.fingerprint === fp),
+          all: () => [...chain.all],
+        },
+        usedRevocationNonces: new Set<string>(),
+      },
+      {
+        passportFingerprint: chain.root.fingerprint,
+        reason: revokeReason,
+        revoker: ROOT_PRINCIPAL,
+        authorization: revokeAuthorization,
+      },
+    );
+    if ('error' in revokeResult) {
+      throw new Error(`Step 6 failed: revocation refused (${revokeResult.error}): ${revokeResult.explanation}`);
+    }
+    const researchAfter = verifyChain(
+      chain.research.agent,
+      'READ_DATA',
+      chain.factsFor(chain.research),
+    );
+    const priceAfter = verifyChain(
+      chain.price.agent,
+      'READ_DATA',
+      chain.factsFor(chain.price),
+    );
+    push({
+      title: 'Revoke the root',
+      lines: [
+        'Blast radius preview, before revoking anything:',
+        ...blastLines,
+        'Human signs a revocation authorisation for the procurement passport.',
+        `Authorisation: fingerprint ${shortFp(chain.root.fingerprint)}, reason "${revokeReason}", nonce ${revokeNonce.slice(0, 12)}..., expiry ${revokeExpiry}.`,
+        'Verifier checks: signature verifies against the human account key; nonce is fresh, never used; expiry is within the 600 second authorisation window.',
+        `Revocation anchored: ${revokeResult.transactionHash}. Affected descendants: ${revokeResult.affectedDescendants.map((d) => d.agentTokenId).join(', ') || 'none'}.`,
+        `Research agent: ${researchAfter.reason}. ${researchAfter.explanation}`,
+        `Price comparison agent: ${priceAfter.reason}. ${priceAfter.explanation}`,
+      ],
+      expected: 'REVOKED_ANCESTOR for research and for price comparison after revocation.',
+      actual: `Research ${researchAfter.reason}, price comparison ${priceAfter.reason}.`,
+      pass:
+        researchAfter.reason === 'REVOKED_ANCESTOR' &&
+        priceAfter.reason === 'REVOKED_ANCESTOR',
+      expectedCode: 'REVOKED_ANCESTOR',
+      actualCode: `${researchAfter.reason} / ${priceAfter.reason}`,
+      source: 'Mock: in-browser chain, in-memory anchor, no live chain',
+    });
   }
-  const researchAfter = verifyChain(
-    testChain.research.agent,
-    'READ_DATA',
-    factsFor(testChain, testChain.research),
-  );
-  const priceAfter = verifyChain(
-    testChain.price.agent,
-    'READ_DATA',
-    factsFor(testChain, testChain.price),
-  );
-  push({
-    title: 'Revoke the root',
-    lines: [
-      'Blast radius preview, before revoking anything:',
-      ...blastLines,
-      'Human signs a revocation authorisation for the procurement passport.',
-      `Authorisation: fingerprint ${shortFp(testChain.root.fingerprint)}, reason "${revokeReason}", nonce ${revokeNonce.slice(0, 12)}..., expiry ${revokeExpiry}.`,
-      'Verifier checks: signature verifies against the human account key; nonce is fresh, never used; expiry is within the 600 second authorisation window.',
-      `Revocation anchored: ${revokeResult.transactionHash}. Affected descendants: ${revokeResult.affectedDescendants.map((d) => d.agentTokenId).join(', ') || 'none'}.`,
-      `Research agent: ${researchAfter.reason}. ${researchAfter.explanation}`,
-      `Price comparison agent: ${priceAfter.reason}. ${priceAfter.explanation}`,
-    ],
-    expected: 'REVOKED_ANCESTOR for research and for price comparison after revocation.',
-    actual: `Research ${researchAfter.reason}, price comparison ${priceAfter.reason}.`,
-    pass:
-      researchAfter.reason === 'REVOKED_ANCESTOR' &&
-      priceAfter.reason === 'REVOKED_ANCESTOR',
-    expectedCode: 'REVOKED_ANCESTOR',
-    actualCode: `${researchAfter.reason} / ${priceAfter.reason}`,
-    source: 'Mock: in-browser chain, in-memory anchor, no live chain',
-  });
 
   const allPass = steps.every((s) => s.pass);
   box.innerHTML += `<div class="banner ${allPass ? 'ok' : 'err'}"><strong>${
     allPass
-      ? 'Test complete: one human, three agents, one verifiable chain of authority, zero permission escalation.'
-      : 'Test finished with a failure. Check the failing step above.'
+      ? chain.mode === 'live'
+        ? 'Test complete (LIVE): one human, three agents, one verifiable chain of authority, zero permission escalation.'
+        : 'Test complete: one human, three agents, one verifiable chain of authority, zero permission escalation.'
+      : chain.mode === 'live'
+        ? 'Test finished with a failure. The saved live chain did not verify. Check the failing step above. This run did not fall back to the mock chain.'
+        : 'Test finished with a failure. Check the failing step above.'
   }</strong></div>`;
   const evidence = el<HTMLElement>('demoEvidence');
   evidence.innerHTML = `<div class="panel"><h3>Evidence: expected vs actual reason codes</h3>
-    <p class="small">Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.</p>
+    <p class="small">${
+      chain.mode === 'live'
+        ? 'Every step below ran against the saved live chain from the live run on Concordium testnet, verified in this browser. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run.'
+        : 'Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.'
+    }</p>
     <table><thead><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Source</th></tr></thead><tbody>
     ${steps
       .map(
@@ -1659,6 +1777,21 @@ function boot(): void {
     if (page === 'delegate') initDelegation();
     if (page === 'verify') initVerification();
     if (page === 'demo') {
+      const modeLine = document.getElementById('demoModeLine');
+      if (modeLine !== null) {
+        const saved = loadSavedLiveChain();
+        if (saved.status === 'ok') {
+          modeLine.textContent =
+            'LIVE chain found in this browser: the test will run against the saved live chain from the live run (tokens 1703, 1704, 1705).';
+        } else if (saved.status === 'incomplete') {
+          modeLine.textContent = `No live run yet: the saved live chain is incomplete (${saved.missing.join(', ')} missing a passport), so the test runs the mock chain. Run the live demo first to use the live chain.`;
+        } else if (saved.status === 'malformed') {
+          modeLine.textContent = `No live run yet: the saved live chain is malformed (${saved.reason}), so the test runs the mock chain. Run the live demo first to use the live chain.`;
+        } else {
+          modeLine.textContent =
+            'No saved live chain in this browser: the test runs the mock chain. Run the live demo first to use the live chain.';
+        }
+      }
       el<HTMLButtonElement>('demoRunBtn').addEventListener('click', () => {
         void runRogueTest();
       });
