@@ -770,7 +770,7 @@
         var SEED_FALLBACK_COMMITMENT_KEY = 'b14cbfe44a02c6b1f78711176d5f437295367aa4f2a8c2551ee10d25a03adc69d61a332a058971919dad7312e1fc94c5a8d45e64b6f917c540eee16c970c3d4b7f3caf48a7746284878e2ace21c82ea44bf84609834625be1f309988ac523fac'; // testnet onChainCommitmentKey, read live from the node 2026-12-04; a public chain constant, not a secret
         var SEED_GRPC_HOST = 'https://grpc.testnet.concordium.com';
         var SEED_GRPC_PORT = 20000;
-        var SEED_COORDS_TRIES = [[0, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 2, 0], [0, 0, 2], [2, 0, 0], [1, 1, 0], [0, 1, 1], [1, 0, 1]];
+        var SEED_COORDS_TRIES = [[3, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 2, 0], [0, 0, 2], [2, 0, 0], [1, 1, 0], [0, 1, 1], [1, 0, 1], [3, 1, 0], [3, 0, 1]];
         var seedState = null; // { signingKey: Uint8Array, signingKeyHex, publicKeyHex, address, coords } once connected
         var seedCandidate = null; // derived but not yet connected
         var seedGrpcClient = null;
