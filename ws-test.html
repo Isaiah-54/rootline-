@@ -39,7 +39,7 @@ async function run(){
     var SC = (ns && ns.SignClient) || window.SignClient;
     if (!SC || typeof SC.init !== 'function'){ set('t3','bad','SignClient library did not load'); log('t3: library missing'); return; }
     log('t3: SignClient library loaded, calling init…');
-    var c = await SC.init({ projectId: '76324905a70fe5c388bab46d3e0564dc', metadata: { name: 'ROOTLINE diag', description: 'relay diagnostic', url: 'https://github.com/Isaiah-54/rootline', icons: [] }, logger: 'error' });
+    var c = await SC.init({ projectId: 'd1cb5d0e39358d181dceddbd32c2a005', metadata: { name: 'ROOTLINE diag', description: 'relay diagnostic', url: 'https://github.com/Isaiah-54/rootline', icons: [] }, logger: 'error' });
     log('t3: SignClient.init resolved');
     var r = c && c.core && c.core.relayer;
     if (r && r.connected){ set('t3','ok','RELAY CONNECTED'); log('t3: relayer.connected true'); return; }
