@@ -566,6 +566,7 @@
 
         function onBrowserWalletClick() {
           hideBanner();
+          setRelayLine('not needed, Browser Wallet talks straight to the page');
           connectBwBtn.disabled = true;
           connectBwBtn.textContent = 'Connecting…';
           setStatus('', 'Connecting to Browser Wallet…');
@@ -598,6 +599,7 @@
           if (found) {
             connectBwBtn.style.display = '';
             bwHint.style.display = '';
+            setRelayLine('not needed when you use Connect Browser Wallet');
             return;
           }
           // The extension injects window.concordium a moment after load.
@@ -605,11 +607,13 @@
           window.addEventListener('concordium#initialized', function () {
             connectBwBtn.style.display = '';
             bwHint.style.display = '';
+            setRelayLine('not needed when you use Connect Browser Wallet');
           }, { once: true });
           setTimeout(function () {
             if (window.concordium && typeof window.concordium.connect === 'function') {
               connectBwBtn.style.display = '';
               bwHint.style.display = '';
+              setRelayLine('not needed when you use Connect Browser Wallet');
             }
           }, 3000);
         }
