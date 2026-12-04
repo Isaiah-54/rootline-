@@ -569,12 +569,18 @@
           connectBwBtn.disabled = true;
           connectBwBtn.textContent = 'Connecting…';
           setStatus('', 'Connecting to Browser Wallet…');
-          var detect = (window.concordiumHelpers && window.concordiumHelpers.detectConcordiumProvider)
-            ? window.concordiumHelpers.detectConcordiumProvider(10000)
-            : Promise.resolve(window.concordium || null);
+          // Prefer the provider already injected by the extension. On some
+          // Chromium-based mobile browsers the helper's detection bridge can
+          // fail even though window.concordium is present.
+          var directProvider = window.concordium;
+          var detect = (directProvider && typeof directProvider.connect === 'function')
+            ? Promise.resolve(directProvider)
+            : ((window.concordiumHelpers && window.concordiumHelpers.detectConcordiumProvider)
+              ? window.concordiumHelpers.detectConcordiumProvider(10000)
+              : Promise.resolve(null));
           detect.then(function (provider) {
             if (!provider || typeof provider.connect !== 'function') {
-              throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import the root account, then reload this page.');
+              throw new Error('The extension API is not available to this page. Confirm that Concordium Wallet is enabled in Mises, then reload the page. Concordium does not officially support its browser extension on mobile browsers.');
             }
             bwProvider = provider;
             // The extension shows an approval for this site. On a phone
@@ -593,7 +599,13 @@
             }
             adoptBrowserWallet(account);
           }).catch(function (err) {
-            var msg = (err && err.message) ? err.message : String(err);
+            // Some extension bridges reject without an Error object. Never
+            // display the unhelpful literal "undefined" to the user.
+            var msg = (err && err.message) ? err.message
+              : (typeof err === 'string' && err) ? err
+              : (err && err.code) ? ('Wallet extension error (code ' + err.code + ').')
+              : (err == null) ? 'The extension was detected, but its connection request failed without returning an error. This usually means the mobile browser could not complete communication with the extension. Concordium officially supports this extension on desktop browsers, not mobile browsers. Use the Connect Wallet mobile-app option when its WalletConnect relay is reachable.'
+              : 'The extension connection failed: ' + (function () { try { return JSON.stringify(err); } catch (_) { return 'unknown extension error'; } })();
             if (/timed out/i.test(msg)) {
               msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect Browser Wallet again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
             } else if (/another prompt is already open/i.test(msg)) {
