@@ -35,8 +35,9 @@
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
     <h2>Merchant Playground</h2>
-    <p>Two independent merchants, one agent, one verifier. The same price comparison agent requests from both merchants. Each merchant runs the same verification before it answers. Mock in this browser on the demo chain. No live merchant is wired up here.</p>
-    <p class="small">The agent holds READ_DATA only. It can read datasets. It cannot buy.</p>
+    <p>Two independent merchants, one agent, one verifier. The same price comparison agent requests from both merchants. Each merchant runs the same verification before it answers.</p>
+    <p class="small" id="merchModeLine">Checking this browser for a saved live chain.</p>
+    <p class="small">In live mode Merchant A takes a real payment of 1 test CCD from the sponsored demo payer account. Your wallet is never touched and no payment is taken for a denied request.</p>
     <div class="stack">
       <button class="btn-primary" id="merchRunBtn" type="button">Run both merchant checks</button>
     </div>
@@ -56,7 +57,7 @@
 
   <div class="panel">
     <h2>What this proves</h2>
-    <p>Both merchants enforce authority with the same verifier, the same engine function the Verification page uses. Portability is the point: any merchant can call the verifier and get the same answer for the same passport and action. The live x402 payment on the x402 page is the settled proof that a merchant flow can complete on testnet.</p>
+    <p>Both merchants enforce authority with the same verifier, the same engine function the Verification page uses. Portability is the point: any merchant can call the verifier and get the same answer for the same passport and action. In live mode the payment is real and settles on testnet. Without a saved live chain this page runs the same checks on the demo chain in this browser and takes no payment.</p>
   </div>
     </main>
     <footer class="site-footer">

@@ -45,7 +45,7 @@ import { z } from 'zod';
 import { RegistryClient } from '../src/registry/client.js';
 import { verifyChain } from '../src/engine/verify.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
-import type { Passport, TokenAddress } from '../src/passport/types.js';
+import type { Passport, TokenAddress, VerifyDecision } from '../src/passport/types.js';
 
 /** The chain-reading surface the handler needs from a registry client. */
 export interface PublicVerifierClient {
@@ -67,6 +67,60 @@ const verifyAuthorityBody = z.object({
   amountCcd: z.number().optional(),
   passports: z.array(passportSchema).min(1),
 });
+
+/**
+ * Verify one passport chain against live registry facts, with the real
+ * engine. Shared by the public verifier endpoint and the merchant
+ * endpoint (api/merchant-pay.ts): both read the same chain facts from
+ * the same registry client and run the same verifyChain, so a REST
+ * decision, an MCP decision and a merchant decision for the same input
+ * are the same decision. There is no second verifier: this function is
+ * the one code path. Throws when the registry cannot be reached; the
+ * caller fails closed (502), never a guessed decision.
+ */
+export async function verifyChainAgainstRegistry(
+  client: PublicVerifierClient,
+  agent: TokenAddress,
+  action: string,
+  amountCcd: number | undefined,
+  passports: Passport[],
+): Promise<VerifyDecision> {
+  const chain = passports as Passport[];
+  const root = chain[chain.length - 1]!;
+  const nowIso = new Date().toISOString();
+  const anchors = new Map<string, boolean>();
+  const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
+  const registryStatus = new Map<string, 'active' | 'revoked'>();
+  let rootAgentOwner: string | undefined;
+  for (const passport of chain) {
+    anchors.set(passport.fingerprint, await client.hasAnchor(passport.fingerprint, root.rootPrincipal));
+    const revocation = await client.getRevocation(passport.fingerprint, root.rootPrincipal);
+    if (revocation) {
+      revocations.set(passport.fingerprint, {
+        revokedBy: revocation.revokedBy,
+        revokedAt: revocation.revokedAt,
+      });
+    }
+    const record = await client.getAgent(passport.agent);
+    registryStatus.set(passport.agent.tokenId, record.status);
+    if (passport.fingerprint === root.fingerprint) rootAgentOwner = record.owner;
+  }
+  const rootAccountKeys = await client.getAccountKeys(root.rootPrincipal);
+  return verifyChain(
+    agent,
+    action,
+    {
+      chain,
+      anchors,
+      revocations,
+      registryStatus,
+      rootAccountKeys,
+      revocationDataAsOf: nowIso,
+      ...(rootAgentOwner !== undefined ? { rootAgentOwner } : {}),
+    },
+    { now: nowIso, ...(amountCcd !== undefined ? { amountCcd } : {}) },
+  );
+}
 
 /** Minimal request/response shape of a Vercel serverless function. */
 export interface PublicVerifierRequest {
@@ -126,42 +180,14 @@ export function createPublicVerifyHandler(
     }
 
     const { agent, action, amountCcd, passports } = parsed.data;
-    const chain = passports as Passport[];
-    const root = chain[chain.length - 1]!;
-    const nowIso = new Date().toISOString();
 
     try {
-      const anchors = new Map<string, boolean>();
-      const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
-      const registryStatus = new Map<string, 'active' | 'revoked'>();
-      let rootAgentOwner: string | undefined;
-      for (const passport of chain) {
-        anchors.set(passport.fingerprint, await client.hasAnchor(passport.fingerprint, root.rootPrincipal));
-        const revocation = await client.getRevocation(passport.fingerprint, root.rootPrincipal);
-        if (revocation) {
-          revocations.set(passport.fingerprint, {
-            revokedBy: revocation.revokedBy,
-            revokedAt: revocation.revokedAt,
-          });
-        }
-        const record = await client.getAgent(passport.agent);
-        registryStatus.set(passport.agent.tokenId, record.status);
-        if (passport.fingerprint === root.fingerprint) rootAgentOwner = record.owner;
-      }
-      const rootAccountKeys = await client.getAccountKeys(root.rootPrincipal);
-      const decision = verifyChain(
+      const decision = await verifyChainAgainstRegistry(
+        client,
         agent,
         action,
-        {
-          chain,
-          anchors,
-          revocations,
-          registryStatus,
-          rootAccountKeys,
-          revocationDataAsOf: nowIso,
-          ...(rootAgentOwner !== undefined ? { rootAgentOwner } : {}),
-        },
-        { now: nowIso, ...(amountCcd !== undefined ? { amountCcd } : {}) },
+        amountCcd,
+        passports as Passport[],
       );
       res.status(200).json(decision);
     } catch (error) {

@@ -1679,32 +1679,162 @@ function merchantDecisionHtml(
   decision: VerifyDecision,
   outcome: string,
   runLabel?: string,
+  extra?: string,
 ): string {
   const verdictBadge =
     decision.decision === 'ALLOW' ? badge('ALLOW', 'ok') : badge('DENY', 'bad');
   return `<div class="verdict"><span class="big">${decision.decision}</span>${verdictBadge}<code>${esc(decision.reason)}</code></div>
     <p>${esc(decision.explanation)}</p>
     <p>${esc(outcome)}</p>
+    ${extra ?? ''}
     ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}
     <p class="small">Verifier: verifyChain, the same engine function the Verification page uses. Agent: price comparison agent, token 1705. Action requested: <code>${esc(action)}</code>.</p>`;
 }
 
-function runMerchants(): void {
+/** Shape of the live merchant endpoint answer. */
+interface MerchantPayResponse {
+  decision?: string;
+  reason?: string;
+  explanation?: string;
+  paid?: boolean;
+  txHash?: string;
+  payer?: string;
+  payTo?: string;
+  error?: string;
+}
+
+interface MerchantPayCall {
+  status: number;
+  body: MerchantPayResponse | null;
+  raw: string;
+}
+
+/** POST one check to the live merchant endpoint on this site. */
+async function postMerchantPay(
+  agent: TokenAddress,
+  action: string,
+  passports: Passport[],
+): Promise<MerchantPayCall> {
+  const res = await fetch('/api/merchant-pay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent, action, passports }),
+  });
+  const raw = await res.text();
+  let body: MerchantPayResponse | null = null;
+  try {
+    body = JSON.parse(raw) as MerchantPayResponse;
+  } catch {
+    body = null;
+  }
+  return { status: res.status, body, raw };
+}
+
+/**
+ * Render one live merchant answer. An ALLOW with a finalised transaction
+ * shows the real payment. A DENY shows the real reason and that no
+ * payment was taken. Anything else (an endpoint error, or an answer
+ * that is not JSON) is shown plainly as an error: a live run never
+ * falls back to mock and pretends it is live.
+ */
+function renderLiveMerchant(
+  elementId: string,
+  merchant: string,
+  action: string,
+  call: MerchantPayCall,
+  runLabel: string,
+): void {
+  const target = el<HTMLElement>(elementId);
+  const body = call.body;
+  if (body !== null && typeof body.decision === 'string') {
+    const decision: VerifyDecision = {
+      decision: body.decision === 'ALLOW' ? 'ALLOW' : 'DENY',
+      reason: body.reason ?? 'UNKNOWN',
+      explanation: body.explanation ?? '',
+      chain: [],
+      rootPrincipal: '',
+      revocationDataAsOf: new Date().toISOString(),
+    } as VerifyDecision;
+    if (body.decision === 'ALLOW' && body.paid === true && typeof body.txHash === 'string') {
+      const paymentLine =
+        `<p>Real payment on Concordium testnet: 1 test CCD. ` +
+        `Transaction <a href="${CCDSCAN_TX}${esc(body.txHash)}" target="_blank" rel="noreferrer">${esc(body.txHash.slice(0, 16))}...</a>. ` +
+        `Payer <code>${esc(body.payer ?? '')}</code> is the sponsored demo payer account, not your wallet. ` +
+        `Payee <code>${esc(body.payTo ?? '')}</code>.</p>`;
+      target.innerHTML = merchantDecisionHtml(
+        merchant,
+        action,
+        decision,
+        'Merchant A accepts. The agent holds READ_DATA, so the merchant took the real payment of 1 test CCD on Concordium testnet.',
+        runLabel,
+        paymentLine,
+      );
+      return;
+    }
+    target.innerHTML = merchantDecisionHtml(
+      merchant,
+      action,
+      decision,
+      'No payment was taken. The merchant refused before any payment.',
+      runLabel,
+    );
+    return;
+  }
+  const detail =
+    body !== null && typeof body.error === 'string'
+      ? `${body.error}${body.explanation ? `: ${body.explanation}` : ''}`
+      : call.raw.slice(0, 200);
+  target.innerHTML =
+    `<p>The live merchant endpoint did not return a decision (HTTP ${call.status}): ${esc(detail)}</p>` +
+    `<p>No payment was taken. This run did not fall back to the demo chain.</p>` +
+    `<p class="small">${esc(runLabel)}</p>`;
+}
+
+async function runMerchants(): Promise<void> {
   const button = el<HTMLButtonElement>('merchRunBtn');
   button.disabled = true;
+  const time = new Date().toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'Africa/Lagos',
+  });
+  const saved = loadSavedLiveChain();
+  if (saved.status === 'ok') {
+    // LIVE mode: the saved live chain from the live run. Both merchants
+    // call the live merchant endpoint, which verifies against the real
+    // registry and, on ALLOW, takes a real 1 test CCD payment on testnet.
+    merchRunCount += 1;
+    const runLabel = `Run #${merchRunCount} · ${time} WAT · LIVE on Concordium testnet via /api/merchant-pay.`;
+    el<HTMLElement>('merchResultA').innerHTML =
+      '<p class="small">Live mode: asking the merchant endpoint to verify and pay on testnet.</p>';
+    el<HTMLElement>('merchResultB').innerHTML =
+      '<p class="small">Live mode: asking the merchant endpoint to verify on testnet.</p>';
+    try {
+      const [readCall, buyCall] = await Promise.all([
+        postMerchantPay(saved.chain.price.agent, 'READ_DATA', saved.chain.passports),
+        postMerchantPay(saved.chain.price.agent, 'MAKE_PURCHASE', saved.chain.passports),
+      ]);
+      renderLiveMerchant('merchResultA', 'Northlight Data', 'READ_DATA', readCall, runLabel);
+      renderLiveMerchant('merchResultB', 'Meridian Intel', 'MAKE_PURCHASE', buyCall, runLabel);
+    } catch (error) {
+      const message =
+        `The merchant endpoint could not be reached: ${error instanceof Error ? error.message : String(error)}. No payment was taken. This run did not fall back to the demo chain.`;
+      el<HTMLElement>('merchResultA').innerHTML = `<p>${esc(message)}</p><p class="small">${esc(runLabel)}</p>`;
+      el<HTMLElement>('merchResultB').innerHTML = `<p>${esc(message)}</p><p class="small">${esc(runLabel)}</p>`;
+    }
+    button.disabled = false;
+    return;
+  }
+  // MOCK mode: no saved live chain in this browser. The same checks run
+  // against the demo chain in this browser and no payment is taken.
   el<HTMLElement>('merchResultA').innerHTML =
     '<p class="small">Running both merchant checks against the verifier…</p>';
   el<HTMLElement>('merchResultB').innerHTML =
     '<p class="small">Running both merchant checks against the verifier…</p>';
   window.setTimeout(() => {
     merchRunCount += 1;
-    const time = new Date().toLocaleTimeString('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZone: 'Africa/Lagos',
-    });
-    const runLabel = `Run #${merchRunCount} · ${time} WAT · Fresh verification against the demo chain.`;
+    const runLabel = `Run #${merchRunCount} · ${time} WAT · Mock: fresh verification against the demo chain in this browser, no payment.`;
     const readDecision = verifyChain(
       chain.price.agent,
       'READ_DATA',
@@ -1734,7 +1864,23 @@ function runMerchants(): void {
 }
 
 function initMerchants(): void {
-  el<HTMLButtonElement>('merchRunBtn').addEventListener('click', runMerchants);
+  const modeLine = document.getElementById('merchModeLine');
+  if (modeLine !== null) {
+    const saved = loadSavedLiveChain();
+    if (saved.status === 'ok') {
+      modeLine.innerHTML = `${badge('LIVE', 'ok')} Live chain found in this browser: this page calls the live merchant endpoint on Concordium testnet (tokens 1703, 1704, 1705).`;
+    } else if (saved.status === 'incomplete') {
+      modeLine.textContent = `No live run yet: the saved live chain is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the demo chain in this browser and takes no payment. Run the live demo first to use the live chain.`;
+    } else if (saved.status === 'malformed') {
+      modeLine.textContent = `No live run yet: the saved live chain is malformed (${saved.reason}), so this run uses the demo chain in this browser and takes no payment. Run the live demo first to use the live chain.`;
+    } else {
+      modeLine.textContent =
+        'No saved live chain in this browser: this page runs the demo chain in this browser and takes no payment. Run the live demo first to use the live chain.';
+    }
+  }
+  el<HTMLButtonElement>('merchRunBtn').addEventListener('click', () => {
+    void runMerchants();
+  });
   // No auto run. The results start as "Not run yet" and each click runs
   // the verifier, so a click always has a visible effect.
 }
