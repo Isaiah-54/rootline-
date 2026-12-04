@@ -578,7 +578,16 @@
               throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import the root account, then reload this page.');
             }
             bwProvider = provider;
-            return provider.connect();
+            // The extension shows an approval for this site. On a phone
+            // browser that approval can open as a separate tab, so it may
+            // not be visible on this page. Give it 30 seconds, then say so
+            // instead of hanging on Connecting forever.
+            var timeout = new Promise(function (resolve, reject) {
+              setTimeout(function () {
+                reject(new Error('timed out'));
+              }, 30000);
+            });
+            return Promise.race([provider.connect(), timeout]);
           }).then(function (account) {
             if (typeof account !== 'string' || !account) {
               throw new Error('the Browser Wallet did not report an account. Open the extension, select the root account, then try again.');
@@ -586,6 +595,9 @@
             adoptBrowserWallet(account);
           }).catch(function (err) {
             var msg = (err && err.message) ? err.message : String(err);
+            if (/timed out/i.test(msg)) {
+              msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect Browser Wallet again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
+            }
             log('Browser Wallet connection failed: ' + msg);
             showBanner('err', 'Browser Wallet did not connect.', msg);
             setStatus('', 'Not connected');
