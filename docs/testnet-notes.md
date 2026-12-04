@@ -136,9 +136,9 @@ dashboard renders it from the live state snapshot.
   verified against the human account keys, is what ties the passport to
   the human root. See `ARCHITECTURE.md` section 3.5 for the issuer
   versus submitter distinction.
-- Balances after the anchor fees: facilitator 78.887729 CCD, payer 99
-  CCD, human 19,536.87 CCD. x402 payment settled, transaction
-  `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`.
+- Balances after the live merchant payment (2026-12-04): facilitator 68.190618 CCD, payer 97 CCD, human 19,477.735367 CCD. x402 payment settled, transaction
+  `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`. Live merchant payment settled, transaction
+  `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`, 1 test CCD from the payer to the human wallet, facilitator sponsored 5.375053 CCD gas. The public verifier end to end decision was observed live on a phone on 2026-12-04: READ_DATA ALLOW and MAKE_PURCHASE DENY ACTION_NOT_PERMITTED for token 1705, reading the registry live.
 
 ## Writes (code complete, not yet run live from this VM)
 
@@ -194,12 +194,13 @@ Everything in the four components is implemented, integrated, and green:
   tests against testnet (token 0 read, token list, balance/nonce,
   consensus status). The live tests pass through the HTTP GET fallbacks
   because every node call is raced with a 10s timeout (60s for sends).
-- The Rogue Subagent Test runs end to end in mock mode with the expected
-  decision at every step (Step 3 PERMISSION_EXCEEDS_PARENT, Step 4
-  ACTION_NOT_PERMITTED, Step 5 ALLOW with the verifier authorising the
-  read only request and the separate live x402 demonstration showing the
-  1 test CCD payment settlement, Step 6
-  REVOKED_ANCESTOR for both descendants).
+- The Rogue Subagent Test runs end to end against the saved live chain
+  when the browser holds one, and in mock mode only when it does not,
+  with the expected decision at every step (Step 3
+  PERMISSION_EXCEEDS_PARENT, Step 4 ACTION_NOT_PERMITTED, Step 5 ALLOW
+  with the verifier authorising the read only request and the separate
+  live x402 demonstration showing the 1 test CCD payment settlement,
+  Step 6 REVOKED_ANCESTOR for both descendants).
 - The dashboard serves its pages and the verifier REST routes are mounted
   on it (smoke tested live: POST /verify-authority returns DENY
   UNKNOWN_AGENT for an unknown agent).

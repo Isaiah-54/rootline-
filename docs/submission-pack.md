@@ -13,9 +13,9 @@ What works today, live on Concordium testnet:
 - All three have their role and passport fingerprint linked as on-chain metadata.
 - The RegisterData anchors are done for all three fingerprints, finalised on testnet, sent from the facilitator account (not the human root wallet, which cannot send registerData). They prove the fingerprints are on chain, not that the human root attested to them.
 - A real 1 test CCD x402 payment settled and finalised on testnet.
-- A public verifier endpoint is live: anyone can send a passport chain and get the engine decision, allow or deny with the reason code. No account needed, no key needed.
-- The Rogue Subagent Test runs end to end in mock mode: a purchase attempt is denied, an authorised read is allowed, and revoking the root invalidates the whole branch.
-- Attack Lab: all five attack scenarios blocked. Merchant Playground: allow and deny paths both work.
+- A public verifier endpoint is live: anyone can send a passport chain and get the engine decision, allow or deny with the reason code. No account needed, no key needed. The end to end decision was observed live on a phone on 2026-12-04: READ_DATA returned ALLOW and MAKE_PURCHASE returned DENY ACTION_NOT_PERMITTED for the price comparison agent, token 1705, with the endpoint reading the registry live.
+- The Rogue Subagent Test runs end to end against the saved live chain when the browser holds one, and in mock mode only when it does not: a purchase attempt is denied, an authorised read is allowed, and revoking the root invalidates the whole branch.
+- Attack Lab: all five attack scenarios blocked. Merchant Playground: the live merchant is proven on testnet. Merchant A allowed the procurement agent's dataset read and took a real 1 test CCD payment, finalised on testnet on 2026-12-04, transaction 66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558. Merchant B denied the price comparison agent's purchase with ACTION_NOT_PERMITTED and took no payment.
 
 What is pending, stated honestly:
 - The full live wallet run is partial, not fully verified. The WalletConnect relay does not answer, and the Concordium Browser Wallet extension is officially desktop-only, so the interactive live run cannot complete on a phone through those paths. The metadata and anchors were completed through a seed signer in the dApp instead (testnet demo path, seed stays in the browser only).
