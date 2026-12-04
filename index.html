@@ -768,7 +768,7 @@
             resetToIdle();
             if (msg === 'relay-unreachable') {
               connectBtn.textContent = 'Try again';
-              showBanner('err', 'The WalletConnect relay did not connect.', 'This page needs a live connection to relay.walletconnect.com to create a pairing, and it never came up. Check the phone connection, switch off any VPN or ad blocker for this site, then tap Try again.');
+              showBanner('err', 'The WalletConnect relay did not connect.', 'This page needs a live connection to relay.walletconnect.com to create a pairing, and it never came up. On this phone the relay only connects when Cloudflare WARP is ON, so open the 1.1.1.1 app, switch WARP on, then tap Try again.');
             } else if (msg === 'pairing-timeout') {
               restartRelay(client);
               connectBtn.textContent = 'Try again';
