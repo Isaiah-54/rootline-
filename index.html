@@ -468,6 +468,7 @@
         <p class="section-title">Verify the saved chain</p>
         <div class="stack">
           <button class="btn-quiet" id="verifyChainBtn" type="button">Verify the saved chain on this page</button>
+          <button class="btn-quiet" id="publicVerifyBtn" type="button">Send the saved chain to the public verifier</button>
         </div>
         <p class="hint">
           Local check only. It reads the saved demo chain in this browser — the three
@@ -477,6 +478,18 @@
           run the live demo above, then tap this. It works with no wallet connected.
         </p>
         <div id="verifyResults"></div>
+        <p class="hint">
+          The button above sends the same saved chain to the public verifier at
+          rootline-fawn.vercel.app/api/verify-authority — the hosted endpoint, which
+          reads the registry live and runs the same engine — and shows both decisions
+          here (READ_DATA, then MAKE_PURCHASE, for the price-comparison agent).
+          It sends only the passports (public keys + signatures, which are public
+          data). It sends no seed, no key and no private material, signs nothing,
+          and sends no transaction. It works with no wallet connected and no relay:
+          it is a plain HTTPS POST of public data. If the verifier cannot reach
+          the registry it answers 502 and that is shown here as it is, with no retry.
+        </p>
+        <div id="publicVerifyResults"></div>
         <div class="stack" style="margin-top: 14px;">
           <button class="btn-quiet" id="resignBtn" type="button">Re-sign the root passport with the seed signer</button>
         </div>
@@ -2674,26 +2687,24 @@
           });
         }
 
-        function onVerifyChainClick() {
-          if (!verifyChainBtn || verifyChainBtn.disabled) return;
-          verifyResultsEl.innerHTML = '';
-          var verifyChain = window.ROOTLINE_VERIFY && window.ROOTLINE_VERIFY.verifyChain;
-          if (typeof verifyChain !== 'function') {
-            verifyLine('The verifier bundle did not load. Reload the page and try again.', false);
-            return;
-          }
-          var state = loadRunState();
+        // -- rebuild the saved passports --------------------------------------
+        // Shared by the local verify button and the public-verifier button:
+        // reads the saved run state and rebuilds the full passports, leaf
+        // first (price comparison, research, procurement = the root).
+        // Returns { passports, rootKeyFilled }, or { error, roles } /
+        // { error, role } when the saved chain is missing or malformed.
+        // It sends nothing anywhere; the caller decides what to do with
+        // the passports. It never touches the saved demo agent keys.
+        function buildSavedPassports(state) {
           if (!state || !Array.isArray(state.agents)) {
-            verifyLine('No saved chain in this browser yet. Run the live demo first — the check reads the passports and the root signature it saves.', false);
-            return;
+            return { error: 'NO_STATE' };
           }
           var incomplete = [];
           state.agents.forEach(function (a, i) {
             if (!a || !a.body || !a.fingerprint || !a.signature) incomplete.push(DEMO_AGENTS[i].role);
           });
           if (incomplete.length) {
-            verifyLine('The saved chain is incomplete (' + incomplete.join(', ') + ' missing a passport). Run the live demo again to finish it, then tap this.', false);
-            return;
+            return { error: 'INCOMPLETE', roles: incomplete };
           }
           // Reconstruct the full passports, leaf first: price comparison,
           // research, procurement (the root).
@@ -2731,9 +2742,35 @@
             passports.push(p);
           }
           if (bad) {
-            verifyLine('The saved passport for ' + bad + ' is malformed. Run the live demo again to rebuild it, then tap this.', false);
+            return { error: 'MALFORMED', role: bad };
+          }
+          return { passports: passports, rootKeyFilled: rootKeyFilled };
+        }
+
+        function onVerifyChainClick() {
+          if (!verifyChainBtn || verifyChainBtn.disabled) return;
+          verifyResultsEl.innerHTML = '';
+          var verifyChain = window.ROOTLINE_VERIFY && window.ROOTLINE_VERIFY.verifyChain;
+          if (typeof verifyChain !== 'function') {
+            verifyLine('The verifier bundle did not load. Reload the page and try again.', false);
             return;
           }
+          var state = loadRunState();
+          var built = buildSavedPassports(state);
+          if (built.error === 'NO_STATE') {
+            verifyLine('No saved chain in this browser yet. Run the live demo first — the check reads the passports and the root signature it saves.', false);
+            return;
+          }
+          if (built.error === 'INCOMPLETE') {
+            verifyLine('The saved chain is incomplete (' + built.roles.join(', ') + ' missing a passport). Run the live demo again to finish it, then tap this.', false);
+            return;
+          }
+          if (built.error === 'MALFORMED') {
+            verifyLine('The saved passport for ' + built.role + ' is malformed. Run the live demo again to rebuild it, then tap this.', false);
+            return;
+          }
+          var passports = built.passports;
+          var rootKeyFilled = built.rootKeyFilled;
           var root = passports[passports.length - 1];
           var rootBody = state.agents[0].body;
           var leaf = passports[0];
@@ -2790,6 +2827,98 @@
         }
 
         if (verifyChainBtn) verifyChainBtn.addEventListener('click', onVerifyChainClick);
+
+        // -- send the saved chain to the public verifier --------------------
+        // Same saved chain as the local verify button, but sent to the
+        // hosted public verifier endpoint (rootline-fawn.vercel.app),
+        // which reads the registry live and runs the same engine. Two
+        // POSTs, one per action: READ_DATA, then MAKE_PURCHASE, both for
+        // the leaf agent (price comparison). Plain HTTPS POST of public
+        // data — the passports only (public keys + signatures). It sends
+        // no seed, no key and no private material, signs nothing, sends
+        // no transaction, and needs no wallet and no relay. A 502 is
+        // shown as it is and is never retried.
+        var PUBLIC_VERIFIER_URL = 'https://rootline-fawn.vercel.app/api/verify-authority';
+        var publicVerifyBtn = document.getElementById('publicVerifyBtn');
+        var publicVerifyResultsEl = document.getElementById('publicVerifyResults');
+
+        function publicVerifyLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          publicVerifyResultsEl.appendChild(p);
+          return p;
+        }
+
+        function onPublicVerifyClick() {
+          if (!publicVerifyBtn || publicVerifyBtn.disabled) return;
+          publicVerifyResultsEl.innerHTML = '';
+          var state = loadRunState();
+          var built = buildSavedPassports(state);
+          if (built.error === 'NO_STATE') {
+            publicVerifyLine('No saved chain in this browser yet. Run the live demo first.', false);
+            return;
+          }
+          if (built.error === 'INCOMPLETE') {
+            publicVerifyLine('The saved chain is incomplete (' + built.roles.join(', ') + ' missing a passport). Run the live demo again to finish it, then tap this.', false);
+            return;
+          }
+          if (built.error === 'MALFORMED') {
+            publicVerifyLine('The saved passport for ' + built.role + ' is malformed. Run the live demo again to rebuild it, then tap this.', false);
+            return;
+          }
+          var passports = built.passports;
+          var leaf = passports[0];
+          var leafTokenNumber = state.agents[DEMO_AGENTS.length - 1].tokenNumber;
+          var agent = { registryContract: { index: 12802, subindex: 0 }, tokenId: leaf.agent.tokenId };
+          publicVerifyBtn.disabled = true;
+          publicVerifyBtn.textContent = 'Sending…';
+          publicVerifyLine('Chain: ' + passports.map(function (pp, j) {
+            return pp.passportId + ' (' + DEMO_AGENTS[DEMO_AGENTS.length - 1 - j].role + ', token ' + state.agents[DEMO_AGENTS.length - 1 - j].tokenNumber + ')';
+          }).join(' → ') + ' — sending to the public verifier.', null);
+          publicVerifyLine('Sending only the passports (public keys + signatures). No seed, no key, no private material. Signing nothing, sending no transaction, no wallet needed.', null);
+
+          function postOne(action) {
+            return fetch(PUBLIC_VERIFIER_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ agent: agent, action: action, passports: passports })
+            }).then(function (res) {
+              return res.text().then(function (text) {
+                var body = null;
+                try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+                if (res.status === 200 && body && typeof body.decision === 'string') {
+                  var ok = action === 'READ_DATA'
+                    ? body.decision === 'ALLOW'
+                    : (body.decision === 'DENY' && body.reason === 'ACTION_NOT_PERMITTED');
+                  publicVerifyLine(action + ' by price comparison (token ' + leafTokenNumber + '): HTTP ' + res.status + ' — ' + body.decision + (body.decision === 'DENY' ? ' — ' + body.reason : '') + '. ' + (body.explanation || ''), ok);
+                } else {
+                  var detail = body && body.error
+                    ? body.error + (body.explanation ? ': ' + body.explanation : '')
+                    : text;
+                  publicVerifyLine(action + ': HTTP ' + res.status + ' — ' + detail, false);
+                  if (res.status === 502) {
+                    publicVerifyLine('The public verifier could not reach the registry, so it made no decision — this is the verifier failing closed, not a DENY. Nothing was retried. Try again later.', false);
+                  }
+                }
+              });
+            }).catch(function (e) {
+              publicVerifyLine(action + ': the request did not reach the verifier — ' + (e && e.message ? e.message : String(e)), false);
+            });
+          }
+
+          postOne('READ_DATA').then(function () {
+            return postOne('MAKE_PURCHASE');
+          }).then(function () {
+            publicVerifyLine('Done. These answers came from the public verifier endpoint, reading the registry live — not from this page.', null);
+            publicVerifyBtn.disabled = false;
+            publicVerifyBtn.textContent = 'Send the saved chain to the public verifier';
+          });
+        }
+
+        if (publicVerifyBtn) publicVerifyBtn.addEventListener('click', onPublicVerifyClick);
 
         // -- re-sign the root passport --------------------------------------
         // The saved root passport was signed by the wallet, and the wallet
