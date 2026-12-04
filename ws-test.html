@@ -10,7 +10,8 @@
 <h1>ROOTLINE relay diagnostic</h1>
 <p>Tests whether this browser can reach the WalletConnect relay. No wallet is connected by this page.</p>
 <div class="row" id="t1"><b>1. Control WebSocket (echo.websocket.org)</b><br><span class="pend">testing…</span></div>
-<div class="row" id="t2"><b>2. Raw WebSocket to relay.walletconnect.com</b><br><span class="pend">testing…</span></div>
+<div class="row" id="t2"><b>2. Raw WebSocket to relay.walletconnect.org (the real relay)</b><br><span class="pend">testing…</span></div>
+<div class="row" id="t2b"><b>2b. Raw WebSocket to relay.walletconnect.com (for comparison)</b><br><span class="pend">testing…</span></div>
 <div class="row" id="t3"><b>3. SignClient with the ROOTLINE project ID</b><br><span class="pend">testing…</span></div>
 <pre id="log"></pre>
 <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
@@ -33,7 +34,8 @@ function rawWs(url, id, label){
 async function run(){
   log('Started ' + new Date().toISOString());
   await rawWs('wss://echo.websocket.org', 't1', 'control');
-  await rawWs('wss://relay.walletconnect.com', 't2', 'relay raw');
+  await rawWs('wss://relay.walletconnect.org', 't2', 'relay org');
+  await rawWs('wss://relay.walletconnect.com', 't2b', 'relay com');
   try {
     var ns = window['@walletconnect/sign-client'];
     var SC = (ns && ns.SignClient) || window.SignClient;
