@@ -617,19 +617,27 @@
             return;
           }
           // The extension injects window.concordium a moment after load.
-          // Listen once for its ready event, and re-check after a delay.
+          // Listen once for its ready event, and keep checking for up to
+          // 30 seconds: after a cold start (for example after a force
+          // stop) the extension can take much longer than a few seconds
+          // to inject.
           window.addEventListener('concordium#initialized', function () {
             connectBwBtn.style.display = '';
             bwHint.style.display = '';
             setRelayLine('not needed when you use Connect Browser Wallet');
           }, { once: true });
-          setTimeout(function () {
+          var tries = 0;
+          var poll = setInterval(function () {
+            tries++;
             if (window.concordium && typeof window.concordium.connect === 'function') {
+              clearInterval(poll);
               connectBwBtn.style.display = '';
               bwHint.style.display = '';
               setRelayLine('not needed when you use Connect Browser Wallet');
+            } else if (tries >= 60) {
+              clearInterval(poll);
             }
-          }, 3000);
+          }, 500);
         }
 
         function drawQr(text) {
