@@ -277,11 +277,13 @@
       <p class="brand">ROOTLINE</p>
       <h1>Connect the wallet</h1>
       <p class="lede">
-        This page connects <strong>directly</strong> to the Concordium Wallet app — no pairing
+        This page connects <strong>directly</strong> to the Concordium Wallet — no pairing
         codes to copy, no run page to dig through. Tap the button, the wallet opens, approve the
         connection there, and this page picks it up. Once connected, a <strong>Run the live
-        demo</strong> button appears below: it uses this same session to register the three
-        ROOTLINE demo agents on testnet, no new pairing needed.
+        demo</strong> button appears below: it uses this same connection to register the three
+        ROOTLINE demo agents on testnet, no new pairing needed. If the Concordium Browser Wallet
+        extension is in this browser, use <strong>Connect Browser Wallet</strong> instead — it
+        connects directly with no relay and no pairing code.
       </p>
 
       <div class="banner" id="banner" role="status"></div>
@@ -296,6 +298,11 @@
         <p class="relay-line" id="relayLine">WalletConnect relay: not checked yet</p>
 
         <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
+        <button class="btn-primary" id="connectBwBtn" type="button" style="display: none; margin-top: 10px;">Connect Browser Wallet</button>
+        <p class="hint" id="bwHint" style="display: none;">
+          The Concordium Browser Wallet extension was found in this browser. Use it to connect
+          directly, with no relay and no pairing code.
+        </p>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
           account. Best opened in <strong>Chrome</strong> on the phone — the button hands over to
@@ -340,13 +347,13 @@
           <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
           testnet Agent Registry (contract 12802), sets each agent's role and passport
           fingerprint as on-chain metadata, and asks the wallet to sign the human root
-          passport. It runs over the wallet session above — <strong>no new pairing</strong>.
+          passport. It runs over the wallet connection above — <strong>no new pairing</strong>.
           The run does <strong>not</strong> send separate RegisterData anchor transactions:
-          this wallet cannot send that transaction type over WalletConnect, so the run leaves
-          the anchors out. Each passport fingerprint is already on chain as token metadata
-          from the link step. The procurement anchor was sent afterwards by the facilitator
-          account and is on chain now; the research and price comparison anchors are still
-          pending because their fingerprints live only in this browser tab.
+          the anchors are sent afterwards by the facilitator account instead. Each passport
+          fingerprint is already on chain as token metadata from the link step. The procurement
+          anchor was sent afterwards by the facilitator account and is on chain now; the
+          research and price comparison anchors are still pending because their fingerprints
+          live only in the original browser tab.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
@@ -371,10 +378,10 @@
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
-          <li><strong>Tap Connect Wallet.</strong> This page creates a fresh WalletConnect pairing and opens the Concordium Wallet app with it.</li>
+          <li><strong>Tap Connect Wallet</strong> for the wallet app, or <strong>Connect Browser Wallet</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code.</li>
           <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve.</li>
-          <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one.</li>
-          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet app as they come up.</li>
+          <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The WalletConnect pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one. The Browser Wallet has no pairing code to expire.</li>
+          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet as they come up.</li>
         </ol>
       </section>
 
@@ -388,6 +395,7 @@
          Both are best-effort: if a CDN fails, the page still renders and the
          connect button reports the problem instead of going blank. -->
     <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
+    <script src="https://unpkg.com/@concordium/browser-wallet-api-helpers@3.3.0/lib/concordiumHelpers.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
     <script>
       (function () {
@@ -403,6 +411,8 @@
         var PAIRING_TTL_SECONDS = 300; // pairing proposal lives ~5 minutes on the relay
 
         var connectBtn = document.getElementById('connectBtn');
+        var connectBwBtn = document.getElementById('connectBwBtn');
+        var bwHint = document.getElementById('bwHint');
         var disconnectBtn = document.getElementById('disconnectBtn');
         var copyBtn = document.getElementById('copyBtn');
         var copyAccountBtn = document.getElementById('copyAccountBtn');
@@ -432,6 +442,15 @@
         var currentUri = null;
         var countdownTimer = null;
         var attemptSeq = 0;
+
+        // Browser Wallet (extension) connection. This path talks straight
+        // to the Concordium Browser Wallet extension in this browser and
+        // needs no WalletConnect relay and no pairing code. It is the
+        // way in when the relay is unreachable.
+        var bwProvider = null;
+        var bwAccount = null;
+        var walletKind = null; // 'wc' for WalletConnect, 'bw' for Browser Wallet
+        var BW_UPDATE_TYPE = 2; // AccountTransactionType.Update
 
         function log(msg) {
           var time = new Date().toLocaleTimeString([], { hour12: false });
@@ -513,6 +532,7 @@
 
         function adoptSession(s) {
           session = s;
+          walletKind = 'wc';
           var account = accountFromSession(s);
           stopCountdown();
           fallbackPanel.classList.remove('show');
@@ -522,6 +542,76 @@
           accountBox.textContent = account || '(account not reported)';
           setStatus('on', 'Connected');
           log('Session active' + (account ? ' for account ' + account : '') + '.');
+        }
+
+        // --- Browser Wallet (extension) --------------------------------------
+        // Talks straight to the Concordium Browser Wallet extension in this
+        // browser. No WalletConnect relay, no pairing code, no QR code.
+        // The extension injects window.concordium; the helpers library
+        // waits for it (it appears after the extension loads).
+
+        function adoptBrowserWallet(account) {
+          bwAccount = account;
+          walletKind = 'bw';
+          stopCountdown();
+          fallbackPanel.classList.remove('show');
+          connectPanel.style.display = 'none';
+          connectedPanel.classList.add('show');
+          runPanel.classList.add('show');
+          accountBox.textContent = account;
+          setStatus('on', 'Connected (Browser Wallet)');
+          setRelayLine('not needed, Browser Wallet talks straight to the page');
+          log('Browser Wallet connected for account ' + account + '.');
+        }
+
+        function onBrowserWalletClick() {
+          hideBanner();
+          connectBwBtn.disabled = true;
+          connectBwBtn.textContent = 'Connecting…';
+          setStatus('', 'Connecting to Browser Wallet…');
+          var detect = (window.concordiumHelpers && window.concordiumHelpers.detectConcordiumProvider)
+            ? window.concordiumHelpers.detectConcordiumProvider(10000)
+            : Promise.resolve(window.concordium || null);
+          detect.then(function (provider) {
+            if (!provider || typeof provider.connect !== 'function') {
+              throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import the root account, then reload this page.');
+            }
+            bwProvider = provider;
+            return provider.connect();
+          }).then(function (account) {
+            if (typeof account !== 'string' || !account) {
+              throw new Error('the Browser Wallet did not report an account. Open the extension, select the root account, then try again.');
+            }
+            adoptBrowserWallet(account);
+          }).catch(function (err) {
+            var msg = (err && err.message) ? err.message : String(err);
+            log('Browser Wallet connection failed: ' + msg);
+            showBanner('err', 'Browser Wallet did not connect.', msg);
+            setStatus('', 'Not connected');
+            connectBwBtn.disabled = false;
+            connectBwBtn.textContent = 'Connect Browser Wallet';
+          });
+        }
+
+        function detectBrowserWallet() {
+          var found = !!(window.concordium && typeof window.concordium.connect === 'function');
+          if (found) {
+            connectBwBtn.style.display = '';
+            bwHint.style.display = '';
+            return;
+          }
+          // The extension injects window.concordium a moment after load.
+          // Listen once for its ready event, and re-check after a delay.
+          window.addEventListener('concordium#initialized', function () {
+            connectBwBtn.style.display = '';
+            bwHint.style.display = '';
+          }, { once: true });
+          setTimeout(function () {
+            if (window.concordium && typeof window.concordium.connect === 'function') {
+              connectBwBtn.style.display = '';
+              bwHint.style.display = '';
+            }
+          }, 3000);
         }
 
         function drawQr(text) {
@@ -808,18 +898,24 @@
 
         connectBtn.addEventListener('click', onConnectClick);
 
+        connectBwBtn.addEventListener('click', onBrowserWalletClick);
+        detectBrowserWallet();
+
         copyBtn.addEventListener('click', function () {
           if (currentUri) copyText(currentUri, copyBtn, 'Copied');
         });
 
         copyAccountBtn.addEventListener('click', function () {
-          var account = accountFromSession(session || {});
+          var account = walletKind === 'bw' ? bwAccount : accountFromSession(session || {});
           if (account) copyText(account, copyAccountBtn, 'Copied');
         });
 
         disconnectBtn.addEventListener('click', function () {
           var s = session;
           session = null;
+          bwProvider = null;
+          bwAccount = null;
+          walletKind = null;
           connectedPanel.classList.remove('show');
           runPanel.classList.remove('show');
           runStepsWrap.classList.remove('show');
@@ -837,16 +933,15 @@
         });
 
         // --- Live run -------------------------------------------------------
-        // The ROOTLINE stage-3 demo, run over the already-connected session:
+        // The ROOTLINE stage-3 demo, run over the already-connected wallet:
         // 3x CIS-8004.register, 6x CIS-8004.setMetadata and 1x sign_message
         // for the root passport — 10 wallet approvals, with payloads built
         // byte-for-byte the same way as
         // scripts/register-demo-agents-wallet.ts (cross-checked against the
         // project code). The script's RegisterData anchors are NOT sent:
-        // the wallet does not support that transaction type over
-        // WalletConnect, so they can never succeed from here. The passport
-        // fingerprints are already on chain as token metadata from the
-        // link steps, so nothing is lost. No new pairing is created here.
+        // they are sent afterwards by the facilitator account instead.
+        // The passport fingerprints are already on chain as token metadata
+        // from the link steps, so nothing is lost. No new pairing is created here.
 
         var EXPECTED_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
         var INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
@@ -1307,7 +1402,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run because this wallet cannot send them: it does not support the RegisterData transaction type over WalletConnect. Each passport fingerprint is already on chain as token metadata from the link step. The procurement anchor was sent afterwards by the facilitator account and is on chain now. The research and price comparison anchors are still pending.';
+        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. The procurement anchor was sent afterwards by the facilitator account and is on chain now. The research and price comparison anchors are still pending.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -1339,10 +1434,53 @@
           };
         }
 
+        // -- wallet dispatch -------------------------------------------------
+        // The run speaks to whichever wallet is connected. WalletConnect
+        // sends a sign_and_send_transaction request over the relay; the
+        // Browser Wallet takes the same contract payload as a plain object
+        // and returns the transaction hash directly. The payload object is
+        // the JSON inside updateParams().payload, so both paths build it
+        // byte-for-byte the same way.
+
+        function walletSendTx(params) {
+          if (walletKind === 'bw') {
+            if (!bwProvider || !bwAccount) {
+              return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
+            }
+            var payloadObj;
+            try {
+              payloadObj = JSON.parse(params.payload);
+            } catch (e) {
+              return Promise.reject(new Error('the transaction payload could not be read'));
+            }
+            return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, payloadObj).then(function (hash) {
+              if (typeof hash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(hash)) {
+                throw new Error('the Browser Wallet returned an unexpected result for this transaction');
+              }
+              return { hash: hash.toLowerCase() };
+            });
+          }
+          return wcRequest('sign_and_send_transaction', params);
+        }
+
+        function walletSignMessage(message) {
+          if (walletKind === 'bw') {
+            if (!bwProvider || !bwAccount) {
+              return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
+            }
+            return bwProvider.signMessage(message).then(function (result) {
+              return RL.normalizeSignMessageResult(result);
+            });
+          }
+          return wcRequest('sign_message', { message: message }).then(function (result) {
+            return RL.normalizeSignMessageResult(result);
+          });
+        }
+
         function sendTxStep(step, params) {
           step.active();
           var hash = null;
-          return wcRequest('sign_and_send_transaction', params).then(function (result) {
+          return walletSendTx(params).then(function (result) {
             var h = result && result.hash;
             if (typeof h !== 'string' || !/^[0-9a-fA-F]{64}$/.test(h)) {
               throw new Error('the wallet returned an unexpected result for this transaction');
@@ -1518,7 +1656,20 @@
                     assigned.add(savedAgent.tokenNumber);
                   }
                 });
-                var reusableQueue = scan.reusable.filter(function (n) { return !assigned.has(n); });
+                var reusableQueue = scan.reusable.filter(function (n) {
+                  // Only reuse a token this browser created (it is in the
+                  // saved run state). A token from another browser's run
+                  // cannot be reused here: this browser does not hold its
+                  // agent keys or passports, so a reused token would get a
+                  // mismatched role and a passport from a different chain.
+                  // In a fresh browser the queue stays empty and the run
+                  // registers fresh tokens instead.
+                  if (!resumed) return false;
+                  var inSavedState = state.agents.some(function (a) {
+                    return a.tokenNumber === n;
+                  });
+                  return inSavedState && !assigned.has(n);
+                });
 
                 // Pass 1: register the three agents (or reuse unlinked tokens).
                 var pass1 = Promise.resolve();
@@ -1651,10 +1802,7 @@
                           if (parent === null) {
                             var signStep = addStep('Sign the root passport in the wallet');
                             signStep.active();
-                            signaturePromise = wcRequest('sign_message', {
-                              message: RL.canonicalText(body)
-                            }).then(function (result) {
-                              var sigHex = RL.normalizeSignMessageResult(result);
+                            signaturePromise = walletSignMessage(RL.canonicalText(body)).then(function (sigHex) {
                               signStep.done('signed');
                               log('Root passport signed by the wallet.');
                               // The signing key stays in the wallet; the script
@@ -1839,13 +1987,14 @@
         function onRunClick() {
           if (runInProgress) return;
           hideBanner();
-          if (!session || !client) {
-            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that session, with no new pairing.');
+          var connected = (walletKind === 'bw' && bwAccount) || (walletKind === 'wc' && session && client);
+          if (!connected) {
+            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that connection, with no new pairing. Use Connect Wallet for the wallet app, or Connect Browser Wallet for the extension.');
             return;
           }
-          var account = accountFromSession(session);
+          var account = walletKind === 'bw' ? bwAccount : accountFromSession(session);
           if (!account) {
-            showBanner('err', 'No account on this session.', 'The connected session did not report an account. Disconnect and connect again.');
+            showBanner('err', 'No account on this connection.', 'The connected wallet did not report an account. Disconnect and connect again.');
             return;
           }
           if (account !== EXPECTED_ACCOUNT) {
@@ -1859,7 +2008,8 @@
           runStepsEl.innerHTML = '';
           runResultsEl.innerHTML = '';
           runStepsWrap.classList.add('show');
-          ensureClient().then(function () {
+          var ready = walletKind === 'bw' ? Promise.resolve() : ensureClient();
+          ready.then(function () {
             return runLiveDemo(account);
           }).then(function (result) {
             runBtn.textContent = 'Run the live demo';
@@ -1867,7 +2017,7 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors because this wallet cannot send that transaction type over WalletConnect. The procurement anchor was sent afterwards by the facilitator account and is on chain now; the research and price comparison anchors are still pending. The full record is below.');
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. The procurement anchor was sent afterwards by the facilitator account and is on chain now; the research and price comparison anchors are still pending. The full record is below.');
               log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. Procurement anchor sent afterwards by the facilitator.');
               renderResults(result);
             }
