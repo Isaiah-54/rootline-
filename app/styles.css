@@ -338,4 +338,29 @@
       }
       .check-list li:first-child { border-top: none; }
       .check-list .badge { flex: none; }
+
+      /* Desktop layout: wide screens use the width. Everything in this
+         block lives inside min-width 1024px, so the mobile layout below
+         that width does not change at all. */
+      @media (min-width: 1024px) {
+        main { max-width: 1120px; padding: 40px 32px 80px; }
+        .header-inner { max-width: 1120px; padding: 12px 32px; }
+        .footer-inner { max-width: 1120px; padding: 28px 32px 36px; }
+        .site-header nav a { padding: 8px 9px; }
+        h1 { font-size: 40px; }
+        .panel { padding: 24px 28px; }
+        /* The three live agent cards sit side by side. */
+        #agentCards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+        #agentCards .agent-card { margin: 0; min-width: 0; }
+        #liveAgents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+        #liveAgents .agent-card { margin: 0; min-width: 0; }
+        #liveAgents > p { grid-column: 1 / -1; }
+        /* Dashboard root facts in two columns. The human root address
+           is long, so its row spans both columns and stays on one line. */
+        #rootKv { grid-template-columns: 1fr 1fr; column-gap: 32px; }
+        #rootKv .row:first-child { grid-column: 1 / -1; }
+        /* Buttons size to their content instead of stretching full width.
+           Buttons inside a grid (.cta-row, .stack) still fill their cell. */
+        button, .btn { width: auto; }
+      }
     
