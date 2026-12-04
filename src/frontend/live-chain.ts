@@ -11,7 +11,7 @@
  * never signs anything.
  */
 import type { ChainFacts } from '../engine/verify.js';
-import type { Passport } from '../passport/types.js';
+import type { Passport, TokenAddress } from '../passport/types.js';
 import type { LiveAnchor } from './live-agents.js';
 
 /** Facilitator account that sent the RegisterData anchors. */
@@ -269,5 +269,27 @@ export function liveFactsFor(
     rootAccountKeys: [...rootAccountKeys],
     revocationDataAsOf: new Date().toISOString(),
     rootAgentOwner: ROOT_PRINCIPAL,
+  };
+}
+
+/**
+ * Which live chain each merchant verifies. Merchant A (Northlight Data,
+ * READ_DATA) uses the procurement agent as its leaf, alone: the
+ * procurement passport is the root of the saved chain (its parent is
+ * the human principal, not another passport), it permits READ_DATA and
+ * carries no spend cap, so a 1 test CCD read is allowed. Merchant B
+ * (Meridian Intel, MAKE_PURCHASE) keeps the price comparison agent
+ * with the full saved chain, so the purchase is denied with
+ * ACTION_NOT_PERMITTED.
+ */
+export interface LiveMerchantChains {
+  merchantA: { agent: TokenAddress; passports: Passport[] };
+  merchantB: { agent: TokenAddress; passports: Passport[] };
+}
+
+export function liveMerchantChains(chain: SavedLiveChain): LiveMerchantChains {
+  return {
+    merchantA: { agent: chain.root.agent, passports: [chain.root] },
+    merchantB: { agent: chain.price.agent, passports: chain.passports },
   };
 }

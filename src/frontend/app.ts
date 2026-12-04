@@ -40,6 +40,7 @@ import {
   RUN_STATE_KEY,
   ROOT_PRINCIPAL,
   liveFactsFor,
+  liveMerchantChains,
   parseSavedLiveChain,
   type SavedChainLoad,
   type SavedLiveChain,
@@ -1804,6 +1805,10 @@ async function runMerchants(): Promise<void> {
     // LIVE mode: the saved live chain from the live run. Both merchants
     // call the live merchant endpoint, which verifies against the real
     // registry and, on ALLOW, takes a real 1 test CCD payment on testnet.
+    // Merchant A verifies the procurement agent alone (it is the root
+    // passport, permits READ_DATA and has no spend cap), so the read is
+    // allowed and paid. Merchant B verifies the price comparison agent
+    // with the full saved chain, so the purchase is denied.
     merchRunCount += 1;
     const runLabel = `Run #${merchRunCount} · ${time} WAT · LIVE on Concordium testnet via /api/merchant-pay.`;
     el<HTMLElement>('merchResultA').innerHTML =
@@ -1811,9 +1816,10 @@ async function runMerchants(): Promise<void> {
     el<HTMLElement>('merchResultB').innerHTML =
       '<p class="small">Live mode: asking the merchant endpoint to verify on testnet.</p>';
     try {
+      const chains = liveMerchantChains(saved.chain);
       const [readCall, buyCall] = await Promise.all([
-        postMerchantPay(saved.chain.price.agent, 'READ_DATA', saved.chain.passports),
-        postMerchantPay(saved.chain.price.agent, 'MAKE_PURCHASE', saved.chain.passports),
+        postMerchantPay(chains.merchantA.agent, 'READ_DATA', chains.merchantA.passports),
+        postMerchantPay(chains.merchantB.agent, 'MAKE_PURCHASE', chains.merchantB.passports),
       ]);
       renderLiveMerchant('merchResultA', 'Northlight Data', 'READ_DATA', readCall, runLabel);
       renderLiveMerchant('merchResultB', 'Meridian Intel', 'MAKE_PURCHASE', buyCall, runLabel);
