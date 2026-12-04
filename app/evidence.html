@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Judges evidence · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="evidence">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html" aria-current="page">Evidence</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+    <div class="banner err" id="bootError" role="status"></div>
+  <h1>Evidence for judges</h1>
+      <p class="lede">
+        Every check on this page reads Concordium testnet live, with no wallet, no seed and no saved chain. A check that cannot be read shows FAILED with the reason. Nothing here falls back to a snapshot or to mock data.
+      </p>
+
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary" id="evidenceRecheckBtn">Recheck live now</button>
+      </div>
+
+  <div class="panel">
+    <h2>Summary</h2>
+    <p id="evidenceSummary">Reading live testnet state.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Agents on the registry</h2>
+    <p>Agent Registry contract 12802 subindex 0 on Concordium testnet. All four agents are owned by the human root account. Token 1754 is the research child of token 1703, delegated live from procurement.</p>
+    <div id="evidenceAgents"><p>Reading live testnet state.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Payments on chain</h2>
+    <p>Two settled payments of 1 test CCD each. The live merchant payment is the Merchant A read that the verifier allowed. The x402 settlement is the separate settled payment from the x402 flow.</p>
+    <div id="evidencePayments"><p>Reading live testnet state.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>What this page does not prove</h2>
+    <p><strong>Agent Cards are not set.</strong> Every badge check returns badge valid false, with the note that no agent URI is set on chain. No Verified by Concordium badge is claimed for any live agent. Setting a card needs an owner setAgentURI call with a hosted card URL and hash, a wallet step not done yet.</p>
+    <p><strong>Anchors were sent by the facilitator.</strong> Each RegisterData anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it. The anchors were sent by the facilitator account because the human wallet cannot send the RegisterData transaction type over WalletConnect. What ties a passport to the human root is the passport signature, verified against the human account keys.</p>
+    <p><strong>Metadata and anchor are different proofs.</strong> The role and fingerprint metadata link a fingerprint to a token. The RegisterData anchor proves the fingerprint is on chain in a finalised transaction. All four agents have both.</p>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

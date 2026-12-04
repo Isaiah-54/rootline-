@@ -48,6 +48,21 @@ import {
   type SavedChainLoad,
   type SavedLiveChain,
 } from './live-chain.js';
+import {
+  EVIDENCE_AGENTS,
+  EVIDENCE_MCP_URL,
+  MERCHANT_PAYMENT_TX,
+  evidenceAgentCardHtml,
+  evidencePaymentCardHtml,
+  evidenceSummaryHtml,
+  metadataFromHistory,
+  parseBadgeCheckResponse,
+  parseRegistryResponse,
+  parseSubmissionStatus,
+  type EvidenceAgentRecord,
+  type EvidenceAgentResult,
+  type EvidencePayment,
+} from './evidence.js';
 import type {
   Passport,
   Permission,
@@ -1009,6 +1024,231 @@ function renderX402(): void {
     <div class="row"><span class="k">Pay to</span><span class="v mono">${esc(ROOT_PRINCIPAL)}</span></div>
     <div class="row"><span class="k">Fee payer</span><span class="v mono">${esc(FACILITATOR_ADDRESS)}</span></div>
     <div class="row"><span class="k">Max timeout</span><span class="v">600 seconds</span></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Judges evidence page: every check reads Concordium testnet live, with
+// no wallet, no seed and no saved chain. Each row fetches on its own:
+// one failed fetch fails only its own row, never the whole page, and
+// nothing falls back to the snapshot or to mock data. The metadata row
+// is the one exception: when the live history does not answer, the row
+// shows the values from the on chain record, labelled Record.
+// ---------------------------------------------------------------------------
+
+/** Plain error text for a failed live fetch, shown in the failed row. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function fetchEvidenceAgent(record: EvidenceAgentRecord): Promise<EvidenceAgentResult> {
+  const [registry, metadata, badge, anchor] = await Promise.all([
+    (async (): Promise<EvidenceAgentResult['registry']> => {
+      try {
+        const data = await fetchJson(
+          `${INDEXER_URL}/agents/${record.tokenId}?network=testnet`,
+        );
+        const parsed = parseRegistryResponse(data);
+        if (!parsed.ok) {
+          return { status: 'failed', owner: null, agentStatus: null, agentUri: null, registeredAt: null, error: parsed.error };
+        }
+        if (parsed.value.owner !== ROOT_PRINCIPAL) {
+          return { status: 'failed', owner: parsed.value.owner, agentStatus: parsed.value.agentStatus, agentUri: parsed.value.agentUri, registeredAt: parsed.value.registeredAt, error: 'The registry owner does not match the human root account.' };
+        }
+        return { status: 'live', ...parsed.value, error: null };
+      } catch (error) {
+        return { status: 'failed', owner: null, agentStatus: null, agentUri: null, registeredAt: null, error: errorMessage(error) };
+      }
+    })(),
+    (async (): Promise<EvidenceAgentResult['metadata']> => {
+      const recordFallback = (error: string): EvidenceAgentResult['metadata'] => ({
+        status: 'record',
+        role: record.role,
+        fingerprint: record.fingerprint,
+        roleTx: record.roleTx,
+        fingerprintTx: record.fingerprintTx,
+        mismatch: false,
+        error,
+      });
+      try {
+        const data = await fetchJson(
+          `${INDEXER_URL}/agents/${record.tokenId}/history?network=testnet`,
+        );
+        const found = metadataFromHistory(data);
+        if (found.role === null || found.fingerprint === null) {
+          return recordFallback('The live history did not carry both metadata entries.');
+        }
+        if (
+          found.fingerprint.toLowerCase() !== record.fingerprint.toLowerCase() ||
+          found.role.toLowerCase() !== record.role.toLowerCase()
+        ) {
+          return {
+            status: 'failed',
+            role: found.role,
+            fingerprint: found.fingerprint,
+            roleTx: found.roleTx,
+            fingerprintTx: found.fingerprintTx,
+            mismatch: true,
+            error: 'The live metadata does not match the on chain record.',
+          };
+        }
+        return {
+          status: 'live',
+          role: found.role,
+          fingerprint: found.fingerprint,
+          roleTx: found.roleTx,
+          fingerprintTx: found.fingerprintTx,
+          mismatch: false,
+          error: null,
+        };
+      } catch (error) {
+        return recordFallback(errorMessage(error));
+      }
+    })(),
+    (async (): Promise<EvidenceAgentResult['badge']> => {
+      try {
+        const data = await fetchJson(
+          `${EVIDENCE_MCP_URL}/v1/check-badge/${record.badge}?network=testnet`,
+        );
+        const parsed = parseBadgeCheckResponse(data);
+        if (!parsed.ok) {
+          return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: parsed.error };
+        }
+        if (parsed.value.owner !== ROOT_PRINCIPAL) {
+          return { status: 'failed', badgeValid: parsed.value.badgeValid, agentUri: parsed.value.agentUri, owner: parsed.value.owner, agentStatus: parsed.value.agentStatus, issues: parsed.value.issues, error: 'The badge check owner does not match the human root account.' };
+        }
+        return { status: 'live', ...parsed.value, error: null };
+      } catch (error) {
+        return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: errorMessage(error) };
+      }
+    })(),
+    (async (): Promise<EvidenceAgentResult['anchor']> => {
+      const failed = (error: string, value?: { txStatus: string | null; outcome: string | null; blockHash: string | null; sender: string | null; costMicroCcd: string | null; payloadPassportId: string | null; payloadFingerprint: string | null }): EvidenceAgentResult['anchor'] => ({
+        status: 'failed',
+        txStatus: value?.txStatus ?? null,
+        outcome: value?.outcome ?? null,
+        blockHash: value?.blockHash ?? null,
+        sender: value?.sender ?? null,
+        costMicroCcd: value?.costMicroCcd ?? null,
+        payloadPassportId: value?.payloadPassportId ?? null,
+        payloadFingerprint: value?.payloadFingerprint ?? null,
+        error,
+      });
+      try {
+        const data = await fetchJson(
+          `${WALLET_PROXY_URL}/v0/submissionStatus/${record.anchorTx}`,
+        );
+        const parsed = parseSubmissionStatus(data);
+        if (!parsed.ok) return failed(parsed.error);
+        const value = parsed.value;
+        if (value.txStatus !== 'finalized' || value.outcome !== 'success') {
+          return failed(`The anchor transaction is ${value.txStatus} with outcome ${value.outcome ?? 'unknown'}, not finalised with success.`, value);
+        }
+        if (value.sender !== FACILITATOR_ADDRESS) {
+          return failed('The anchor sender is not the facilitator account.', value);
+        }
+        if (
+          value.payloadFingerprint !== null &&
+          value.payloadFingerprint.toLowerCase() !== record.fingerprint.toLowerCase()
+        ) {
+          return failed('The anchor payload fingerprint does not match the metadata fingerprint.', value);
+        }
+        if (
+          value.payloadPassportId !== null &&
+          value.payloadPassportId !== record.passportId
+        ) {
+          return failed('The anchor payload passport does not match the agent passport.', value);
+        }
+        return { status: 'live', ...value, error: null };
+      } catch (error) {
+        return failed(errorMessage(error));
+      }
+    })(),
+  ]);
+  return { record, registry, metadata, badge, anchor };
+}
+
+async function fetchEvidencePayment(kind: 'merchant' | 'x402'): Promise<EvidencePayment> {
+  const txHash = kind === 'merchant' ? MERCHANT_PAYMENT_TX : PAYMENT_TX;
+  const label = kind === 'merchant' ? 'Live merchant payment' : 'x402 settlement';
+  const note =
+    kind === 'merchant'
+      ? 'Merchant A allowed the read and took 1 test CCD on Concordium testnet.'
+      : 'The x402 payment of 1 test CCD settled on Concordium testnet.';
+  const failed = (error: string): EvidencePayment => ({
+    kind,
+    label,
+    note,
+    txHash,
+    status: 'failed',
+    txStatus: null,
+    outcome: null,
+    amountMicroCcd: null,
+    sender: null,
+    sponsor: null,
+    sponsorCostMicroCcd: null,
+    to: null,
+    blockHash: null,
+    error,
+  });
+  try {
+    const data = await fetchJson(`${WALLET_PROXY_URL}/v0/submissionStatus/${txHash}`);
+    const parsed = parseSubmissionStatus(data);
+    if (!parsed.ok) return failed(parsed.error);
+    const value = parsed.value;
+    if (value.txStatus !== 'finalized' || value.outcome !== 'success') {
+      return failed(
+        `The payment transaction is ${value.txStatus} with outcome ${value.outcome ?? 'unknown'}, not finalised with success.`,
+      );
+    }
+    return {
+      kind,
+      label,
+      note,
+      txHash,
+      status: 'live',
+      txStatus: value.txStatus,
+      outcome: value.outcome,
+      amountMicroCcd: value.amountMicroCcd,
+      sender: value.sender,
+      sponsor: value.sponsor,
+      sponsorCostMicroCcd: value.sponsorCostMicroCcd,
+      to: value.to,
+      blockHash: value.blockHash,
+      error: null,
+    };
+  } catch (error) {
+    return failed(errorMessage(error));
+  }
+}
+
+async function renderEvidence(): Promise<void> {
+  const summary = el<HTMLElement>('evidenceSummary');
+  const agents = el<HTMLElement>('evidenceAgents');
+  const payments = el<HTMLElement>('evidencePayments');
+  summary.textContent = 'Reading live testnet state.';
+  agents.innerHTML = '<p>Reading live testnet state.</p>';
+  payments.innerHTML = '<p>Reading live testnet state.</p>';
+  const agentResults = await Promise.all(EVIDENCE_AGENTS.map(fetchEvidenceAgent));
+  const paymentResults = await Promise.all([
+    fetchEvidencePayment('merchant'),
+    fetchEvidencePayment('x402'),
+  ]);
+  summary.textContent = evidenceSummaryHtml(
+    agentResults,
+    paymentResults,
+    new Date().toISOString(),
+  );
+  agents.innerHTML = agentResults.map((result) => evidenceAgentCardHtml(result)).join('');
+  payments.innerHTML = paymentResults
+    .map((payment) => evidencePaymentCardHtml(payment))
+    .join('');
+}
+
+function initEvidence(): void {
+  el<HTMLButtonElement>('evidenceRecheckBtn').addEventListener('click', () => {
+    void renderEvidence();
+  });
+  void renderEvidence();
 }
 
 // ---------------------------------------------------------------------------
@@ -2296,6 +2536,7 @@ function boot(): void {
     }
     if (page === 'attack-lab') initAttackLab();
     if (page === 'merchants') initMerchants();
+    if (page === 'evidence') initEvidence();
   } catch (error) {
     const banner = el<HTMLElement>('bootError');
     banner.classList.add('show');

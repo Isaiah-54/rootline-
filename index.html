@@ -549,6 +549,84 @@
         </p>
       </section>
 
+      <section class="panel" id="agentCardPanel">
+        <p class="section-title">Set the Agent Card URI on chain</p>
+        <p class="hint" style="margin-top: 0;">
+          The four agents were registered with no Agent Card URI, so the hosted
+          badge check returns badge_valid:false for all four tokens and no Verified
+          by Concordium badge is claimed. The cards are written and hosted at the
+          links below, each with its SHA-256 recorded. This panel sends one
+          CIS-8004.setAgentURI transaction per agent from the connected wallet.
+          The call is owner only, so the connected account must be the ROOTLINE
+          root account. Nothing is sent until you tap a Send button. This panel
+          never reads or writes the saved run state and never replaces any signature.
+        </p>
+        <p class="hint">
+          After all four are finalised, re-check the badge with the hosted badge
+          check or the Judges evidence page. The fee note is the same for all four:
+          the transaction allows up to 60,000 energy. At the live testnet rate that
+          is at most about 508 CCD if every unit were used. The register and metadata
+          steps in the live run cost 14 to 18 CCD each, so a similar cost is expected
+          here. The wallet charges only the energy actually used, and the exact cost
+          is known only after the wallet signs.
+        </p>
+        <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
+          <p><strong>Token 1703: Procurement agent</strong>, passport rl_14d9c8dee5a14670</p>
+          <p class="field-label">AGENT CARD</p>
+          <p class="hint" style="word-break: break-all;"><a href="https://isaiah-54.github.io/rootline-/agent-cards/1703.json">https://isaiah-54.github.io/rootline-/agent-cards/1703.json</a></p>
+          <p class="field-label">SHA-256 OF THE CARD</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">1e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a</p>
+          <p class="field-label">TRANSACTION PREVIEW</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">Contract 12802, subindex 0. Call CIS-8004.setAgentURI. Parameter (106 bytes): 08a706000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730332e6a736f6e011e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a</p>
+          <div class="stack">
+            <button class="btn-primary" id="agentCardBtn1703" type="button">Send setAgentURI for token 1703</button>
+          </div>
+          <div id="agentCardStatus1703"></div>
+        </div>
+        <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
+          <p><strong>Token 1704: Research agent</strong>, passport rl_ed39512499a283a6</p>
+          <p class="field-label">AGENT CARD</p>
+          <p class="hint" style="word-break: break-all;"><a href="https://isaiah-54.github.io/rootline-/agent-cards/1704.json">https://isaiah-54.github.io/rootline-/agent-cards/1704.json</a></p>
+          <p class="field-label">SHA-256 OF THE CARD</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">3f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e</p>
+          <p class="field-label">TRANSACTION PREVIEW</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">Contract 12802, subindex 0. Call CIS-8004.setAgentURI. Parameter (106 bytes): 08a806000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730342e6a736f6e013f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e</p>
+          <div class="stack">
+            <button class="btn-primary" id="agentCardBtn1704" type="button">Send setAgentURI for token 1704</button>
+          </div>
+          <div id="agentCardStatus1704"></div>
+        </div>
+        <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
+          <p><strong>Token 1705: Price comparison agent</strong>, passport rl_0f157c3faa5f21c0</p>
+          <p class="field-label">AGENT CARD</p>
+          <p class="hint" style="word-break: break-all;"><a href="https://isaiah-54.github.io/rootline-/agent-cards/1705.json">https://isaiah-54.github.io/rootline-/agent-cards/1705.json</a></p>
+          <p class="field-label">SHA-256 OF THE CARD</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c</p>
+          <p class="field-label">TRANSACTION PREVIEW</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">Contract 12802, subindex 0. Call CIS-8004.setAgentURI. Parameter (106 bytes): 08a906000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730352e6a736f6e01f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c</p>
+          <div class="stack">
+            <button class="btn-primary" id="agentCardBtn1705" type="button">Send setAgentURI for token 1705</button>
+          </div>
+          <div id="agentCardStatus1705"></div>
+        </div>
+        <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
+          <p><strong>Token 1754: Research agent, child of 1703</strong>, passport rl_913459a0e719fcfb</p>
+          <p class="field-label">AGENT CARD</p>
+          <p class="hint" style="word-break: break-all;"><a href="https://isaiah-54.github.io/rootline-/agent-cards/1754.json">https://isaiah-54.github.io/rootline-/agent-cards/1754.json</a></p>
+          <p class="field-label">SHA-256 OF THE CARD</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0</p>
+          <p class="field-label">TRANSACTION PREVIEW</p>
+          <p class="hint" style="font-family: var(--mono); font-size: 13px; word-break: break-all;">Contract 12802, subindex 0. Call CIS-8004.setAgentURI. Parameter (106 bytes): 08da06000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313735342e6a736f6e01321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0</p>
+          <div class="stack">
+            <button class="btn-primary" id="agentCardBtn1754" type="button">Send setAgentURI for token 1754</button>
+          </div>
+          <div id="agentCardStatus1754"></div>
+        </div>
+        <p class="hint">
+          If the page looks old, reload with ?v=agentcard1
+        </p>
+      </section>
+
       <section class="panel" id="delegatePanel" style="display: none;">
         <p class="section-title">Delegate a live child agent</p>
         <p class="hint" style="margin-top: 0;">
@@ -3168,6 +3246,95 @@
         }
 
         if (walletProofBtn) walletProofBtn.addEventListener('click', onWalletProofClick);
+
+        // -- set the Agent Card URI on chain --------------------------------
+        // The four agents were registered with no Agent Card URI, so the
+        // hosted badge check returns badge_valid:false for all of them.
+        // The cards are written and hosted at
+        // https://isaiah-54.github.io/rootline-/agent-cards/<token>.json
+        // with the SHA-256s below. This panel sends one CIS-8004.setAgentURI
+        // transaction per agent from the connected wallet (owner only).
+        // Nothing is sent until the owner taps a Send button. It never
+        // reads or writes the saved run state, never replaces any
+        // signature, and never sends a transaction on its own. The
+        // parameter hex per agent was verified byte-identical to the
+        // hosted MCP build-set-agent-uri response for 1703, and the
+        // other three were derived by the same code path and checked
+        // independently. Each parameter is 106 bytes: 0x08 plus the 8
+        // little-endian token id bytes, 0x01 plus the u32 length and
+        // the URI bytes, 0x01 plus the 32 hash bytes.
+        var AGENT_CARDS = [
+          { token: 1703, url: 'https://isaiah-54.github.io/rootline-/agent-cards/1703.json', hash: '1e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a', paramHex: '08a706000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730332e6a736f6e011e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a' },
+          { token: 1704, url: 'https://isaiah-54.github.io/rootline-/agent-cards/1704.json', hash: '3f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e', paramHex: '08a806000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730342e6a736f6e013f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e' },
+          { token: 1705, url: 'https://isaiah-54.github.io/rootline-/agent-cards/1705.json', hash: 'f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c', paramHex: '08a906000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730352e6a736f6e01f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c' },
+          { token: 1754, url: 'https://isaiah-54.github.io/rootline-/agent-cards/1754.json', hash: '321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0', paramHex: '08da06000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313735342e6a736f6e01321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0' }
+        ];
+
+        function agentCardLine(token, text, ok) {
+          var el = document.getElementById('agentCardStatus' + token);
+          if (!el) return null;
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          el.appendChild(p);
+          return p;
+        }
+
+        function connectedAccountForCards() {
+          if (walletKind === 'bw') return bwAccount;
+          if (walletKind === 'seed') return seedState ? seedState.address : null;
+          if (walletKind === 'wc') return accountFromSession(session);
+          return null;
+        }
+
+        function onAgentCardClick(token) {
+          var card = null;
+          for (var i = 0; i < AGENT_CARDS.length; i++) {
+            if (AGENT_CARDS[i].token === token) card = AGENT_CARDS[i];
+          }
+          if (!card) return;
+          var btn = document.getElementById('agentCardBtn' + token);
+          var statusEl = document.getElementById('agentCardStatus' + token);
+          if (statusEl) statusEl.innerHTML = '';
+          if (!walletKind) {
+            agentCardLine(token, 'No wallet is connected. Connect the wallet holding the ROOTLINE root account first, using one of the connect buttons above, then tap Send again.', false);
+            return;
+          }
+          var account = connectedAccountForCards();
+          if (account !== EXPECTED_ACCOUNT) {
+            agentCardLine(token, 'The connected account is not the ROOTLINE root account. Connect the wallet holding ' + EXPECTED_ACCOUNT + ' first, then tap Send again.', false);
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = 'Waiting for the wallet…';
+          agentCardLine(token, 'Sending setAgentURI for token ' + token + ' from ' + account + '. Approve the transaction in the wallet.', null);
+          var params = RL.updateParams(account, 'CIS-8004.setAgentURI', card.paramHex);
+          walletSendTx(params).then(function (result) {
+            var hash = result && result.hash;
+            if (typeof hash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(hash)) {
+              throw new Error('the wallet returned an unexpected result for this transaction');
+            }
+            hash = hash.toLowerCase();
+            agentCardLine(token, 'Transaction submitted: ' + hash, null);
+            return waitForFinalization(hash).then(function () { return hash; });
+          }).then(function (hash) {
+            agentCardLine(token, 'Finalised on chain. The Agent Card URI is now set for token ' + token + '. Re-check it with the hosted badge check or the Judges evidence page.', true);
+            agentCardLine(token, 'Transaction: ' + hash, null);
+            btn.textContent = 'Sent and finalised';
+          }).catch(function (err) {
+            var friendly = friendlyWalletError(err);
+            agentCardLine(token, 'Failed: ' + (friendly && friendly.message ? friendly.message : String(err)) + ' Nothing was recorded on chain by this panel.', false);
+            btn.disabled = false;
+            btn.textContent = 'Send setAgentURI for token ' + token;
+          });
+        }
+
+        AGENT_CARDS.forEach(function (card) {
+          var btn = document.getElementById('agentCardBtn' + card.token);
+          if (btn) btn.addEventListener('click', function () { onAgentCardClick(card.token); });
+        });
 
         // -- delegate a live child agent ------------------------------------
         // The saved run state holds the parent agent private keys: the

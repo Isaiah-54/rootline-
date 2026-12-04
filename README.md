@@ -6,6 +6,8 @@ Demo video (2:58) — YouTube link to be added once uploaded
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
+Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html — every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain.
+
 ## Live versus mock
 
 | What | State | Evidence |
@@ -22,6 +24,8 @@ Live on chain, headline evidence: procurement RegisterData anchor https://testne
 | Verification page | LIVE when the browser holds the saved live chain, MOCK labelled when it does not | Runs the real `verifyChain` against the saved live chain, labelled LIVE with the real passport IDs and the real root principal; falls back to the labelled demo chain only when no saved chain exists; a saved chain that does not verify fails closed |
 | Authority Graph | LIVE when the browser holds the saved live chain, MOCK labelled when it does not | Built with the real `buildGraph` from the saved live chain, labelled LIVE; falls back to the labelled demo chain only when no saved chain exists; a saved chain that does not verify fails closed |
 | Live delegation | LIVE | Child token 1754 was delegated live from procurement on 2026-12-04. All four transactions finalised: register, role metadata, fingerprint metadata, and anchor. The anchor went through the new `api/anchor.ts` facilitator endpoint, which is now proven live |
+| Agent Cards | PREPARED, awaiting the owner signature | Cards written and hosted at https://isaiah-54.github.io/rootline-/agent-cards/1703.json, /1704.json, /1705.json and /1754.json, with SHA-256 recorded in [docs/on-chain-evidence.md](docs/on-chain-evidence.md). The dApp has a Set Agent Cards panel that sends one `CIS-8004.setAgentURI` transaction per agent on the owner tap. The badge check still returns `badge_valid:false` until the owner sets the URI on chain |
+| Judges evidence | LIVE | `app/evidence.html` verifies every registry entry, badge check, anchor and payment live, with no wallet and no saved chain. A failed fetch shows FAILED plainly with the reason, never a stale snapshot as live |
 | Delegation page | MOCK by design | Live delegation lives in the dApp, and a real one was issued: token 1754. The product frontend Delegation page stays mock by design |
 | Pages with no saved chain | MOCK labelled | With no saved live chain the pages run the demo chain, labelled MOCK on every page |
 | Testnet identity | MOCK | True of all testnet entries: testnet identities are mock identities, so there is no KYC step in the build |
@@ -54,7 +58,9 @@ Live on testnet now: four demo agents registered on the Agent Registry (contract
 
 ## Agent Cards
 
-The registry client code supports minting with an Agent Card URI and a SHA-256 metadata hash: see `src/registry/client.ts` `registerAgent`. The live agents carry no Agent Card URI on chain. The live run registers with the agent URI absent, so the hosted badge check returns `badge_valid:false` for all four tokens (1703 `JyP9X3D6timub2z8EBXhg`, 1704 `JyP9X4JapkGqRADtmDW4F`, 1705 `JyP9X5Q4kmmmFHTkYhrqE`, 1754 `JyP9Y12fQ3DEuQ6wU3Qn1`), with the issue "no agent_uri set on chain, the agent has no card to check", and `verify-agent-card` returns `on_chain_uri` null and `on_chain_hash_hex` null. ROOTLINE does not claim the Verified by Concordium badge for the live agents, and the live agents do not carry Agent Cards. Closing this needs an owner `setAgentURI` call, owner only, with a hosted card URL and hash. That is a wallet step not done yet.
+The registry client code supports minting with an Agent Card URI and a SHA-256 metadata hash: see `src/registry/client.ts` `registerAgent`. The live agents were registered with the agent URI absent, so the hosted badge check returns `badge_valid:false` for all four tokens (1703 `JyP9X3D6timub2z8EBXhg`, 1704 `JyP9X4JapkGqRADtmDW4F`, 1705 `JyP9X5Q4kmmmFHTkYhrqE`, 1754 `JyP9Y12fQ3DEuQ6wU3Qn1`), with the issue "no agent_uri set on chain, the agent has no card to check", and `verify-agent-card` returns `on_chain_uri` null and `on_chain_hash_hex` null. ROOTLINE does not claim the Verified by Concordium badge for the live agents.
+
+The cards are now written and hosted, one per agent, in ERC-8004 Agent Card format with the Concordium badge extension and a ROOTLINE passport extension carrying the passport ID and fingerprint: https://isaiah-54.github.io/rootline-/agent-cards/1703.json (SHA-256 `1e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a`), /1704.json (`3f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e`), /1705.json (`f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c`), /1754.json (`321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0`). Closing the gap needs an owner `setAgentURI` call, owner only, one transaction per agent with the card URL and hash. The dApp has a Set Agent Cards panel that shows the exact transaction preview per agent and sends only on the owner tap. Until those transactions land, the badge stays not valid and the evidence page shows it honestly.
 
 ## How the protocol works
 
@@ -75,7 +81,7 @@ The full mapping is in `ARCHITECTURE.md` section 10 and the script outline is in
 
 ## Product frontend
 
-The product UI lives in `app/` and is served from GitHub Pages at https://isaiah-54.github.io/rootline-/app/. It is separate from the live run demo page (`index.html`). It is a multi page site: every section has its own page, all sharing one header (ROOTLINE brand and navigation, current page highlighted) and one footer, and one stylesheet (`app/styles.css`) and bundle (`app/bundle.js`). The pages are generated by `scripts/build-frontend-pages.ts` from the partials in `src/frontend/pages/`. The eight pages:
+The product UI lives in `app/` and is served from GitHub Pages at https://isaiah-54.github.io/rootline-/app/. It is separate from the live run demo page (`index.html`). It is a multi page site: every section has its own page, all sharing one header (ROOTLINE brand and navigation, current page highlighted) and one footer, and one stylesheet (`app/styles.css`) and bundle (`app/bundle.js`). The pages are generated by `scripts/build-frontend-pages.ts` from the partials in `src/frontend/pages/`. The nine pages:
 
 1. **Dashboard** (`app/index.html`). Live testnet state: the human root account, the four registered agents (tokens 1703, 1704, 1705, 1754) with their status and metadata, balances, and the RegisterData anchor status. Reads the indexer and wallet proxy live, with a build time snapshot (`app/live-state.json`) as fallback.
 2. **Authority graph** (`app/graph.html`). The delegation chain as a visual tree, built with the real `buildGraph`. Click a node to preview its blast radius with the real `simulateRevocation`. Nothing is revoked. Runs live against the saved live chain when the browser holds it, labelled LIVE, and falls back to the labelled mock demo chain when it does not. A saved chain that does not verify fails closed.
@@ -85,6 +91,7 @@ The product UI lives in `app/` and is served from GitHub Pages at https://isaiah
 6. **Rogue Subagent Test** (`app/rogue-test.html`). The full demo runs end to end in the browser with the real engine. Runs live against the saved live chain when the browser holds it, labelled LIVE, and falls back to the labelled mock demo chain when it does not. A saved chain that does not verify fails closed.
 7. **Attack Lab** (`app/attack-lab.html`). Five attack scenarios, all blocked, run with the real engine. Runs live against the saved live chain when the browser holds it, labelled LIVE, and falls back to the labelled mock demo chain when it does not. A saved chain that does not verify fails closed.
 8. **Merchant Playground** (`app/merchants.html`). Merchant A allowed the procurement agent dataset read and took a real 1 test CCD payment, finalised on testnet on 2026-12-04, transaction `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`, with the facilitator sponsoring 5.375053 CCD gas. Merchant B denied the price comparison agent purchase with ACTION_NOT_PERMITTED and took no payment.
+9. **Judges evidence** (`app/evidence.html`). Every registry entry, badge check, RegisterData anchor and payment verified live, with no wallet and no saved chain. Each check shows LIVE or FAILED with the real values; a failed fetch shows the failure plainly, never a stale snapshot as live. The badge row honestly shows `badge_valid:false` until the Agent Card URIs are set on chain.
 
 The mock demo chain is shared across the pages in one browser tab through `sessionStorage`, so a passport issued on the Delegation page shows in the authority graph and in verification when the user navigates there. The keys are throwaway demo keys. Pages that run live read the saved live chain when the browser holds one instead, and never present the mock chain as live.
 
@@ -191,7 +198,7 @@ The full hash list, blocks, fees, payloads, and CCDScan links for all four agent
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 503 tests, all passing, 39 files. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only).
+11. `test/`: 594 tests, all passing, 45 files. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
 12. `docs/on-chain-evidence.md`: the full on chain evidence list for all four agents, the x402 payment, and the live merchant payment.
 13. `docs/submission-pack.md`: the Encode final submission pack.
 

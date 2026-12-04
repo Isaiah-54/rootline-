@@ -47,6 +47,7 @@ const PAGES = [
   { url: '/rogue-test.html', name: 'demo', label: 'Rogue test' },
   { url: '/attack-lab.html', name: 'attack-lab', label: 'Attack Lab' },
   { url: '/merchants.html', name: 'merchants', label: 'Merchants' },
+  { url: '/evidence.html', name: 'evidence', label: 'Evidence' },
 ];
 
 const server = createServer(async (req, res) => {
@@ -86,7 +87,7 @@ async function checkPageShell(page, def) {
   check(`${def.name}: header present`, (await page.locator('.site-header').count()) === 1);
   check(`${def.name}: footer present`, (await page.locator('.site-footer').count()) === 1);
   const navLinks = await page.locator('.site-header nav a').count();
-  check(`${def.name}: header has 8 nav links`, navLinks === 8, `${navLinks} links`);
+  check(`${def.name}: header has 9 nav links`, navLinks === 9, `${navLinks} links`);
   const current = await page.locator('.site-header nav a[aria-current="page"]').count();
   check(`${def.name}: current page highlighted`, current === 1);
   const currentLabel = await page.locator('.site-header nav a[aria-current="page"]').textContent();
@@ -382,6 +383,47 @@ async function main() {
   const merchText = await page.locator('main').textContent();
   check('merchants labelled mock in this browser', merchText?.includes('Mock in this browser') ?? false);
   check('merchants results carry a run marker', merchText?.includes('Run #1') ?? false);
+
+  // Judges evidence: every check reads testnet live with no wallet,
+  // no seed and no saved chain. In this VM the headless browser
+  // cannot reach the live endpoints through the authenticated egress
+  // proxy, so the rows show FAILED with the reason; on a judge's
+  // browser they read LIVE. Either way the structure must hold: four
+  // agent cards, two payment cards, a summary, and no snapshot or
+  // mock fallback anywhere on the page.
+  await page.goto(`http://127.0.0.1:${PORT}/evidence.html`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(
+    () => document.querySelectorAll('#evidenceAgents .agent-card').length === 4,
+    { timeout: 90000 },
+  );
+  await checkPageShell(page, PAGES[8]);
+  const evSummary = await page.locator('#evidenceSummary').textContent();
+  check('evidence summary counts the checks', evSummary?.includes('checks read live') ?? false, evSummary?.slice(0, 100) ?? '');
+  const evCards = await page.locator('#evidenceAgents .agent-card').count();
+  check('evidence shows 4 agent cards', evCards === 4, `${evCards} cards`);
+  const evPayCards = await page.locator('#evidencePayments .agent-card').count();
+  check('evidence shows 2 payment cards', evPayCards === 2, `${evPayCards} cards`);
+  const evText = await page.locator('main').textContent();
+  check('evidence shows all four tokens', ['Token 1703', 'Token 1704', 'Token 1705', 'Token 1754'].every((t) => evText?.includes(t) ?? false));
+  check('evidence shows the 1754 parent link', evText?.includes('Child of token 1703') ?? false);
+  const evBadges = await page.locator('#evidenceAgents .agent-card .badge').count();
+  check('evidence rows carry LIVE, Record or FAILED badges', evBadges >= 16, `${evBadges} badges`);
+  check(
+    'evidence badge rows are honest either way',
+    (evText?.includes('no agent_uri set on chain') ?? false) ||
+      (evText?.includes('The badge check could not be read live') ?? false),
+  );
+  check('evidence never falls back to a snapshot', !(evText?.includes('Snapshot') ?? true));
+  check('evidence anchor rows name the facilitator as sender', (evText?.includes('Sent by the facilitator account, not the human wallet') ?? false) || (evText?.includes('The anchor transaction could not be read live') ?? false));
+  const evPayLinks = await page.locator('#evidencePayments a[href*="dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558"]').count();
+  check('evidence merchant payment links to CCDScan', evPayLinks === 1, `${evPayLinks} links`);
+  const evX402Links = await page.locator('#evidencePayments a[href*="dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count();
+  check('evidence x402 settlement links to CCDScan', evX402Links === 1, `${evX402Links} links`);
+  // Dashboard links the evidence page in the body, not just the nav.
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  const dashEvLink = await page.locator('main a[href="./evidence.html"]').count();
+  check('dashboard links the evidence page', dashEvLink >= 1, `${dashEvLink} links`);
 
   // Header navigation works: click a nav link and land on that page.
   await page.click('.site-header nav a[href="./verification.html"]');

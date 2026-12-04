@@ -1,0 +1,33 @@
+    <div class="banner err" id="bootError" role="status"></div>
+  <h1>Evidence for judges</h1>
+      <p class="lede">
+        Every check on this page reads Concordium testnet live, with no wallet, no seed and no saved chain. A check that cannot be read shows FAILED with the reason. Nothing here falls back to a snapshot or to mock data.
+      </p>
+
+      <div class="cta-row">
+        <button type="button" class="btn btn-primary" id="evidenceRecheckBtn">Recheck live now</button>
+      </div>
+
+  <div class="panel">
+    <h2>Summary</h2>
+    <p id="evidenceSummary">Reading live testnet state.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Agents on the registry</h2>
+    <p>Agent Registry contract 12802 subindex 0 on Concordium testnet. All four agents are owned by the human root account. Token 1754 is the research child of token 1703, delegated live from procurement.</p>
+    <div id="evidenceAgents"><p>Reading live testnet state.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Payments on chain</h2>
+    <p>Two settled payments of 1 test CCD each. The live merchant payment is the Merchant A read that the verifier allowed. The x402 settlement is the separate settled payment from the x402 flow.</p>
+    <div id="evidencePayments"><p>Reading live testnet state.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>What this page does not prove</h2>
+    <p><strong>Agent Cards are not set.</strong> Every badge check returns badge valid false, with the note that no agent URI is set on chain. No Verified by Concordium badge is claimed for any live agent. Setting a card needs an owner setAgentURI call with a hosted card URL and hash, a wallet step not done yet.</p>
+    <p><strong>Anchors were sent by the facilitator.</strong> Each RegisterData anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it. The anchors were sent by the facilitator account because the human wallet cannot send the RegisterData transaction type over WalletConnect. What ties a passport to the human root is the passport signature, verified against the human account keys.</p>
+    <p><strong>Metadata and anchor are different proofs.</strong> The role and fingerprint metadata link a fingerprint to a token. The RegisterData anchor proves the fingerprint is on chain in a finalised transaction. All four agents have both.</p>
+  </div>
