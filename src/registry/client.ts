@@ -1289,6 +1289,12 @@ export class RegistryClient {
    * Scan a sender's account transactions (newest first, wallet proxy)
    * for a RegisterData transaction whose payload mentions the fingerprint.
    * Returns the payload bytes of the newest match, or null.
+   *
+   * The proxy lists `registeredData` as a hex string of the UTF-8
+   * payload JSON, so the fingerprint hex never appears literally in
+   * the listed details: the payload is decoded before matching. A
+   * transaction whose details carry a type other than RegisterData is
+   * never an anchor, even if it mentions the fingerprint.
    */
   private async findAnchorTransaction(
     fingerprintHex: string,
@@ -1296,27 +1302,40 @@ export class RegistryClient {
   ): Promise<Buffer | null> {
     const page = await this.httpGet<{
       count: number;
-      transactions: { details: { type?: string; description?: string }; transactionHash: string }[];
+      transactions: { details: { type?: string; description?: string; registeredData?: string }; transactionHash: string }[];
     }>(`${this.walletProxyUrl}/v0/accTransactions/${sender}?limit=100&order=descending`);
     for (const tx of page.transactions) {
-      const details = JSON.stringify(tx.details ?? {});
-      if (details.includes(fingerprintHex)) {
-        // The proxy list does not carry the raw RegisterData bytes, so
-        // re-read the payload from the block summary when the node is
-        // reachable; otherwise the fingerprint match itself is the proof.
+      const details = tx.details ?? {};
+      if (details.type !== undefined && details.type !== 'registerData') continue;
+      // The proxy returns the payload as hex of the UTF-8 JSON, so
+      // decode it before matching; without a decodable payload, fall
+      // back to the stringified details.
+      let payload: Buffer | null = null;
+      if (typeof details.registeredData === 'string') {
         try {
-          const status = await this.node().getBlockItemStatus(tx.transactionHash);
-          const summary = (status as { outcomes?: { summary?: unknown }[] }).outcomes?.[0]
-            ?.summary as { dataRegistered?: { data?: string } } | undefined;
-          if (summary?.dataRegistered?.data !== undefined) {
-            return Buffer.from(summary.dataRegistered.data.replace(/^0x/, ''), 'hex');
-          }
+          payload = Buffer.from(details.registeredData.replace(/^0x/, ''), 'hex');
         } catch {
-          // Node unreachable: the fingerprint in the listed details is
-          // enough to confirm an anchor exists.
+          payload = null;
         }
-        return Buffer.from(fingerprintHex, 'hex');
       }
+      const haystack = payload !== null ? payload.toString('utf8') : JSON.stringify(details);
+      if (!haystack.includes(fingerprintHex)) continue;
+      if (payload !== null) return payload;
+      // The proxy list does not carry the raw RegisterData bytes, so
+      // re-read the payload from the block summary when the node is
+      // reachable; otherwise the fingerprint match itself is the proof.
+      try {
+        const status = await this.node().getBlockItemStatus(tx.transactionHash);
+        const summary = (status as { outcomes?: { summary?: unknown }[] }).outcomes?.[0]
+          ?.summary as { dataRegistered?: { data?: string } } | undefined;
+        if (summary?.dataRegistered?.data !== undefined) {
+          return Buffer.from(summary.dataRegistered.data.replace(/^0x/, ''), 'hex');
+        }
+      } catch {
+        // Node unreachable: the fingerprint in the listed details is
+        // enough to confirm an anchor exists.
+      }
+      return Buffer.from(fingerprintHex, 'hex');
     }
     return null;
   }

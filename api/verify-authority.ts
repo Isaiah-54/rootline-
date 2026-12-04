@@ -20,8 +20,10 @@
  *   the root agent's registry owner to be the root principal.
  * - Anchors and revocations: live reads through
  *   RegistryClient.hasAnchor / getRevocation, scanning the root
- *   principal's account transactions through the wallet proxy for a
- *   RegisterData transaction carrying the fingerprint.
+ *   principal's and the facilitator's account transactions through
+ *   the wallet proxy for a RegisterData transaction carrying the
+ *   fingerprint (the facilitator sends the anchors on the root's
+ *   behalf — see FACILITATOR_ADDRESS below).
  * - Root account keys: live read through RegistryClient.getAccountKeys.
  * - Freshness: revocationDataAsOf is the verifier's own clock at
  *   request time, so the engine's 600s freshness window always holds
@@ -69,6 +71,22 @@ const verifyAuthorityBody = z.object({
 });
 
 /**
+ * The facilitator account that sends RegisterData anchors on the human
+ * root's behalf: the Concordium wallet cannot send registerData, so all
+ * three demo anchors were sent by this account (see
+ * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json;
+ * the submission honestly discloses it). The same account pays for
+ * revocation anchors: revokeDelegationCore anchors through a designated
+ * sender account, not the root principal. Mirrors FACILITATOR_ADDRESS
+ * in src/frontend/live-chain.ts — the one testnet facilitator account.
+ * The root signature separately proves human attestation; an anchor's
+ * job is existence on chain, so an anchor from either sender counts.
+ * The payload check is unchanged: only a finalised RegisterData
+ * transaction carrying the exact fingerprint.
+ */
+export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
+
+/**
  * Verify one passport chain against live registry facts, with the real
  * engine. Shared by the public verifier endpoint and the merchant
  * endpoint (api/merchant-pay.ts): both read the same chain facts from
@@ -92,10 +110,26 @@ export async function verifyChainAgainstRegistry(
   const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
   const registryStatus = new Map<string, 'active' | 'revoked'>();
   let rootAgentOwner: string | undefined;
+  // Anchors and revocations may have been sent by the root principal
+  // or by the facilitator (FACILITATOR_ADDRESS): check both accounts
+  // and take either answer. An anchor under either sender counts; a
+  // revocation under either sender revokes. Missing a revocation
+  // would fail open, so the revocation scan covers both senders too.
+  const senders = [...new Set([root.rootPrincipal, FACILITATOR_ADDRESS])];
   for (const passport of chain) {
-    anchors.set(passport.fingerprint, await client.hasAnchor(passport.fingerprint, root.rootPrincipal));
-    const revocation = await client.getRevocation(passport.fingerprint, root.rootPrincipal);
-    if (revocation) {
+    let anchored = false;
+    let revocation: { revokedBy: string; revokedAt: string } | null = null;
+    for (const sender of senders) {
+      if (!anchored && (await client.hasAnchor(passport.fingerprint, sender))) {
+        anchored = true;
+      }
+      if (revocation === null) {
+        const found = await client.getRevocation(passport.fingerprint, sender);
+        if (found !== null) revocation = found;
+      }
+    }
+    anchors.set(passport.fingerprint, anchored);
+    if (revocation !== null) {
       revocations.set(passport.fingerprint, {
         revokedBy: revocation.revokedBy,
         revokedAt: revocation.revokedAt,
@@ -156,7 +190,7 @@ export function createPublicVerifyHandler(
         registryContract: { index: 12802, subindex: 0 },
         verify: 'POST /api/verify-authority with {agent, action, amountCcd?, passports} (passports leaf first, root last)',
         sources:
-          'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal account transactions.',
+          'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal and facilitator account transactions.',
       });
       return;
     }

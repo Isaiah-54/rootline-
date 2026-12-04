@@ -10,7 +10,7 @@
  * The live tests at the bottom use HTTP GET fallbacks only (indexer,
  * wallet proxy). They prove the read path works from this VM.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import nacl from 'tweetnacl';
 import { issuePassport } from '../src/passport/issue.js';
 import {
@@ -237,6 +237,117 @@ describe('anchor payloads', () => {
     const parsed = JSON.parse(payload.toString('utf8')) as Record<string, string>;
     expect(parsed.type).toBe('rootline/revoke/1');
     expect(parsed.reason).toBe('rogue subagent');
+  });
+});
+
+describe('anchor scan (wallet proxy, stubbed fetch)', () => {
+  // The proxy lists registeredData as a hex string of the UTF-8
+  // payload JSON, so the scan must decode it before matching: the
+  // fingerprint hex never appears literally in the listed details.
+  const FINGERPRINT = 'ab'.repeat(32);
+  const OTHER_FINGERPRINT = 'cd'.repeat(32);
+  const SENDER = '3TestSenderAddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+
+  function proxyPage(transactions: unknown[]) {
+    return { count: transactions.length, transactions };
+  }
+
+  function registerDataTx(hash: string, payloadJson: Record<string, unknown>) {
+    return {
+      transactionHash: hash,
+      details: {
+        type: 'registerData',
+        description: 'Register data on the chain',
+        events: ['Data registered on the chain.'],
+        outcome: 'success',
+        registeredData: Buffer.from(JSON.stringify(payloadJson), 'utf8').toString('hex'),
+      },
+    };
+  }
+
+  function stubFetch(page: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      async () => ({ ok: true, json: async () => page }) as never,
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('finds an anchor whose payload is listed as hex', async () => {
+    stubFetch(
+      proxyPage([
+        registerDataTx('a1'.repeat(32), {
+          type: 'rootline/passport/1',
+          passportId: 'rl_abababababababab',
+          passportFingerprint: FINGERPRINT,
+        }),
+      ]),
+    );
+    const client = new RegistryClient();
+    expect(await client.hasAnchor(FINGERPRINT, SENDER)).toBe(true);
+  });
+
+  it('does not count a transfer that merely mentions the fingerprint', async () => {
+    stubFetch(
+      proxyPage([
+        {
+          transactionHash: 'b2'.repeat(32),
+          details: { type: 'transfer', description: `sent ${FINGERPRINT}`, outcome: 'success' },
+        },
+      ]),
+    );
+    const client = new RegistryClient();
+    expect(await client.hasAnchor(FINGERPRINT, SENDER)).toBe(false);
+  });
+
+  it('does not count an anchor for a different fingerprint', async () => {
+    stubFetch(
+      proxyPage([
+        registerDataTx('c3'.repeat(32), {
+          type: 'rootline/passport/1',
+          passportId: 'rl_cdcdcdcdcdcdcdcd',
+          passportFingerprint: OTHER_FINGERPRINT,
+        }),
+      ]),
+    );
+    const client = new RegistryClient();
+    expect(await client.hasAnchor(FINGERPRINT, SENDER)).toBe(false);
+  });
+
+  it('returns the revocation record from a revoke payload, and null for an anchor payload', async () => {
+    stubFetch(
+      proxyPage([
+        registerDataTx('d4'.repeat(32), {
+          type: 'rootline/revoke/1',
+          passportFingerprint: FINGERPRINT,
+          revokedBy: '3TestRevoker',
+          revokedAt: '2026-12-04T10:00:00Z',
+          reason: 'rogue',
+        }),
+      ]),
+    );
+    const client = new RegistryClient();
+    expect(await client.getRevocation(FINGERPRINT, SENDER)).toEqual({
+      type: 'rootline/revoke/1',
+      passportFingerprint: FINGERPRINT,
+      revokedBy: '3TestRevoker',
+      revokedAt: '2026-12-04T10:00:00Z',
+      reason: 'rogue',
+    });
+
+    stubFetch(
+      proxyPage([
+        registerDataTx('e5'.repeat(32), {
+          type: 'rootline/passport/1',
+          passportId: 'rl_abababababababab',
+          passportFingerprint: FINGERPRINT,
+        }),
+      ]),
+    );
+    expect(await client.getRevocation(FINGERPRINT, SENDER)).toBeNull();
   });
 });
 
