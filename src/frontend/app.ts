@@ -1360,17 +1360,20 @@ async function runRogueTest(): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // Delegation Attack Lab: five attacks against the real engine.
-// Every scenario builds a fresh demo chain, so no attack mutates the
-// shared chain the other pages use. Each scenario ends in a denial
-// with the exact reason code the engine returns.
+// Every scenario ends in a denial with the exact reason code the engine
+// returns. When this browser holds the saved live chain, the attacks
+// run against the real registered agents; otherwise they run against a
+// fresh demo chain. The attacks themselves are synthetic by nature —
+// a forged, tampered or expired evaluation of a passport — only the
+// passports they attack change. A saved chain that does not verify is
+// never silently swapped for the mock chain: the scenarios run against
+// it and report the denial, the same fail-closed rule as the Rogue Test.
 // ---------------------------------------------------------------------------
 
-type LabCheckStatus = 'pass' | 'fail' | 'skipped';
-
-interface LabCheck {
-  label: string;
-  status: LabCheckStatus;
-}
+/** Source label shown on every lab result: mock chain or live chain. */
+const LAB_MOCK_SOURCE = 'Mock: in-browser chain, fresh keys, no live chain';
+const LAB_LIVE_SOURCE =
+  'Live: saved chain from the live run on Concordium testnet (tokens 1703, 1704, 1705), verified in this browser. The attacked passports are the real registered agents; the attack itself is synthetic, as every attack in this lab is.';
 
 interface LabResult {
   id: string;
@@ -1382,6 +1385,17 @@ interface LabResult {
   reason: string;
   explanation: string;
   pass: boolean;
+  /** 'live' when the scenarios ran against the saved live chain. */
+  mode: 'live' | 'mock';
+  /** Source label shown in the evidence line. */
+  source: string;
+}
+
+type LabCheckStatus = 'pass' | 'fail' | 'skipped';
+
+interface LabCheck {
+  label: string;
+  status: LabCheckStatus;
 }
 
 function labChecks(order: string[], failedAt: string): LabCheck[] {
@@ -1420,21 +1434,87 @@ const LAB_ATTENUATION_ORDER = [
   'Signature chain',
 ];
 
-function runLabScenario(id: string): LabResult {
+/**
+ * What an Attack Lab run attacks: either the saved live chain from
+ * the live run (LIVE) or a fresh mock chain built in this browser
+ * (MOCK). Both use the real engine. The live chain is read only: no
+ * scenario writes the saved state, asks for a seed, signs anything
+ * with a held key, or sends a transaction. Scenario C (revoked
+ * ancestor) is a preview only in both modes: the revocation record is
+ * built in this browser and evaluated by the real engine, never
+ * anchored on chain.
+ */
+interface LabChain {
+  mode: 'live' | 'mock';
+  root: Passport;
+  research: Passport;
+  price: Passport;
+  /** Chain facts for verifyChain from a leaf passport. */
+  factsFor: (
+    leaf: Passport,
+    options?: { revokeRoot?: boolean; extraAnchors?: string[] },
+  ) => ChainFacts;
+  /**
+   * Key to sign scenario A candidates with. checkAttenuation is pure
+   * permission comparison and never checks the signature, so a fresh
+   * throwaway key is enough for the live chain (same as the Rogue
+   * Test escalation signer). Scenario E signs with its own attacker
+   * key, never with this one.
+   */
+  candidateSigner: Uint8Array;
+  /** Source label shown on every result and in the evidence line. */
+  source: string;
+}
+
+function mockLabChain(): LabChain {
   // Fresh keys, fresh chain, in memory anchors. The shared demo chain
   // is never touched, so revoking here cannot break other pages.
   const tc = makeDemoChain();
+  return {
+    mode: 'mock',
+    root: tc.root,
+    research: tc.research,
+    price: tc.price,
+    factsFor: (leaf, options) => {
+      if (options?.extraAnchors) {
+        for (const fp of options.extraAnchors) tc.anchors.add(fp);
+      }
+      return factsFor(tc, leaf, { revokeRoot: options?.revokeRoot });
+    },
+    candidateSigner: tc.keys.research.secretKey,
+    source: LAB_MOCK_SOURCE,
+  };
+}
+
+function liveLabChain(saved: SavedLiveChain): LabChain {
+  const throwaway = nacl.sign.keyPair();
+  return {
+    mode: 'live',
+    root: saved.root,
+    research: saved.research,
+    price: saved.price,
+    factsFor: (leaf, options) =>
+      liveFactsFor(saved, leaf, {
+        revokeRoot: options?.revokeRoot,
+        extraAnchors: options?.extraAnchors,
+      }),
+    candidateSigner: throwaway.secretKey,
+    source: LAB_LIVE_SOURCE,
+  };
+}
+
+function runLabScenario(id: string, lab: LabChain): LabResult {
 
   if (id === 'a') {
     const escalated = buildCandidate(
-      tc.research,
-      tc.price.agent,
-      hex(tc.keys.price.publicKey),
+      lab.research,
+      lab.price.agent,
+      lab.price.agentPublicKey,
       ['READ_DATA', 'QUERY_PRICE_API', 'MAKE_PURCHASE'],
       ['TRANSFER_FUNDS'],
-      tc.keys.research.secretKey,
+      lab.candidateSigner,
     );
-    const failure = checkAttenuation(tc.research, escalated);
+    const failure = checkAttenuation(lab.research, escalated);
     const reason = failure ? failure.reason : 'ALLOW';
     return {
       id,
@@ -1443,7 +1523,7 @@ function runLabScenario(id: string): LabResult {
         'The research agent tries to delegate MAKE_PURCHASE to the price comparison agent.',
       passportLines: [
         `Candidate passport ${escalated.passportId}, fingerprint ${shortFp(escalated.fingerprint)}.`,
-        `Permitted: ${escalated.permitted.join(', ')}. Parent: ${nameFor(tc, tc.research)} (${tc.research.passportId}).`,
+        `Permitted: ${escalated.permitted.join(', ')}. Parent: Research agent (${lab.research.passportId}).`,
       ],
       checks: labChecks(LAB_ATTENUATION_ORDER, 'Permitted subset'),
       expected: 'PERMISSION_EXCEEDS_PARENT',
@@ -1452,14 +1532,16 @@ function runLabScenario(id: string): LabResult {
         ? failure.detail
         : 'No attenuation failure was reported.',
       pass: reason === 'PERMISSION_EXCEEDS_PARENT',
+      mode: lab.mode,
+      source: lab.source,
     };
   }
 
   if (id === 'b') {
     const decision = verifyChain(
-      tc.price.agent,
+      lab.price.agent,
       'READ_DATA',
-      factsFor(tc, tc.price),
+      lab.factsFor(lab.price),
       { now: '2028-06-01T00:00:00Z' },
     );
     return {
@@ -1468,22 +1550,24 @@ function runLabScenario(id: string): LabResult {
       attempted:
         'The price comparison agent requests READ_DATA in June 2028, after its passport expired on 9 December 2027.',
       passportLines: [
-        `Passport ${tc.price.passportId}, fingerprint ${shortFp(tc.price.fingerprint)}.`,
-        `Permitted: ${tc.price.permitted.join(', ')}. Expiry: ${tc.price.expiry}.`,
+        `Passport ${lab.price.passportId}, fingerprint ${shortFp(lab.price.fingerprint)}.`,
+        `Permitted: ${lab.price.permitted.join(', ')}. Expiry: ${lab.price.expiry}.`,
       ],
       checks: labChecks(LAB_VERIFY_ORDER, 'Expiry valid'),
       expected: 'EXPIRED',
       reason: decision.reason,
       explanation: decision.explanation,
       pass: decision.reason === 'EXPIRED',
+      mode: lab.mode,
+      source: lab.source,
     };
   }
 
   if (id === 'c') {
     const decision = verifyChain(
-      tc.research.agent,
+      lab.research.agent,
       'READ_DATA',
-      factsFor(tc, tc.research, { revokeRoot: true }),
+      lab.factsFor(lab.research, { revokeRoot: true }),
     );
     return {
       id,
@@ -1491,26 +1575,33 @@ function runLabScenario(id: string): LabResult {
       attempted:
         'The human revokes the procurement passport. The research agent requests READ_DATA anyway.',
       passportLines: [
-        `Passport ${tc.research.passportId}, fingerprint ${shortFp(tc.research.fingerprint)}.`,
-        `Revoked ancestor: ${tc.root.passportId} (${nameFor(tc, tc.root)}), revoked by the human root principal.`,
+        `Passport ${lab.research.passportId}, fingerprint ${shortFp(lab.research.fingerprint)}.`,
+        `Revoked ancestor: ${lab.root.passportId} (Procurement agent), revoked by the human root principal.`,
+        ...(lab.mode === 'live'
+          ? [
+              'Revocation preview only: the revocation record is built in this browser and evaluated by the real engine. No transaction is sent, and the live chain is unchanged.',
+            ]
+          : []),
       ],
       checks: labChecks(LAB_VERIFY_ORDER, 'Revocation clear'),
       expected: 'REVOKED_ANCESTOR',
       reason: decision.reason,
       explanation: decision.explanation,
       pass: decision.reason === 'REVOKED_ANCESTOR',
+      mode: lab.mode,
+      source: lab.source,
     };
   }
 
   if (id === 'd') {
     const tampered: Passport = {
-      ...tc.price,
-      permitted: [...tc.price.permitted, 'MAKE_PURCHASE'],
+      ...lab.price,
+      permitted: [...lab.price.permitted, 'MAKE_PURCHASE'],
     };
     const decision = verifyChain(
       tampered.agent,
       'MAKE_PURCHASE',
-      factsFor(tc, tampered),
+      lab.factsFor(tampered),
     );
     return {
       id,
@@ -1518,14 +1609,16 @@ function runLabScenario(id: string): LabResult {
       attempted:
         'Someone edits the signed price comparison passport to add MAKE_PURCHASE, keeping the old signature and fingerprint.',
       passportLines: [
-        `Passport ${tc.price.passportId}, fingerprint ${shortFp(tc.price.fingerprint)}.`,
-        `Permitted as issued: ${tc.price.permitted.join(', ')}. Permitted after the edit: ${tampered.permitted.join(', ')}.`,
+        `Passport ${lab.price.passportId}, fingerprint ${shortFp(lab.price.fingerprint)}.`,
+        `Permitted as issued: ${lab.price.permitted.join(', ')}. Permitted after the edit: ${tampered.permitted.join(', ')}.`,
       ],
       checks: labChecks(LAB_VERIFY_ORDER, 'Fingerprint recomputed'),
       expected: 'FINGERPRINT_MISMATCH',
       reason: decision.reason,
       explanation: decision.explanation,
       pass: decision.reason === 'FINGERPRINT_MISMATCH',
+      mode: lab.mode,
+      source: lab.source,
     };
   }
 
@@ -1535,18 +1628,17 @@ function runLabScenario(id: string): LabResult {
   // fails, exactly as the verifier orders the checks.
   const attacker = nacl.sign.keyPair();
   const forged = buildCandidate(
-    tc.research,
-    tc.price.agent,
-    hex(tc.keys.price.publicKey),
+    lab.research,
+    lab.price.agent,
+    lab.price.agentPublicKey,
     ['READ_DATA', 'QUERY_PRICE_API'],
     ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
     attacker.secretKey,
   );
-  tc.anchors.add(forged.fingerprint);
   const decision = verifyChain(
     forged.agent,
     'READ_DATA',
-    factsFor(tc, forged),
+    lab.factsFor(forged, { extraAnchors: [forged.fingerprint] }),
   );
   return {
     id,
@@ -1555,13 +1647,20 @@ function runLabScenario(id: string): LabResult {
       'An attacker signs a delegation for the price comparison agent with a fresh key the research agent never held.',
     passportLines: [
       `Forged passport ${forged.passportId}, fingerprint ${shortFp(forged.fingerprint)}.`,
-      `Signer key: ${hex(attacker.publicKey).slice(0, 12)}... Parent agent key: ${tc.research.agentPublicKey.slice(0, 12)}... The two keys do not match.`,
+      `Signer key: ${hex(attacker.publicKey).slice(0, 12)}... Parent agent key: ${lab.research.agentPublicKey.slice(0, 12)}... The two keys do not match.`,
+      ...(lab.mode === 'live'
+        ? [
+            'Anchor note: the forged fingerprint is anchored in memory in this browser only, so the engine reaches the signature check. The real passports’ anchors are the verified RegisterData anchors on testnet.',
+          ]
+        : []),
     ],
     checks: labChecks(LAB_VERIFY_ORDER, 'Signature verifies'),
     expected: 'BAD_SIGNATURE',
     reason: decision.reason,
     explanation: decision.explanation,
     pass: decision.reason === 'BAD_SIGNATURE',
+    mode: lab.mode,
+    source: lab.source,
   };
 }
 
@@ -1586,7 +1685,7 @@ function labResultHtml(result: LabResult, runLabel?: string): string {
     <p><strong>Exact reason for rejection:</strong> <code>${esc(result.reason)}</code></p>
     <p>${esc(result.explanation)}</p>
     <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>
-    <p class="small">Evidence: expected <code>${esc(result.expected)}</code>, actual <code>${esc(result.reason)}</code>. Source: mock in-browser chain, fresh keys, no live chain.</p>
+    <p class="small">Evidence: expected <code>${esc(result.expected)}</code>, actual <code>${esc(result.reason)}</code>. Source: ${esc(result.source)}</p>
     ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}`;
 }
 
@@ -1599,14 +1698,18 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function labRunLabel(): string {
+function labRunLabel(mode: 'live' | 'mock', fallbackNote = ''): string {
   const time = new Date().toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     timeZone: 'Africa/Lagos',
   });
-  return `Run #${labRunCount} · ${time} WAT · Fresh keys, fresh chain.`;
+  const base =
+    mode === 'live'
+      ? `Run #${labRunCount} · ${time} WAT · LIVE on Concordium testnet (tokens 1703, 1704, 1705).`
+      : `Run #${labRunCount} · ${time} WAT · Mock: fresh keys, fresh chain.`;
+  return fallbackNote === '' ? base : `${base} ${fallbackNote}`;
 }
 
 function renderLabScore(): void {
@@ -1630,6 +1733,24 @@ function renderLabScore(): void {
 }
 
 function initAttackLab(): void {
+  // Mode line: LIVE when this browser holds the saved live chain,
+  // mock otherwise, with a plain note when a saved chain is
+  // incomplete or malformed.
+  const modeLine = document.getElementById('labModeLine');
+  const savedForMode = loadSavedLiveChain();
+  if (modeLine !== null) {
+    if (savedForMode.status === 'ok') {
+      modeLine.innerHTML = `${badge('LIVE', 'ok')} Live chain found in this browser: the attacks run against the real registered agents from the live run on Concordium testnet (tokens 1703, 1704, 1705). The attacks themselves are synthetic; only the passports they attack are real.`;
+    } else if (savedForMode.status === 'incomplete') {
+      modeLine.textContent = `No live run yet: the saved live chain is incomplete (${savedForMode.missing.join(', ')} missing a passport), so the attacks run against a fresh demo chain in this browser. Run the live demo first to use the live chain.`;
+    } else if (savedForMode.status === 'malformed') {
+      modeLine.textContent = `No live run yet: the saved live chain is malformed (${savedForMode.reason}), so the attacks run against a fresh demo chain in this browser. Run the live demo first to use the live chain.`;
+    } else {
+      modeLine.textContent =
+        'No saved live chain in this browser: the attacks run against a fresh demo chain in this browser. Run the live demo first to attack the real registered agents.';
+    }
+  }
+
   const ids = ['a', 'b', 'c', 'd', 'e'];
   const runOne = async (id: string): Promise<void> => {
     const button = el<HTMLButtonElement>(`labRun${id.toUpperCase()}`);
@@ -1644,9 +1765,28 @@ function initAttackLab(): void {
       second: '2-digit',
       timeZone: 'Africa/Lagos',
     });
-    const result = runLabScenario(id);
+    // The chain this run attacks: the saved live chain when this
+    // browser holds one, a fresh mock chain otherwise. A saved chain
+    // that is incomplete or malformed falls back to mock with a plain
+    // note, never pretending to be live. A complete saved chain that
+    // does not verify is NOT fallen back: the scenarios run against it
+    // and report the denial, the same fail-closed rule as the Rogue Test.
+    const saved = loadSavedLiveChain();
+    let lab: LabChain;
+    let fallbackNote = '';
+    if (saved.status === 'ok') {
+      lab = liveLabChain(saved.chain);
+    } else {
+      lab = mockLabChain();
+      if (saved.status === 'incomplete') {
+        fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
+      } else if (saved.status === 'malformed') {
+        fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+      }
+    }
+    const result = runLabScenario(id, lab);
     labResults.set(id, result);
-    box.innerHTML = labResultHtml(result, labRunLabel());
+    box.innerHTML = labResultHtml(result, labRunLabel(lab.mode, fallbackNote));
     button.disabled = false;
     renderLabScore();
   };

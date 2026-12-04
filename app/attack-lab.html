@@ -35,8 +35,9 @@
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
     <h2>Delegation Attack Lab</h2>
-    <p>Five attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. Nothing here touches the live chain. The passports are built with fresh keys on a demo chain.</p>
+    <p>Five attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. When this browser holds the saved live chain, the attacks run against the real registered agents; otherwise they run against a fresh demo chain. The attacks themselves are synthetic by nature; only the passports they attack change.</p>
     <p class="small">This is a reproducible adversarial test suite, not a real world security certification. It shows that the verifier refuses these five attacks. It does not prove that no other attack can succeed.</p>
+    <p id="labModeLine">Loading…</p>
     <div class="stack">
       <button class="btn-primary" id="labRunBtn" type="button">Run all scenarios</button>
     </div>
@@ -95,7 +96,7 @@
     <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation, verification and the Attack Lab run on a demo chain built in this browser, using the real engine. The Rogue Subagent Test and the Merchant Playground run against the saved live chain when this site holds one, and against the same demo chain otherwise.</p>
+      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation and verification run on a demo chain built in this browser, using the real engine. The Rogue Subagent Test, the Merchant Playground and the Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

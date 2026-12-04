@@ -244,14 +244,35 @@ export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
 export function liveFactsFor(
   chain: SavedLiveChain,
   leaf: Passport | null = null,
-  opts: { rootAccountKeys?: string[]; anchorFingerprints?: string[] } = {},
+  opts: {
+    rootAccountKeys?: string[];
+    anchorFingerprints?: string[];
+    /**
+     * Treat the root passport as revoked (a revocation record built in
+     * this browser and evaluated by the real engine). Preview only:
+     * no transaction is sent and nothing on chain changes. The Attack
+     * Lab scenario C uses this; the Rogue Test step 6 uses its own
+     * blast radius preview instead.
+     */
+    revokeRoot?: boolean;
+    /**
+     * Extra fingerprints to treat as anchored, on top of the verified
+     * RegisterData anchors. In memory only. The Attack Lab scenario E
+     * uses this for the forged candidate, so the anchor check passes
+     * and the signature check is the one that fails — exactly as the
+     * mock chain anchors the forged fingerprint in memory.
+     */
+    extraAnchors?: string[];
+  } = {},
 ): ChainFacts {
   const rootAccountKeys = opts.rootAccountKeys ?? [ROOT_ACCOUNT_KEY];
-  const anchorFingerprints =
-    opts.anchorFingerprints ??
-    KNOWN_ANCHORS.filter(
-      (a): a is LiveAnchor & { fingerprint: string } => a.fingerprint !== null,
-    ).map((a) => a.fingerprint);
+  const anchorFingerprints = [
+    ...(opts.anchorFingerprints ??
+      KNOWN_ANCHORS.filter(
+        (a): a is LiveAnchor & { fingerprint: string } => a.fingerprint !== null,
+      ).map((a) => a.fingerprint)),
+    ...(opts.extraAnchors ?? []),
+  ];
   const ordered: Passport[] = [];
   if (leaf !== null) {
     const seen = new Set<string>();
@@ -269,10 +290,17 @@ export function liveFactsFor(
   } else {
     ordered.push(...chain.passports);
   }
+  const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
+  if (opts.revokeRoot === true) {
+    revocations.set(chain.root.fingerprint, {
+      revokedBy: ROOT_PRINCIPAL,
+      revokedAt: new Date().toISOString(),
+    });
+  }
   return {
     chain: ordered,
     anchors: new Map(anchorFingerprints.map((fp) => [fp, true] as const)),
-    revocations: new Map(),
+    revocations,
     registryStatus: new Map(ordered.map((p) => [p.agent.tokenId, 'active' as const])),
     rootAccountKeys: [...rootAccountKeys],
     revocationDataAsOf: new Date().toISOString(),

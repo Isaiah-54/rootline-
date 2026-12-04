@@ -355,7 +355,7 @@ async function main() {
   check(
     'attack lab evidence lines show expected vs actual with mock source',
     (labText?.includes('Evidence: expected') ?? false) &&
-      (labText?.includes('Source: mock in-browser chain') ?? false),
+      (labText?.includes('Source: Mock: in-browser chain') ?? false),
   );
   check('attack lab states it is not a certification', labText?.includes('not a real world security certification') ?? false);
   check('attack lab results carry a run marker', labText?.includes('Run #') ?? false);
