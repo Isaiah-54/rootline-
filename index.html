@@ -597,6 +597,8 @@
             var msg = (err && err.message) ? err.message : String(err);
             if (/timed out/i.test(msg)) {
               msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect Browser Wallet again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
+            } else if (/another prompt is already open/i.test(msg)) {
+              msg = 'an earlier approval prompt is still open and stuck. The extension will not open a new one until that one is closed. To clear it, force stop Mises (Android Settings, Apps, Mises Browser, Force Stop), reopen Mises, open this page, and tap Connect Browser Wallet once. Do not tap it twice.';
             }
             log('Browser Wallet connection failed: ' + msg);
             showBanner('err', 'Browser Wallet did not connect.', msg);
