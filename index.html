@@ -440,10 +440,8 @@
           passport. It runs over the wallet connection above — <strong>no new pairing</strong>.
           The run does <strong>not</strong> send separate RegisterData anchor transactions:
           the anchors are sent afterwards by the facilitator account instead. Each passport
-          fingerprint is already on chain as token metadata from the link step. The procurement
-          anchor was sent afterwards by the facilitator account and is on chain now; the
-          research and price comparison anchors are still pending because their fingerprints
-          live only in the original browser tab.
+          fingerprint is already on chain as token metadata from the link step. All three
+          anchors were sent afterwards by the facilitator account and are on chain now.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
@@ -464,6 +462,21 @@
           <ol class="run-steps" id="runSteps"></ol>
         </div>
         <div id="runResults"></div>
+      </section>
+
+      <section class="panel" id="verifyPanel">
+        <p class="section-title">Verify the saved chain</p>
+        <div class="stack">
+          <button class="btn-quiet" id="verifyChainBtn" type="button">Verify the saved chain on this page</button>
+        </div>
+        <p class="hint">
+          Local check only. It reads the saved demo chain in this browser — the three
+          passports and the root passport signature — runs the real ROOTLINE engine
+          verifier on them, and shows the result here. It signs nothing, sends no
+          transaction, and never touches the seed phrase. It needs a saved run first:
+          run the live demo above, then tap this. It works with no wallet connected.
+        </p>
+        <div id="verifyResults"></div>
       </section>
 
       <section class="panel">
@@ -488,6 +501,10 @@
     <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
     <script src="https://unpkg.com/@concordium/browser-wallet-api-helpers@3.3.0/lib/concordiumHelpers.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <!-- The real ROOTLINE engine verifier, bundled for this page. If it
+         fails to load, the "Verify the saved chain" button says so instead
+         of running a weaker check. -->
+    <script src="lib/verify-bundle.js"></script>
     <script>
       (function () {
         'use strict';
@@ -526,6 +543,8 @@
         var runStepsWrap = document.getElementById('runStepsWrap');
         var runStepsEl = document.getElementById('runSteps');
         var runResultsEl = document.getElementById('runResults');
+        var verifyChainBtn = document.getElementById('verifyChainBtn');
+        var verifyResultsEl = document.getElementById('verifyResults');
         var seedBtn = document.getElementById('seedBtn');
         var seedPanel = document.getElementById('seedPanel');
         var seedInput = document.getElementById('seedInput');
@@ -1388,6 +1407,22 @@
         // from the link steps, so nothing is lost. No new pairing is created here.
 
         var EXPECTED_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
+
+        // Public on-chain facts the "Verify the saved chain" button uses.
+        // The root account's credential verify key, read from the account
+        // info on testnet: the engine checks the root passport signature
+        // against this key. It is public data, not a secret.
+        var ROOT_ACCOUNT_KEYS = ['05c545e6a7da24aa43e2e423dfc8769d624f5b7b2143863c6c0ff903cfe81dd9'];
+        // Finalised RegisterData anchors, fingerprint -> anchor tx hash.
+        // All three were sent by the facilitator account and verified on
+        // chain (procurement e89473ba…, research f9dbcfb9…, price
+        // comparison d8798cde…). A fingerprint not listed here fails the
+        // engine's anchor check, as it should.
+        var KNOWN_ANCHORS = {
+          '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64': 'e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67',
+          'ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622': 'f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6',
+          '0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b': 'd8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de'
+        };
         var INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
         var WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
         var CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
@@ -1714,6 +1749,48 @@
             });
           }
 
+          // Decode a compressed Edwards point (32 bytes: y with the sign of
+          // x in the top bit). Returns extended coordinates, or null when
+          // the bytes are not a valid curve point.
+          function edDecodePoint(bytes) {
+            if (!bytes || bytes.length !== 32) return null;
+            var yBytes = new Uint8Array(bytes);
+            var sign = (yBytes[31] & 0x80) !== 0;
+            yBytes[31] &= 0x7f;
+            var y = edBytesToBigIntLE(yBytes);
+            if (y >= ED_P) return null;
+            var x = edXRecover(y);
+            var check = edMod(edMod(y * y - 1n) * edInv(edMod(ED_D * y * y + 1n)));
+            if (edMod(x * x) !== check) return null;
+            if (sign) x = ED_P - x;
+            return [x, y, 1n, edMod(x * y)];
+          }
+          function edPointsEqual(P, Q) {
+            var a = edEncodePoint(P), b = edEncodePoint(Q);
+            for (var i = 0; i < 32; i++) if (a[i] !== b[i]) return false;
+            return true;
+          }
+          // Ed25519 verification (RFC 8032): [S]B == R + [H(R || A || M)]A.
+          // Same BigInt primitives as ed25519Sign above; cross-checked
+          // against tweetnacl in the repo tests. Returns a Promise<boolean>.
+          function ed25519Verify(publicKey, message, signature) {
+            if (!publicKey || publicKey.length !== 32 || !signature || signature.length !== 64) {
+              return Promise.resolve(false);
+            }
+            var rBytes = signature.subarray(0, 32);
+            var s = edBytesToBigIntLE(signature.subarray(32, 64));
+            if (s >= ED_Q) return Promise.resolve(false);
+            var A = edDecodePoint(publicKey);
+            var R = edDecodePoint(rBytes);
+            if (!A || !R) return Promise.resolve(false);
+            return sha512Bytes(concatBytes([rBytes, publicKey, message])).then(function (hHash) {
+              var h = edBytesToBigIntLE(hHash) % ED_Q;
+              var sB = edScalarmult(ED_BASE, s);
+              var rhs = edAdd(R, edScalarmult(A, h));
+              return edPointsEqual(sB, rhs);
+            });
+          }
+
           return {
             utf8Encode: utf8Encode,
             utf8Decode: utf8Decode,
@@ -1728,7 +1805,8 @@
             normalizeSignMessageResult: normalizeSignMessageResult,
             encodeTokenAddress: encodeTokenAddress,
             ed25519PublicKey: ed25519PublicKey,
-            ed25519Sign: ed25519Sign
+            ed25519Sign: ed25519Sign,
+            ed25519Verify: ed25519Verify
           };
         })();
 
@@ -1846,7 +1924,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. The procurement anchor was sent afterwards by the facilitator account and is on chain now. The research and price comparison anchors are still pending.';
+        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. All three anchors were sent afterwards by the facilitator account and are on chain now.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -2488,8 +2566,8 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. The procurement anchor was sent afterwards by the facilitator account and is on chain now; the research and price comparison anchors are still pending. The full record is below.');
-              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. Procurement anchor sent afterwards by the facilitator.');
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All three anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
+              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. All three anchors sent afterwards by the facilitator.');
               renderResults(result);
             }
           }).catch(function (err) {
@@ -2517,6 +2595,149 @@
           showBanner('warn', 'Saved run forgotten.', 'The demo agent keys and passports kept in this browser were deleted. The next run starts from the beginning with fresh keys. Agents already registered on chain stay registered.');
           log('Saved run state cleared from this browser.');
         });
+
+        // -- verify the saved chain -----------------------------------------
+        // Read-only local check. It reads the saved demo chain in this
+        // browser (the three passports and the root signature), runs the
+        // real ROOTLINE engine verifier on them, and shows the result. It
+        // signs nothing, sends no transaction, and never touches the seed
+        // phrase. The verifier is the bundled engine
+        // (lib/verify-bundle.js): the same verifyChain the Node engine,
+        // the MCP verifier and the product frontend use.
+        function verifyLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          verifyResultsEl.appendChild(p);
+          return p;
+        }
+
+        function checkRootSignature(root, rootBody) {
+          var sig = root.signature;
+          if (!sig || !sig.publicKey) {
+            return Promise.resolve({
+              text: 'Root signature: cannot check — no public key recorded (signed by the wallet; the page cannot read the wallet key).',
+              ok: null
+            });
+          }
+          var keyMatches = ROOT_ACCOUNT_KEYS.some(function (k) {
+            return k.toLowerCase() === String(sig.publicKey).toLowerCase();
+          });
+          return RL.ed25519Verify(
+            hexToBytes(sig.publicKey),
+            RL.utf8Encode(RL.canonicalText(rootBody)),
+            hexToBytes(sig.signature)
+          ).then(function (valid) {
+            return {
+              text: 'Root signature: ' + (valid ? 'VALID' : 'INVALID') + ' — public key ' + (keyMatches ? 'matches' : 'does NOT match') + ' the root account key on chain.',
+              ok: valid
+            };
+          }).catch(function () {
+            return {
+              text: 'Root signature: check failed — the signature could not be verified on this page.',
+              ok: false
+            };
+          });
+        }
+
+        function onVerifyChainClick() {
+          if (!verifyChainBtn || verifyChainBtn.disabled) return;
+          verifyResultsEl.innerHTML = '';
+          var verifyChain = window.ROOTLINE_VERIFY && window.ROOTLINE_VERIFY.verifyChain;
+          if (typeof verifyChain !== 'function') {
+            verifyLine('The verifier bundle did not load. Reload the page and try again.', false);
+            return;
+          }
+          var state = loadRunState();
+          if (!state || !Array.isArray(state.agents)) {
+            verifyLine('No saved chain in this browser yet. Run the live demo first — the check reads the passports and the root signature it saves.', false);
+            return;
+          }
+          var incomplete = [];
+          state.agents.forEach(function (a, i) {
+            if (!a || !a.body || !a.fingerprint || !a.signature) incomplete.push(DEMO_AGENTS[i].role);
+          });
+          if (incomplete.length) {
+            verifyLine('The saved chain is incomplete (' + incomplete.join(', ') + ' missing a passport). Run the live demo again to finish it, then tap this.', false);
+            return;
+          }
+          // Reconstruct the full passports, leaf first: price comparison,
+          // research, procurement (the root).
+          var passports = [];
+          var bad = null;
+          for (var i = DEMO_AGENTS.length - 1; i >= 0; i--) {
+            var a = state.agents[i];
+            if (!/^[0-9a-f]{64}$/i.test(a.fingerprint) || a.passportId !== 'rl_' + a.fingerprint.slice(0, 16)) { bad = DEMO_AGENTS[i].role; break; }
+            if (!a.signature || a.signature.algorithm !== 'ed25519' || !/^[0-9a-f]{128}$/i.test(a.signature.signature || '')) { bad = DEMO_AGENTS[i].role; break; }
+            var p = {};
+            Object.keys(a.body).forEach(function (k) { p[k] = a.body[k]; });
+            p.passportId = a.passportId;
+            p.fingerprint = a.fingerprint;
+            p.signature = a.signature;
+            passports.push(p);
+          }
+          if (bad) {
+            verifyLine('The saved passport for ' + bad + ' is malformed. Run the live demo again to rebuild it, then tap this.', false);
+            return;
+          }
+          var root = passports[passports.length - 1];
+          var rootBody = state.agents[0].body;
+          var leaf = passports[0];
+          var leafTokenNumber = state.agents[DEMO_AGENTS.length - 1].tokenNumber;
+          verifyChainBtn.disabled = true;
+          verifyChainBtn.textContent = 'Verifying…';
+          verifyLine('Chain: ' + passports.map(function (pp, j) {
+            return pp.passportId + ' (' + DEMO_AGENTS[DEMO_AGENTS.length - 1 - j].role + ', token ' + state.agents[DEMO_AGENTS.length - 1 - j].tokenNumber + ')';
+          }).join(' → '), null);
+          checkRootSignature(root, rootBody).then(function (rootCheck) {
+            verifyLine(rootCheck.text, rootCheck.ok === true ? true : rootCheck.ok === false ? false : null);
+            // Chain facts from the saved run state and the anchors recorded
+            // in this page. No wallet, no relay, no network. Registry
+            // status and revocations come from the saved run: the run
+            // linked metadata to these tokens, so they are active, and no
+            // revocation was ever recorded for them.
+            var facts = {
+              chain: passports,
+              anchors: new Map(Object.keys(KNOWN_ANCHORS).map(function (fp) { return [fp, true]; })),
+              revocations: new Map(),
+              registryStatus: new Map(passports.map(function (pp) { return [pp.agent.tokenId, 'active']; })),
+              rootAccountKeys: ROOT_ACCOUNT_KEYS.slice(),
+              revocationDataAsOf: new Date().toISOString(),
+              rootAgentOwner: EXPECTED_ACCOUNT
+            };
+            var leafAgent = { registryContract: { index: 12802, subindex: 0 }, tokenId: leaf.agent.tokenId };
+            var read, buy;
+            try {
+              read = verifyChain(leafAgent, 'READ_DATA', facts);
+              buy = verifyChain(leafAgent, 'MAKE_PURCHASE', facts);
+            } catch (e) {
+              verifyLine('The verifier threw an error: ' + (e && e.message ? e.message : String(e)), false);
+              verifyChainBtn.disabled = false;
+              verifyChainBtn.textContent = 'Verify the saved chain on this page';
+              return;
+            }
+            var readOk = read.decision === 'ALLOW';
+            var buyOk = buy.decision === 'DENY' && buy.reason === 'ACTION_NOT_PERMITTED';
+            verifyLine('READ_DATA by price comparison (token ' + leafTokenNumber + '): ' + read.decision + (read.decision === 'DENY' ? ' — ' + read.reason : '') + '. ' + read.explanation, readOk);
+            verifyLine('MAKE_PURCHASE by price comparison (token ' + leafTokenNumber + '): ' + buy.decision + (buy.decision === 'DENY' ? ' — ' + buy.reason : '') + '. ' + buy.explanation, buyOk);
+            if (rootCheck.ok === true && readOk && buyOk) {
+              verifyLine('All three checks came back as expected: the root signature verifies, the authorised read is allowed, and the forbidden purchase is denied.', true);
+            } else {
+              verifyLine('One or more checks did not come back as expected — see above. The chain may be incomplete or a passport may not verify.', false);
+            }
+            verifyLine('Checked on this page only, with the saved passports and the anchors recorded in the page. Registry status and revocations come from the saved run (no revocations recorded). No wallet, no relay, no transaction.', null);
+            verifyChainBtn.disabled = false;
+            verifyChainBtn.textContent = 'Verify the saved chain on this page';
+          }).catch(function (e) {
+            verifyLine('The check failed: ' + (e && e.message ? e.message : String(e)), false);
+            verifyChainBtn.disabled = false;
+            verifyChainBtn.textContent = 'Verify the saved chain on this page';
+          });
+        }
+
+        if (verifyChainBtn) verifyChainBtn.addEventListener('click', onVerifyChainClick);
 
         // Surface a saved partial run, if this browser has one.
         if (runStateHasProgress(loadRunState())) {
