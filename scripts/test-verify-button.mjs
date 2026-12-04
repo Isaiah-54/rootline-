@@ -183,6 +183,202 @@ check('E: no verifier error (engine denied, did not throw)', !textE.includes('Th
 check('E: READ_DATA DENY BAD_ROOT', textE, 'READ_DATA by price comparison (token 1705): DENY — BAD_ROOT');
 check('E: not "all three as expected"', !textE.includes('All three checks came back as expected'), true);
 
+// --- Re-sign button phases -------------------------------------------------
+// The seed signer cannot be driven with the real SDK in this browser (no
+// internet, and the throwaway phrase is not a Concordium seed). A stub SDK
+// is served for the unpkg web-sdk URL: it derives the TEST root account at
+// 3/0/0 from the test root seed, so the real derive/connect UI flow runs
+// end to end with throwaway keys only.
+function seedBytes(n) {
+  const s = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) s[i] = (n * 37 + i * 11 + 3) % 256;
+  return s;
+}
+const requireRootline = createRequire(join(ROOT, 'package.json'));
+const nacl = requireRootline('tweetnacl');
+const rootSeed = seedBytes(99);
+const rootKp = nacl.sign.keyPair.fromSeed(rootSeed);
+const rootPubHex = Buffer.from(rootKp.publicKey).toString('hex');
+const rootSeedHex = Buffer.from(rootSeed).toString('hex');
+check('test root key matches test chain', rootPubHex, testChain.rootPublicKey);
+
+const EXPECTED_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
+const stubSdk = `
+window.concordiumSDK = {
+  ConcordiumHdWallet: {
+    fromSeedPhrase: function (phrase, network) {
+      return {
+        getCredentialId: function (ip, id, cred, cryptoParams) {
+          return { toString: function (enc) { return '${'11'.repeat(48)}'; } };
+        },
+        getAccountSigningKey: function (ip, id, cred) {
+          var h = '${rootSeedHex}';
+          var out = new Uint8Array(32);
+          for (var i = 0; i < 32; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+          return out;
+        },
+        getAccountPublicKey: function (ip, id, cred) {
+          var h = '${rootPubHex}';
+          var out = new Uint8Array(32);
+          for (var i = 0; i < 32; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+          return out;
+        }
+      };
+    }
+  },
+  getAccountAddress: function (credIdHex) { return { address: '${EXPECTED_ACCOUNT}' }; },
+  ConcordiumGRPCWebClient: function (host, port) {
+    return { getCryptographicParameters: function () { return Promise.resolve({ onChainCommitmentKey: '${'00'.repeat(48)}' }); } };
+  }
+};
+`;
+
+async function newTestPage(extraInit) {
+  const ctx = await browser.newContext();
+  if (extraInit) await ctx.addInitScript(extraInit);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => console.log('PAGE ERROR:', String(e).slice(0, 200)));
+  p.on('console', (m) => {
+    if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200));
+  });
+  await p.route('**/index.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: modifiedHtml }),
+  );
+  await p.route('**/unpkg.com/**', (route) => {
+    if (route.request().url().includes('/web-sdk@')) {
+      route.fulfill({ contentType: 'text/javascript', body: stubSdk });
+    } else {
+      route.continue();
+    }
+  });
+  return { ctx, p };
+}
+
+async function setSavedState(p, state) {
+  await p.evaluate((s) => {
+    localStorage.setItem('rootline-live-run-state-v1', JSON.stringify(s));
+  }, state);
+}
+async function readRootSignature(p) {
+  return p.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('rootline-live-run-state-v1'));
+    return s.agents[0].signature;
+  });
+}
+
+// Phase F: re-sign the prefixed (INVALID) root signature with the seed
+// signer, then verify the whole chain.
+const { ctx: ctxF, p: pageF } = await newTestPage();
+await pageF.goto(URL, { waitUntil: 'domcontentloaded' });
+await pageF.waitForSelector('#resignBtn', { timeout: 10000 });
+await setSavedState(pageF, prefixChain.runState);
+await pageF.reload({ waitUntil: 'domcontentloaded' });
+await pageF.waitForSelector('#resignBtn', { timeout: 10000 });
+// Starting state is INVALID, as on Isaiah's phone.
+await pageF.click('#verifyChainBtn');
+await pageF.waitForFunction(
+  () => document.getElementById('verifyResults').textContent.includes('Root signature:'),
+  { timeout: 15000 },
+);
+const textF0 = await pageF.textContent('#verifyResults');
+check('F: starting state INVALID (prefixed wallet signature)', textF0, 'Root signature: INVALID');
+// Connect the seed signer through the real UI with the stub SDK.
+await pageF.click('#seedBtn');
+await pageF.waitForSelector('#seedPanel.show', { timeout: 10000 });
+await pageF.fill('#seedInput', 'abandon '.repeat(23) + 'abandon');
+await pageF.click('#seedDeriveBtn');
+await pageF.waitForFunction(
+  () => document.getElementById('seedStatus').textContent.includes('The derived account matches the ROOTLINE root account.'),
+  { timeout: 20000 },
+);
+await pageF.click('#seedConnectBtn');
+await pageF.waitForFunction(
+  () => document.getElementById('connectedPanel').classList.contains('show'),
+  { timeout: 10000 },
+);
+check('F: seed signer connected', await pageF.textContent('#statusText'), 'Connected (seed signer, testnet demo)');
+const oldSigF = (await readRootSignature(pageF)).signature;
+await pageF.click('#resignBtn');
+await pageF.waitForFunction(
+  () => document.getElementById('resignResults').textContent.includes('re-signed'),
+  { timeout: 15000 },
+);
+const textF = await pageF.textContent('#resignResults');
+console.log('--- phase F results (re-sign) ---\n' + textF + '\n---');
+check('F: re-signed message', textF, 're-signed with the seed signer');
+check('F: new signature VALID', textF, 'New signature: VALID');
+check('F: no transaction sent note', textF, 'Nothing was sent to the chain');
+const newSigF = await readRootSignature(pageF);
+check('F: public key recorded with new signature', newSigF.publicKey, rootPubHex);
+check('F: signature replaced (not the old prefixed one)', newSigF.signature !== oldSigF, true);
+check('F: new signature is 128 hex chars', /^[0-9a-f]{128}$/.test(newSigF.signature), true);
+// The other two passports are untouched.
+const otherF = await pageF.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem('rootline-live-run-state-v1'));
+  return [s.agents[1].signature.signature, s.agents[2].signature.signature];
+});
+check('F: child signatures untouched', JSON.stringify(otherF), JSON.stringify([prefixChain.runState.agents[1].signature.signature, prefixChain.runState.agents[2].signature.signature]));
+// Now the whole chain verifies.
+await pageF.click('#verifyChainBtn');
+await pageF.waitForFunction(
+  () => document.getElementById('verifyResults').textContent.includes('All three checks') ||
+    document.getElementById('verifyResults').textContent.includes('did not come back'),
+  { timeout: 15000 },
+);
+const textF2 = await pageF.textContent('#verifyResults');
+console.log('--- phase F results (verify after re-sign) ---\n' + textF2 + '\n---');
+check('F: root signature VALID after re-sign', textF2, 'Root signature: VALID');
+check('F: READ_DATA ALLOW after re-sign', textF2, 'READ_DATA by price comparison (token 1705): ALLOW');
+check('F: MAKE_PURCHASE DENY ACTION_NOT_PERMITTED after re-sign', textF2, 'MAKE_PURCHASE by price comparison (token 1705): DENY — ACTION_NOT_PERMITTED');
+check('F: all three as expected after re-sign', textF2, 'All three checks came back as expected');
+await ctxF.close();
+
+// Phase G: re-sign with nothing connected -> gate message, nothing changed.
+const { ctx: ctxG, p: pageG } = await newTestPage();
+await pageG.goto(URL, { waitUntil: 'domcontentloaded' });
+await pageG.waitForSelector('#resignBtn', { timeout: 10000 });
+await setSavedState(pageG, prefixChain.runState);
+await pageG.reload({ waitUntil: 'domcontentloaded' });
+await pageG.waitForSelector('#resignBtn', { timeout: 10000 });
+await pageG.click('#resignBtn');
+await pageG.waitForFunction(
+  () => document.getElementById('resignResults').textContent.length > 0,
+  { timeout: 10000 },
+);
+const textG = await pageG.textContent('#resignResults');
+check('G: not-connected gate message', textG, 'The seed signer is not connected');
+const sigG = await readRootSignature(pageG);
+check('G: saved signature untouched', sigG.signature, prefixChain.runState.agents[0].signature.signature);
+await ctxG.close();
+
+// Phase H: re-sign while connected through the wallet (stubbed Browser
+// Wallet provider) -> wallet gate message, nothing changed, no signing.
+const { ctx: ctxH, p: pageH } = await newTestPage(() => {
+  window.concordium = {
+    connect: async () => '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+  };
+});
+await pageH.goto(URL, { waitUntil: 'domcontentloaded' });
+await pageH.waitForSelector('#connectBwBtn:visible', { timeout: 15000 });
+await pageH.click('#connectBwBtn');
+await pageH.waitForFunction(
+  () => document.getElementById('connectedPanel').classList.contains('show'),
+  { timeout: 15000 },
+);
+check('H: Browser Wallet connected', await pageH.textContent('#statusText'), 'Connected (Browser Wallet)');
+await setSavedState(pageH, prefixChain.runState);
+await pageH.click('#resignBtn');
+await pageH.waitForFunction(
+  () => document.getElementById('resignResults').textContent.length > 0,
+  { timeout: 10000 },
+);
+const textH = await pageH.textContent('#resignResults');
+check('H: wallet gate message', textH, 'connected through the wallet');
+check('H: wallet gate message names the seed signer', textH, 'Sign with seed');
+const sigH = await readRootSignature(pageH);
+check('H: saved signature untouched', sigH.signature, prefixChain.runState.agents[0].signature.signature);
+await ctxH.close();
+
 const realErrors = consoleErrors.filter(
   (e) => !e.includes('ERR_TUNNEL_CONNECTION_FAILED') && !e.includes('Failed to load resource'),
 );

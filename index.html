@@ -477,6 +477,19 @@
           run the live demo above, then tap this. It works with no wallet connected.
         </p>
         <div id="verifyResults"></div>
+        <div class="stack" style="margin-top: 14px;">
+          <button class="btn-quiet" id="resignBtn" type="button">Re-sign the root passport with the seed signer</button>
+        </div>
+        <p class="hint">
+          The saved root passport was signed by the wallet, which adds bytes before
+          signing, so its signature does not verify against the raw passport bytes.
+          This signs it again with the seed signer — the same local signing the live
+          run uses — over the raw canonical bytes, and saves the new signature in
+          this browser. It needs the seed signer connected (Sign with seed, testnet
+          demo). It sends no transaction, changes nothing on chain, and never touches
+          the seed phrase: it uses only the derived key already held in memory.
+        </p>
+        <div id="resignResults"></div>
       </section>
 
       <section class="panel">
@@ -545,6 +558,8 @@
         var runResultsEl = document.getElementById('runResults');
         var verifyChainBtn = document.getElementById('verifyChainBtn');
         var verifyResultsEl = document.getElementById('verifyResults');
+        var resignBtn = document.getElementById('resignBtn');
+        var resignResultsEl = document.getElementById('resignResults');
         var seedBtn = document.getElementById('seedBtn');
         var seedPanel = document.getElementById('seedPanel');
         var seedInput = document.getElementById('seedInput');
@@ -2775,6 +2790,73 @@
         }
 
         if (verifyChainBtn) verifyChainBtn.addEventListener('click', onVerifyChainClick);
+
+        // -- re-sign the root passport --------------------------------------
+        // The saved root passport was signed by the wallet, and the wallet
+        // prepends bytes before signing, so the signature does not verify
+        // against the raw canonical bytes (the verify button proved this:
+        // INVALID, BAD_ROOT). This signs the same saved passport body again
+        // with the seed signer — RL.ed25519Sign over the raw canonical
+        // bytes, the same code path the live run uses when the seed signer
+        // is connected — and saves the new signature in this browser,
+        // recording the public key with it. It sends no transaction and
+        // changes nothing on chain; it replaces only the saved signature.
+        // Seed signer only: a wallet cannot make a valid signature here,
+        // so the button never attempts to sign through the wallet path.
+        function resignLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          resignResultsEl.appendChild(p);
+          return p;
+        }
+
+        function onResignClick() {
+          if (!resignBtn || resignBtn.disabled) return;
+          resignResultsEl.innerHTML = '';
+          if (walletKind !== 'seed' || !seedState) {
+            var gateMsg = (walletKind === 'wc' || walletKind === 'bw')
+              ? 'The seed signer is not connected — this browser is connected through the wallet, and the wallet adds bytes before signing, so it cannot make a valid signature. Disconnect, then connect with Sign with seed (testnet demo) and tap this again.'
+              : 'The seed signer is not connected. Connect with Sign with seed (testnet demo) first, then tap this again.';
+            resignLine(gateMsg, false);
+            return;
+          }
+          var state = loadRunState();
+          var rootAgent = state && Array.isArray(state.agents) ? state.agents[0] : null;
+          if (!rootAgent || !rootAgent.body || !rootAgent.fingerprint || !rootAgent.signature) {
+            resignLine('No saved root passport in this browser yet. Run the live demo first, then tap this.', false);
+            return;
+          }
+          if (seedState.address !== EXPECTED_ACCOUNT || rootAgent.body.rootPrincipal !== EXPECTED_ACCOUNT) {
+            resignLine('The connected seed account is not the ROOTLINE root account. Disconnect and connect the seed of the wallet holding ' + EXPECTED_ACCOUNT + ', then tap this again.', false);
+            return;
+          }
+          resignBtn.disabled = true;
+          resignBtn.textContent = 'Re-signing…';
+          var body = rootAgent.body;
+          RL.ed25519Sign(seedState.signingKey, RL.utf8Encode(RL.canonicalText(body))).then(function (sigBytes) {
+            var sigHex = RL.bytesToHex(sigBytes);
+            // Replace ONLY the root passport signature in the saved run
+            // state. The passports, metadata and anchors are untouched.
+            rootAgent.signature = { algorithm: 'ed25519', publicKey: seedState.publicKeyHex, signature: sigHex };
+            saveRunState(state);
+            return RL.ed25519Verify(hexToBytes(seedState.publicKeyHex), RL.utf8Encode(RL.canonicalText(body)), sigBytes).then(function (valid) {
+              resignLine('Root passport ' + rootAgent.passportId + ' re-signed with the seed signer. New signature ' + sigHex.slice(0, 16) + '… recorded with public key ' + seedState.publicKeyHex.slice(0, 16) + '…', true);
+              resignLine('New signature: ' + (valid ? 'VALID' : 'INVALID') + ' — checked against the saved root public key on this page.', valid);
+              resignLine('Nothing was sent to the chain — only the saved signature in this browser changed. Tap "Verify the saved chain on this page" to check the whole chain.', null);
+              log('Root passport re-signed with the seed signer; new signature ' + sigHex.slice(0, 16) + '…');
+            });
+          }).catch(function (err) {
+            resignLine('Re-signing failed: ' + (err && err.message ? err.message : String(err)) + ' The saved wallet signature was left untouched.', false);
+          }).then(function () {
+            resignBtn.disabled = false;
+            resignBtn.textContent = 'Re-sign the root passport with the seed signer';
+          });
+        }
+
+        if (resignBtn) resignBtn.addEventListener('click', onResignClick);
 
         // Surface a saved partial run, if this browser has one.
         if (runStateHasProgress(loadRunState())) {
