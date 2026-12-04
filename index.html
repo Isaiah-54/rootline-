@@ -298,10 +298,9 @@
         <p class="relay-line" id="relayLine">WalletConnect relay: not checked yet</p>
 
         <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
-        <button class="btn-primary" id="connectBwBtn" type="button" style="display: none; margin-top: 10px;">Connect Browser Wallet</button>
-        <p class="hint" id="bwHint" style="display: none;">
-          The Concordium Browser Wallet extension was found in this browser. Use it to connect
-          directly, with no relay and no pairing code.
+        <button class="btn-primary" id="connectBwBtn" type="button" style="margin-top: 10px;">Connect Browser Wallet</button>
+        <p class="hint" id="bwHint">
+          Try this if the Concordium Browser Wallet extension is installed. It connects without the WalletConnect relay. Mobile browser support is not guaranteed.
         </p>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
@@ -609,10 +608,10 @@
         }
 
         function detectBrowserWallet() {
+          // Keep this option visible even when injection is delayed or unavailable.
+          // The click handler performs a fresh provider detection before connecting.
           var found = !!(window.concordium && typeof window.concordium.connect === 'function');
           if (found) {
-            connectBwBtn.style.display = '';
-            bwHint.style.display = '';
             setRelayLine('not needed when you use Connect Browser Wallet');
             return;
           }
@@ -622,8 +621,6 @@
           // stop) the extension can take much longer than a few seconds
           // to inject.
           window.addEventListener('concordium#initialized', function () {
-            connectBwBtn.style.display = '';
-            bwHint.style.display = '';
             setRelayLine('not needed when you use Connect Browser Wallet');
           }, { once: true });
           var tries = 0;
@@ -631,8 +628,6 @@
             tries++;
             if (window.concordium && typeof window.concordium.connect === 'function') {
               clearInterval(poll);
-              connectBwBtn.style.display = '';
-              bwHint.style.display = '';
               setRelayLine('not needed when you use Connect Browser Wallet');
             } else if (tries >= 60) {
               clearInterval(poll);
@@ -884,7 +879,7 @@
             resetToIdle();
             if (msg === 'relay-unreachable') {
               connectBtn.textContent = 'Try again';
-              showBanner('err', 'The WalletConnect relay did not connect.', 'This page needs a live connection to relay.walletconnect.com to create a pairing, and it never came up. On this phone the relay only connects when Cloudflare WARP is ON, so open the 1.1.1.1 app, switch WARP on, then tap Try again.');
+              showBanner('err', 'The WalletConnect relay did not connect.', 'ROOTLINE could not reach relay.walletconnect.com, so it could not create a pairing. This can be caused by the current network, VPN, DNS filtering, or a temporary relay issue. If you use Cloudflare 1.1.1.1, check that WARP is Connected, then tap Try again. You can also switch networks and retry.');
             } else if (msg === 'pairing-timeout') {
               restartRelay(client);
               connectBtn.textContent = 'Try again';
@@ -1494,7 +1489,7 @@
             if (!bwProvider || !bwAccount) {
               return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
             }
-            return bwProvider.signMessage(message).then(function (result) {
+            return bwProvider.signMessage(bwAccount, message).then(function (result) {
               return RL.normalizeSignMessageResult(result);
             });
           }
