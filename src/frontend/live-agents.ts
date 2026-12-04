@@ -12,7 +12,7 @@
  * with their real on chain data, plus the RegisterData anchor and the
  * x402 payment as live evidence. Nothing is invented: a token with no
  * metadata on chain is shown as pending, and the anchor provenance says
- * plainly that the procurement anchor was sent by the facilitator
+ * plainly that all three anchors were sent by the facilitator
  * account, not by the human root wallet.
  *
  * CCDScan links use the query format. CCDScan path URLs 404, so never
@@ -176,8 +176,9 @@ export function liveTokenCard(token: LiveToken, anchors: LiveAnchor[]): string {
  * RegisterData anchor summary. The fingerprint metadata entry and the
  * anchor are different proofs and are shown separately: metadata in the
  * agent cards, anchors here. A pending anchor is shown as pending,
- * never as done. The provenance states plainly that the procurement
- * anchor was sent by the facilitator account, not by the human wallet.
+ * never as done. The provenance states plainly that all three anchors
+ * were sent by the facilitator account, not by the human wallet, and it
+ * is shown whenever at least one anchor is on chain.
  */
 export function liveAnchorSummaryHtml(state: LiveState): string {
   const anchors = state.anchors ?? [];
@@ -194,9 +195,11 @@ export function liveAnchorSummaryHtml(state: LiveState): string {
       : 'No RegisterData anchor is on chain yet.';
   const pendingSummary =
     pending.length > 0
-      ? ` Pending: ${pending.map((a) => `${a.role} (token ${a.tokenId})`).join(', ')}. ${esc(state.anchorProvenance ?? '')}`
+      ? ` Pending: ${pending.map((a) => `${a.role} (token ${a.tokenId})`).join(', ')}.`
       : '';
-  return `${anchorSummary}${pendingSummary}`;
+  const provenance =
+    anchored.length > 0 ? ` ${esc(state.anchorProvenance ?? '')}` : '';
+  return `${anchorSummary}${pendingSummary}${provenance}`;
 }
 
 /**

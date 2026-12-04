@@ -124,7 +124,12 @@ async function main() {
   check('dashboard shows 3 agent cards', agentCards === 3, `${agentCards} cards`);
   const cardText = await page.locator('#agentCards').textContent();
   check('dashboard shows 1703 metadata linked', cardText?.includes('Role and fingerprint linked') ?? false);
-  check('dashboard shows 1704 metadata pending', cardText?.includes('Metadata pending') ?? false);
+  check(
+    'dashboard shows all three metadata linked',
+    (cardText?.match(/Role and fingerprint linked/g) ?? []).length === 3,
+    cardText?.slice(0, 80) ?? '',
+  );
+  check('dashboard shows no metadata pending', !(cardText?.includes('Metadata pending') ?? true));
   const rootText = await page.locator('#rootKv').textContent();
   check('dashboard shows human root account', rootText?.includes('2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8') ?? false);
   const liveHeadings = await page.locator('h2:has-text("Live testnet agents")').count();
@@ -182,8 +187,14 @@ async function main() {
   const liveText = await page.locator('#liveAgents').textContent();
   check('graph live agents show 1703 metadata linked', liveText?.includes('Role and fingerprint linked') ?? false);
   check(
-    'graph live agents show 1704 and 1705 metadata pending',
-    (liveText?.match(/Metadata pending/g) ?? []).length === 2,
+    'graph live agents show all three metadata linked',
+    (liveText?.match(/Role and fingerprint linked/g) ?? []).length === 3,
+    liveText?.slice(0, 80) ?? '',
+  );
+  check('graph live agents show no metadata pending', !(liveText?.includes('Metadata pending') ?? true));
+  check(
+    'graph live agents show all three anchors on chain',
+    (liveText?.match(/RegisterData anchor on chain/g) ?? []).length === 3,
     liveText?.slice(0, 80) ?? '',
   );
   // The anchor tx link appears twice: once in the 1703 card and once

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T11:05:00.000Z",
+  "generatedAt": "2026-12-04T11:20:59.897Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -25,8 +25,7 @@
       "roleLinked": true,
       "fingerprintLinked": true,
       "fingerprint": "ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622",
-      "fingerprintTx": "177e6ee53da97c4b2e142767e570a267f31462da67c521e19ecc950a9e3fd06a",
-      "roleTx": "1c335c118a745532c70ef3deca9b4aab1a6242fde997a384edbb583179dd6fcd"
+      "fingerprintTx": "177e6ee53da97c4b2e142767e570a267f31462da67c521e19ecc950a9e3fd06a"
     },
     {
       "tokenId": 1705,
@@ -39,8 +38,7 @@
       "roleLinked": true,
       "fingerprintLinked": true,
       "fingerprint": "0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b",
-      "fingerprintTx": "9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0",
-      "roleTx": "eb1596080eb4fda1048f443be38a5bb6b4bb85907ca5f91586b22ecdb8ab8ee1"
+      "fingerprintTx": "9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0"
     }
   ],
   "anchors": [
@@ -85,7 +83,7 @@
   "balances": {
     "facilitator": "78887729",
     "payer": "99000000",
-    "human": "19536873596"
+    "human": "19475735367"
   },
   "payment": {
     "txHash": "cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910",

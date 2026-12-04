@@ -55,14 +55,16 @@ export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
 
 /**
- * RegisterData anchor state, verified live on 2026-12-03 (see
- * docs/anchor-results-20261203.json and app/live-state.json). The indexer
- * does not carry RegisterData transactions, so the live fetch cannot
- * derive anchors and uses these verified facts instead. The fingerprint
- * metadata entry and the RegisterData anchor are different proofs: only
- * procurement (1703) has both. The procurement anchor was sent by the
- * facilitator account, not by the human root wallet, because the wallet
- * cannot send the registerData transaction type over WalletConnect.
+ * RegisterData anchor state, verified live on 2026-12-03 (procurement)
+ * and 2026-12-04 (research and price comparison); see
+ * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json
+ * and app/live-state.json. The indexer does not carry RegisterData
+ * transactions, so the live fetch cannot derive anchors and uses these
+ * verified facts instead. The fingerprint metadata entry and the
+ * RegisterData anchor are different proofs: all three agents have both.
+ * All three anchors were sent by the facilitator account, not by the
+ * human root wallet, because the wallet cannot send the registerData
+ * transaction type over WalletConnect.
  */
 export const KNOWN_ANCHORS: LiveAnchor[] = [
   {
@@ -80,35 +82,31 @@ export const KNOWN_ANCHORS: LiveAnchor[] = [
   {
     tokenId: 1704,
     role: 'research',
-    status: 'pending',
+    status: 'anchored',
     passportId: 'rl_ed39512499a283a6',
-    fingerprint: null,
-    txHash: null,
-    blockHash: null,
-    feeCcd: null,
-    sender: null,
-    payloadType: null,
-    reason:
-      'The full fingerprint lives only in the live run browser tab on the phone. It is not in the repo, the indexer, or any file here, so the anchor cannot be sent from this machine.',
+    fingerprint: 'ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622',
+    txHash: 'f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6',
+    blockHash: '7eeef25f7f142364bf920946ed9e1756ae08d18b310e22711205db96be164b5f',
+    feeCcd: '5.163900',
+    sender: FACILITATOR_ADDRESS,
+    payloadType: 'rootline/passport/1',
   },
   {
     tokenId: 1705,
     role: 'price comparison',
-    status: 'pending',
-    passportId: null,
-    fingerprint: null,
-    txHash: null,
-    blockHash: null,
-    feeCcd: null,
-    sender: null,
-    payloadType: null,
-    reason:
-      'No fingerprint is known here at all. The passport lives only in the live run browser tab on the phone, so the anchor cannot be sent from this machine.',
+    status: 'anchored',
+    passportId: 'rl_0f157c3faa5f21c0',
+    fingerprint: '0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b',
+    txHash: 'd8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de',
+    blockHash: 'f493456bcb13e32bfa2752b3cdc3d573db0643e881bd6aa9662bd1a78215126a',
+    feeCcd: '5.163900',
+    sender: FACILITATOR_ADDRESS,
+    payloadType: 'rootline/passport/1',
   },
 ];
 
 export const ANCHOR_PROVENANCE =
-  'The procurement anchor was sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
+  'All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
 
 export const DEMO_EXPIRY = '2027-12-09T23:59:00Z';
 
