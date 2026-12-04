@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T22:57:39.723Z",
+  "generatedAt": "2026-12-04T11:05:00.000Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -22,10 +22,11 @@
       "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
       "registeredAt": "2026-12-03T15:59:34.605+00:00",
       "registerTx": "5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8",
-      "roleLinked": false,
-      "fingerprintLinked": false,
-      "fingerprint": null,
-      "fingerprintTx": null
+      "roleLinked": true,
+      "fingerprintLinked": true,
+      "fingerprint": "ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622",
+      "fingerprintTx": "177e6ee53da97c4b2e142767e570a267f31462da67c521e19ecc950a9e3fd06a",
+      "roleTx": "1c335c118a745532c70ef3deca9b4aab1a6242fde997a384edbb583179dd6fcd"
     },
     {
       "tokenId": 1705,
@@ -35,10 +36,11 @@
       "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
       "registeredAt": "2026-12-03T16:00:06.605+00:00",
       "registerTx": "3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300",
-      "roleLinked": false,
-      "fingerprintLinked": false,
-      "fingerprint": null,
-      "fingerprintTx": null
+      "roleLinked": true,
+      "fingerprintLinked": true,
+      "fingerprint": "0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b",
+      "fingerprintTx": "9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0",
+      "roleTx": "eb1596080eb4fda1048f443be38a5bb6b4bb85907ca5f91586b22ecdb8ab8ee1"
     }
   ],
   "anchors": [
@@ -57,33 +59,31 @@
     {
       "tokenId": 1704,
       "role": "research",
-      "status": "pending",
+      "status": "anchored",
       "passportId": "rl_ed39512499a283a6",
-      "fingerprint": null,
-      "txHash": null,
-      "blockHash": null,
-      "feeCcd": null,
-      "sender": null,
-      "payloadType": null,
-      "reason": "The full fingerprint lives only in the live run browser tab on the phone. It is not in the repo, the indexer, or any file here, so the anchor cannot be sent from this machine."
+      "fingerprint": "ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622",
+      "txHash": "f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6",
+      "blockHash": "7eeef25f7f142364bf920946ed9e1756ae08d18b310e22711205db96be164b5f",
+      "feeCcd": "5.163900",
+      "sender": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+      "payloadType": "rootline/passport/1"
     },
     {
       "tokenId": 1705,
       "role": "price comparison",
-      "status": "pending",
-      "passportId": null,
-      "fingerprint": null,
-      "txHash": null,
-      "blockHash": null,
-      "feeCcd": null,
-      "sender": null,
-      "payloadType": null,
-      "reason": "No fingerprint is known here at all. The passport lives only in the live run browser tab on the phone, so the anchor cannot be sent from this machine."
+      "status": "anchored",
+      "passportId": "rl_0f157c3faa5f21c0",
+      "fingerprint": "0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b",
+      "txHash": "d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de",
+      "blockHash": "f493456bcb13e32bfa2752b3cdc3d573db0643e881bd6aa9662bd1a78215126a",
+      "feeCcd": "5.163900",
+      "sender": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+      "payloadType": "rootline/passport/1"
     }
   ],
-  "anchorProvenance": "The procurement anchor was sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. The anchor proves the fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
+  "anchorProvenance": "All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
   "balances": {
-    "facilitator": "89215529",
+    "facilitator": "78887729",
     "payer": "99000000",
     "human": "19536873596"
   },
