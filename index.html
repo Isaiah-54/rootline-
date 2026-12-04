@@ -298,9 +298,10 @@
         <p class="relay-line" id="relayLine">WalletConnect relay: not checked yet</p>
 
         <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
-        <button class="btn-primary" id="connectBwBtn" type="button" style="margin-top: 10px;">Connect Browser Wallet</button>
-        <p class="hint" id="bwHint">
-          Try this if the Concordium Browser Wallet extension is installed. It connects without the WalletConnect relay. Mobile browser support is not guaranteed.
+        <button class="btn-primary" id="connectBwBtn" type="button" style="display: none; margin-top: 10px;">Connect Browser Wallet</button>
+        <p class="hint" id="bwHint" style="display: none;">
+          The Concordium Browser Wallet extension was found in this browser. Use it to connect
+          directly, with no relay and no pairing code.
         </p>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
@@ -569,18 +570,12 @@
           connectBwBtn.disabled = true;
           connectBwBtn.textContent = 'Connecting…';
           setStatus('', 'Connecting to Browser Wallet…');
-          // Prefer the provider already injected by the extension. On some
-          // Chromium-based mobile browsers the helper's detection bridge can
-          // fail even though window.concordium is present.
-          var directProvider = window.concordium;
-          var detect = (directProvider && typeof directProvider.connect === 'function')
-            ? Promise.resolve(directProvider)
-            : ((window.concordiumHelpers && window.concordiumHelpers.detectConcordiumProvider)
-              ? window.concordiumHelpers.detectConcordiumProvider(10000)
-              : Promise.resolve(null));
+          var detect = (window.concordiumHelpers && window.concordiumHelpers.detectConcordiumProvider)
+            ? window.concordiumHelpers.detectConcordiumProvider(10000)
+            : Promise.resolve(window.concordium || null);
           detect.then(function (provider) {
             if (!provider || typeof provider.connect !== 'function') {
-              throw new Error('The extension API is not available to this page. Confirm that Concordium Wallet is enabled in Mises, then reload the page. Concordium does not officially support its browser extension on mobile browsers.');
+              throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import the root account, then reload this page.');
             }
             bwProvider = provider;
             // The extension shows an approval for this site. On a phone
@@ -599,14 +594,13 @@
             }
             adoptBrowserWallet(account);
           }).catch(function (err) {
-            // Some extension bridges reject without an Error object. Never
-            // display the unhelpful literal "undefined" to the user.
-            var msg = (err && err.message) ? err.message
-              : (typeof err === 'string' && err) ? err
-              : (err && err.code) ? ('Wallet extension error (code ' + err.code + ').')
-              : (err == null) ? 'The extension was detected, but its connection request failed without returning an error. This usually means the mobile browser could not complete communication with the extension. Concordium officially supports this extension on desktop browsers, not mobile browsers. Use the Connect Wallet mobile-app option when its WalletConnect relay is reachable.'
-              : 'The extension connection failed: ' + (function () { try { return JSON.stringify(err); } catch (_) { return 'unknown extension error'; } })();
-            if (/timed out/i.test(msg)) {
+            var msg = (err && err.message) ? err.message : '';
+            if (!msg) {
+              // The extension rejected the request without an error
+              // message. That happens when its approval prompt is closed
+              // without an answer, or the wallet is locked.
+              msg = 'the extension closed the request without an answer. Open the extension from the puzzle menu, unlock it if it asks for a password, make sure the root account is selected, then tap Connect Browser Wallet once and watch for the approval prompt. If a prompt opens in another tab, approve it there.';
+            } else if (/timed out/i.test(msg)) {
               msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect Browser Wallet again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
             } else if (/another prompt is already open/i.test(msg)) {
               msg = 'an earlier approval prompt is still open and stuck. The extension will not open a new one until that one is closed. To clear it, force stop Mises (Android Settings, Apps, Mises Browser, Force Stop), reopen Mises, open this page, and tap Connect Browser Wallet once. Do not tap it twice.';
@@ -620,10 +614,10 @@
         }
 
         function detectBrowserWallet() {
-          // Keep this option visible even when injection is delayed or unavailable.
-          // The click handler performs a fresh provider detection before connecting.
           var found = !!(window.concordium && typeof window.concordium.connect === 'function');
           if (found) {
+            connectBwBtn.style.display = '';
+            bwHint.style.display = '';
             setRelayLine('not needed when you use Connect Browser Wallet');
             return;
           }
@@ -633,6 +627,8 @@
           // stop) the extension can take much longer than a few seconds
           // to inject.
           window.addEventListener('concordium#initialized', function () {
+            connectBwBtn.style.display = '';
+            bwHint.style.display = '';
             setRelayLine('not needed when you use Connect Browser Wallet');
           }, { once: true });
           var tries = 0;
@@ -640,6 +636,8 @@
             tries++;
             if (window.concordium && typeof window.concordium.connect === 'function') {
               clearInterval(poll);
+              connectBwBtn.style.display = '';
+              bwHint.style.display = '';
               setRelayLine('not needed when you use Connect Browser Wallet');
             } else if (tries >= 60) {
               clearInterval(poll);
@@ -891,7 +889,7 @@
             resetToIdle();
             if (msg === 'relay-unreachable') {
               connectBtn.textContent = 'Try again';
-              showBanner('err', 'The WalletConnect relay did not connect.', 'ROOTLINE could not reach relay.walletconnect.com, so it could not create a pairing. This can be caused by the current network, VPN, DNS filtering, or a temporary relay issue. If you use Cloudflare 1.1.1.1, check that WARP is Connected, then tap Try again. You can also switch networks and retry.');
+              showBanner('err', 'The WalletConnect relay did not connect.', 'This page needs a live connection to relay.walletconnect.com to create a pairing, and it never came up. On this phone the relay only connects when Cloudflare WARP is ON, so open the 1.1.1.1 app, switch WARP on, then tap Try again.');
             } else if (msg === 'pairing-timeout') {
               restartRelay(client);
               connectBtn.textContent = 'Try again';
@@ -1501,7 +1499,7 @@
             if (!bwProvider || !bwAccount) {
               return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
             }
-            return bwProvider.signMessage(bwAccount, message).then(function (result) {
+            return bwProvider.signMessage(message).then(function (result) {
               return RL.normalizeSignMessageResult(result);
             });
           }
