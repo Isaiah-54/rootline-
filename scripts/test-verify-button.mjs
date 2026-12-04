@@ -22,6 +22,8 @@ const PORT = 4181;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
 
 const testChain = JSON.parse(await readFile('/tmp/test-chain.json', 'utf8'));
+const realShapeChain = JSON.parse(await readFile('/tmp/test-chain-real-shape.json', 'utf8'));
+const prefixChain = JSON.parse(await readFile('/tmp/test-chain-prefix.json', 'utf8'));
 const indexHtml = await readFile(join(ROOT, 'index.html'), 'utf8');
 
 // Modified page for phases B/C: the test fingerprints are anchors, and the
@@ -134,6 +136,52 @@ console.log('--- phase C results ---\n' + textC + '\n---');
 check('C: tampered root signature INVALID', textC, 'Root signature: INVALID');
 check('C: no ALLOW after tamper', !textC.includes(': ALLOW'), true);
 check('C: not "all three as expected"', !textC.includes('All three checks came back as expected'), true);
+
+// Phase D: REAL SHAPE — the shape the seed signer run actually leaves in
+// the browser: the root signature is genuine but records publicKey null
+// (a wallet signature; the page cannot read the wallet key). The button
+// must fill the key from the root account credential and show VALID.
+await page.evaluate((state) => {
+  localStorage.setItem('rootline-live-run-state-v1', JSON.stringify(state));
+}, realShapeChain.runState);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#verifyChainBtn', { timeout: 10000 });
+await page.click('#verifyChainBtn');
+await page.waitForFunction(
+  () => document.getElementById('verifyResults').textContent.includes('All three checks') ||
+    document.getElementById('verifyResults').textContent.includes('did not come back'),
+  { timeout: 15000 },
+);
+const textD = await page.textContent('#verifyResults');
+console.log('--- phase D results (real shape, root publicKey null) ---\n' + textD + '\n---');
+check('D: root signature VALID', textD, 'Root signature: VALID');
+check('D: key taken from account credential noted', textD, 'The key was not recorded in the saved signature');
+check('D: READ_DATA ALLOW', textD, 'READ_DATA by price comparison (token 1705): ALLOW');
+check('D: MAKE_PURCHASE DENY ACTION_NOT_PERMITTED', textD, 'MAKE_PURCHASE by price comparison (token 1705): DENY — ACTION_NOT_PERMITTED');
+check('D: all three as expected', textD, 'All three checks came back as expected');
+check('D: no verifier error', !textD.includes('The verifier threw an error'), true);
+
+// Phase E: PREFIXED wallet signature — the root signature was made over
+// prefixed bytes (as a wallet that prepends bytes before signing would),
+// publicKey null. The button must show INVALID and the engine must DENY
+// BAD_ROOT — and must NOT throw.
+await page.evaluate((state) => {
+  localStorage.setItem('rootline-live-run-state-v1', JSON.stringify(state));
+}, prefixChain.runState);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#verifyChainBtn', { timeout: 10000 });
+await page.click('#verifyChainBtn');
+await page.waitForFunction(
+  () => document.getElementById('verifyResults').textContent.includes('Root signature:'),
+  { timeout: 15000 },
+);
+const textE = await page.textContent('#verifyResults');
+console.log('--- phase E results (prefixed signature, root publicKey null) ---\n' + textE + '\n---');
+check('E: prefixed root signature INVALID', textE, 'Root signature: INVALID');
+check('E: no ALLOW after prefix', !textE.includes(': ALLOW'), true);
+check('E: no verifier error (engine denied, did not throw)', !textE.includes('The verifier threw an error'), true);
+check('E: READ_DATA DENY BAD_ROOT', textE, 'READ_DATA by price comparison (token 1705): DENY — BAD_ROOT');
+check('E: not "all three as expected"', !textE.includes('All three checks came back as expected'), true);
 
 const realErrors = consoleErrors.filter(
   (e) => !e.includes('ERR_TUNNEL_CONNECTION_FAILED') && !e.includes('Failed to load resource'),

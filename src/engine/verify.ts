@@ -116,6 +116,7 @@ function base58Decode(text: string): Buffer | null {
  * prefix) is decoded and compared against the hex form byte for byte.
  */
 export function accountAddressesEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
   if (a === b) return true;
   if (a.toLowerCase() === b.toLowerCase()) return true;
   const hexForm = /^[0-9a-fA-F]{64}$/.test(a) ? a.toLowerCase() : /^[0-9a-fA-F]{64}$/.test(b) ? b.toLowerCase() : null;
@@ -145,7 +146,15 @@ function issuedFingerprint(passport: Passport): string {
 
 /** Verify an Ed25519 signature over the canonical bytes of the passport body. */
 function verifySignature(passport: Passport, expectedPublicKeyHex: string): boolean {
+  if (!passport || typeof passport !== 'object') return false;
+  if (!passport.signature || typeof passport.signature !== 'object') return false;
   if (passport.signature.algorithm !== 'ed25519') return false;
+  // A signature that does not record its signer key cannot be checked
+  // against the expected key: deny, never throw. (The live-run dApp
+  // records publicKey null for a wallet signature — the page cannot read
+  // the wallet key — and the old code crashed here on null.toLowerCase().)
+  if (typeof passport.signature.publicKey !== 'string') return false;
+  if (typeof expectedPublicKeyHex !== 'string') return false;
   if (passport.signature.publicKey.toLowerCase() !== expectedPublicKeyHex.toLowerCase()) {
     return false;
   }

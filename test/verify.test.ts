@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import nacl from 'tweetnacl';
-import { verifyChain } from '../src/engine/verify.js';
+import { verifyChain, accountAddressesEqual } from '../src/engine/verify.js';
 import { issuePassport } from '../src/passport/issue.js';
 import { passportBody } from '../src/passport/canonical.js';
 import type { Passport } from '../src/passport/types.js';
@@ -232,6 +232,51 @@ describe('verifyChain root and registry', () => {
     }), { now: NOW });
     expect(decision.reason).toBe('BAD_ROOT');
     expect(decision.failedOn).toBe(c.root.fingerprint);
+  });
+
+  test('root signature with a null public key fails BAD_ROOT, never throws', () => {
+    // The live-run dApp records publicKey null for a wallet signature
+    // (the page cannot read the wallet key). The old verifySignature
+    // crashed on null.toLowerCase(); the engine must deny instead.
+    const c = CHAIN();
+    const root = clone(c.root);
+    root.signature.publicKey = null as unknown as string;
+    const decision = verifyChain(c.priceAgent, 'READ_DATA', factsFor([c.price, c.research, root], {
+      rootAccountKeys: [hex(c.human.publicKey)],
+    }), { now: NOW });
+    expect(decision.decision).toBe('DENY');
+    expect(decision.reason).toBe('BAD_ROOT');
+    expect(decision.failedOn).toBe(c.root.fingerprint);
+  });
+
+  test('root signature missing entirely fails BAD_ROOT, never throws', () => {
+    const c = CHAIN();
+    const root = clone(c.root);
+    (root as unknown as { signature: null }).signature = null;
+    const decision = verifyChain(c.priceAgent, 'READ_DATA', factsFor([c.price, c.research, root], {
+      rootAccountKeys: [hex(c.human.publicKey)],
+    }), { now: NOW });
+    expect(decision.decision).toBe('DENY');
+    expect(decision.reason).toBe('BAD_ROOT');
+    expect(decision.failedOn).toBe(c.root.fingerprint);
+  });
+
+  test('child signature with a null public key fails BAD_SIGNATURE, never throws', () => {
+    const c = CHAIN();
+    const research = clone(c.research);
+    research.signature.publicKey = null as unknown as string;
+    const decision = verifyChain(c.priceAgent, 'READ_DATA', factsFor([c.price, research, c.root]), {
+      now: NOW,
+    });
+    expect(decision.decision).toBe('DENY');
+    expect(decision.reason).toBe('BAD_SIGNATURE');
+    expect(decision.failedOn).toBe(c.research.fingerprint);
+  });
+
+  test('accountAddressesEqual with a missing address returns false, never throws', () => {
+    expect(accountAddressesEqual(null as unknown as string, ROOT_PRINCIPAL)).toBe(false);
+    expect(accountAddressesEqual(ROOT_PRINCIPAL, undefined as unknown as string)).toBe(false);
+    expect(accountAddressesEqual(ROOT_PRINCIPAL, ROOT_PRINCIPAL)).toBe(true);
   });
 
   test('revoked leaf agent fails AGENT_REVOKED', () => {

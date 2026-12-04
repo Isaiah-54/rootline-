@@ -117,3 +117,76 @@ writeFileSync(
 console.log('wrote /tmp/test-chain.json');
 console.log('fingerprints:', passports.map((p) => p.fingerprint).join(' '));
 console.log('rootPublicKey:', hex(rootKp.publicKey));
+
+// --- Real-shape variants -------------------------------------------------
+// The shape the seed signer run actually leaves in Isaiah's browser: the
+// root passport was signed by the wallet in an earlier run, and a wallet
+// signature records publicKey null (the page cannot read the wallet key).
+// The throwaway chain above always has a publicKey, which is why the
+// original browser test never caught the null crash. These two variants
+// replicate the real saved state exactly (same fingerprints, same bodies,
+// only the root signature differs):
+//  - real-shape: the root signature is genuine (made by the root key over
+//    the raw canonical bytes), publicKey null. The button must fill the
+//    key from the account credential and show VALID / ALLOW / DENY
+//    ACTION_NOT_PERMITTED.
+//  - prefix: the root signature was made over prefixed bytes (as a wallet
+//    that prepends bytes before signing would), publicKey null. The button
+//    must show INVALID and the engine must DENY BAD_ROOT — never throw.
+import { canonicalBytes } from '../src/passport/canonical.js';
+
+function runStateWithRootSignature(rootSignature: {
+  algorithm: 'ed25519';
+  publicKey: string | null;
+  signature: string;
+}) {
+  const state = JSON.parse(JSON.stringify(runState)) as typeof runState;
+  // The dApp's saved state genuinely records publicKey null for a wallet
+  // signature; the run-state JSON type is wider than PassportSignature.
+  (state.agents[0] as unknown as { signature: typeof rootSignature }).signature = rootSignature;
+  return state;
+}
+
+const realShapeSignature: { algorithm: 'ed25519'; publicKey: string | null; signature: string } = {
+  algorithm: 'ed25519',
+  publicKey: null,
+  signature: passports[0]!.signature.signature,
+};
+writeFileSync(
+  '/tmp/test-chain-real-shape.json',
+  JSON.stringify(
+    {
+      runState: runStateWithRootSignature(realShapeSignature),
+      fingerprints: passports.map((p) => p.fingerprint),
+      rootPublicKey: hex(rootKp.publicKey),
+      tokenIds: TOKEN_IDS,
+    },
+    null,
+    2,
+  ),
+);
+console.log('wrote /tmp/test-chain-real-shape.json (root publicKey null, genuine signature)');
+
+const prefixedBytes = Buffer.concat([
+  Buffer.from('Concordium signed message:\n'),
+  Buffer.from(canonicalBytes(passportBody(passports[0]!))),
+]);
+const prefixSignature: { algorithm: 'ed25519'; publicKey: string | null; signature: string } = {
+  algorithm: 'ed25519',
+  publicKey: null,
+  signature: Buffer.from(nacl.sign.detached(new Uint8Array(prefixedBytes), rootKp.secretKey)).toString('hex'),
+};
+writeFileSync(
+  '/tmp/test-chain-prefix.json',
+  JSON.stringify(
+    {
+      runState: runStateWithRootSignature(prefixSignature),
+      fingerprints: passports.map((p) => p.fingerprint),
+      rootPublicKey: hex(rootKp.publicKey),
+      tokenIds: TOKEN_IDS,
+    },
+    null,
+    2,
+  ),
+);
+console.log('wrote /tmp/test-chain-prefix.json (root publicKey null, prefixed signature)');

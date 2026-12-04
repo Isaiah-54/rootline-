@@ -2614,24 +2614,41 @@
           return p;
         }
 
-        function checkRootSignature(root, rootBody) {
+        function checkRootSignature(root, rootBody, keyWasFilledIn) {
           var sig = root.signature;
-          if (!sig || !sig.publicKey) {
+          if (!sig || !sig.signature) {
             return Promise.resolve({
-              text: 'Root signature: cannot check — no public key recorded (signed by the wallet; the page cannot read the wallet key).',
+              text: 'Root signature: cannot check — no signature recorded. Run the live demo again to sign the root passport.',
+              ok: null
+            });
+          }
+          // The signer key is the root account credential key, recorded
+          // in this page from the account info on chain. The saved
+          // signature may not record it: a wallet signature records
+          // publicKey null, because the page cannot read the wallet key
+          // (the seed signer run reuses a signature saved by an earlier
+          // wallet run). Fall back to the account key when it is missing
+          // — the key is public data, and the cryptographic check below
+          // is still real: a signature made by any other key, or over
+          // any other bytes, fails it.
+          var keyHex = (typeof sig.publicKey === 'string' && /^[0-9a-f]{64}$/i.test(sig.publicKey)) ? sig.publicKey : (ROOT_ACCOUNT_KEYS[0] || null);
+          var keyWasFilled = !(typeof sig.publicKey === 'string' && /^[0-9a-f]{64}$/i.test(sig.publicKey)) || keyWasFilledIn === true;
+          if (!keyHex) {
+            return Promise.resolve({
+              text: 'Root signature: cannot check — no public key recorded and no root account key is known on this page.',
               ok: null
             });
           }
           var keyMatches = ROOT_ACCOUNT_KEYS.some(function (k) {
-            return k.toLowerCase() === String(sig.publicKey).toLowerCase();
+            return k.toLowerCase() === String(keyHex).toLowerCase();
           });
           return RL.ed25519Verify(
-            hexToBytes(sig.publicKey),
+            hexToBytes(keyHex),
             RL.utf8Encode(RL.canonicalText(rootBody)),
             hexToBytes(sig.signature)
           ).then(function (valid) {
             return {
-              text: 'Root signature: ' + (valid ? 'VALID' : 'INVALID') + ' — public key ' + (keyMatches ? 'matches' : 'does NOT match') + ' the root account key on chain.',
+              text: 'Root signature: ' + (valid ? 'VALID' : 'INVALID') + ' — public key ' + (keyMatches ? 'matches' : 'does NOT match') + ' the root account key on chain.' + (keyWasFilled ? ' (The key was not recorded in the saved signature, so it was taken from the root account credential.)' : '') + (valid ? '' : ' The signature was made by the wallet; if the wallet added bytes before signing, it cannot verify against the raw passport bytes.'),
               ok: valid
             };
           }).catch(function () {
@@ -2667,15 +2684,35 @@
           // research, procurement (the root).
           var passports = [];
           var bad = null;
+          var rootKeyFilled = false;
           for (var i = DEMO_AGENTS.length - 1; i >= 0; i--) {
             var a = state.agents[i];
             if (!/^[0-9a-f]{64}$/i.test(a.fingerprint) || a.passportId !== 'rl_' + a.fingerprint.slice(0, 16)) { bad = DEMO_AGENTS[i].role; break; }
             if (!a.signature || a.signature.algorithm !== 'ed25519' || !/^[0-9a-f]{128}$/i.test(a.signature.signature || '')) { bad = DEMO_AGENTS[i].role; break; }
+            // A saved signature may not record its signer key: the root
+            // passport was signed by the wallet in an earlier run, and a
+            // wallet signature records publicKey null. The signer is
+            // still known — the root account credential key is public on
+            // chain and recorded in this page, and a child passport was
+            // signed by its parent agent, whose key is the parent
+            // passport's agentPublicKey — so fill it in from there
+            // before the engine checks it. Without the key the engine
+            // cannot compare, and the old code crashed on null.
+            var sig = { algorithm: a.signature.algorithm, signature: a.signature.signature, publicKey: a.signature.publicKey };
+            if (typeof sig.publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(sig.publicKey)) {
+              if (a.body && a.body.parentPassportHash === null) {
+                sig.publicKey = ROOT_ACCOUNT_KEYS[0] || null;
+                rootKeyFilled = true;
+              } else if (i > 0 && state.agents[i - 1] && state.agents[i - 1].body && typeof state.agents[i - 1].body.agentPublicKey === 'string') {
+                sig.publicKey = state.agents[i - 1].body.agentPublicKey;
+              }
+              if (typeof sig.publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(sig.publicKey)) { bad = DEMO_AGENTS[i].role; break; }
+            }
             var p = {};
             Object.keys(a.body).forEach(function (k) { p[k] = a.body[k]; });
             p.passportId = a.passportId;
             p.fingerprint = a.fingerprint;
-            p.signature = a.signature;
+            p.signature = sig;
             passports.push(p);
           }
           if (bad) {
@@ -2691,7 +2728,7 @@
           verifyLine('Chain: ' + passports.map(function (pp, j) {
             return pp.passportId + ' (' + DEMO_AGENTS[DEMO_AGENTS.length - 1 - j].role + ', token ' + state.agents[DEMO_AGENTS.length - 1 - j].tokenNumber + ')';
           }).join(' → '), null);
-          checkRootSignature(root, rootBody).then(function (rootCheck) {
+          checkRootSignature(root, rootBody, rootKeyFilled).then(function (rootCheck) {
             verifyLine(rootCheck.text, rootCheck.ok === true ? true : rootCheck.ok === false ? false : null);
             // Chain facts from the saved run state and the anchors recorded
             // in this page. No wallet, no relay, no network. Registry
