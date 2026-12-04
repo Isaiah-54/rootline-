@@ -375,7 +375,8 @@
         <button class="btn-quiet" id="seedBtn" type="button" style="margin-top: 10px;">Sign with seed (testnet demo)</button>
         <div id="seedPanel">
           <p class="seed-warn">
-            <strong>Testnet demo path only.</strong> Paste the 24-word seed phrase of the
+            <strong>Testnet demo path only.</strong> Use a throwaway testnet wallet only.
+            Never paste the seed of a wallet holding real funds. Paste the 24 word seed phrase of the
             Concordium Wallet holding the ROOTLINE root account. The seed is used only in
             this browser to derive the account key, and is wiped from this page the moment
             the account is derived. It is never saved, never logged and never sent anywhere.
@@ -452,7 +453,7 @@
           Registers the three ROOTLINE demo agents — <strong>procurement</strong>,
           <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
           testnet Agent Registry (contract 12802), sets each agent's role and passport
-          fingerprint as on-chain metadata, and asks the wallet to sign the human root
+          fingerprint as on chain metadata, and asks the wallet to sign the human root
           passport. It runs over the wallet connection above — <strong>no new pairing</strong>.
           The run does <strong>not</strong> send separate RegisterData anchor transactions:
           the anchors are sent afterwards by the facilitator account instead. Each passport
@@ -519,6 +520,33 @@
           the seed phrase: it uses only the derived key already held in memory.
         </p>
         <div id="resignResults"></div>
+      </section>
+
+      <section class="panel" id="walletProofPanel">
+        <p class="section-title">Prove the human root with the Browser Wallet</p>
+        <p class="hint" style="margin-top: 0;">
+          This panel proves the human root key is held by the Browser Wallet on this
+          computer. It signs one short attestation with the Browser Wallet and checks
+          the signature against the root account key on chain. It works with no saved
+          run, reads nothing from the saved run, replaces nothing in the saved run,
+          and sends no transaction.
+        </p>
+        <p class="hint">
+          What it proves: the Browser Wallet holds the same human root key, and the
+          human signed this attestation in the wallet. What it does not prove: this
+          is NOT the root passport signature itself. That signature was made by the
+          seed signer and remains the valid one. The passport body lives only in the
+          phone browser that ran the live run, so this page cannot rebuild it here.
+        </p>
+        <p class="field-label">ATTESTATION TO BE SIGNED</p>
+        <p class="hint" id="attestationText" style="font-family: var(--mono); font-size: 13px; word-break: break-word;"></p>
+        <div class="stack">
+          <button class="btn-primary" id="walletProofBtn" type="button">Sign the attestation with the Browser Wallet</button>
+        </div>
+        <div id="walletProofResults"></div>
+        <p class="hint">
+          If the page looks old, reload with ?v=walletproof1
+        </p>
       </section>
 
       <section class="panel" id="delegatePanel" style="display: none;">
@@ -3070,6 +3098,76 @@
         }
 
         if (resignBtn) resignBtn.addEventListener('click', onResignClick);
+
+        // -- human attestation with the Browser Wallet -----------------------
+        // The exact root passport body cannot be rebuilt on this page: it
+        // contains the procurement agent key and the issued timestamp, both
+        // of which live only in the phone browser that ran the live run.
+        // So this panel does NOT re-sign the passport. It signs a short
+        // human attestation instead, with the Browser Wallet only, and
+        // verifies it against the root account key on chain. It never
+        // reads or writes the saved run state, never replaces the saved
+        // root signature, and sends no transaction. It never falls back
+        // to the seed signer or WalletConnect inside this panel.
+        var walletProofBtn = document.getElementById('walletProofBtn');
+        var walletProofResultsEl = document.getElementById('walletProofResults');
+        var attestationTextEl = document.getElementById('attestationText');
+        var HUMAN_ATTESTATION = {
+          type: 'rootline/human-attestation/1',
+          rootPrincipal: '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+          passportId: 'rl_14d9c8dee5a14670',
+          passportFingerprint: '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64',
+          statement: 'The human root of this passport signs from the Concordium Browser Wallet.'
+        };
+        if (attestationTextEl) attestationTextEl.textContent = RL.canonicalText(HUMAN_ATTESTATION);
+
+        function walletProofLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          walletProofResultsEl.appendChild(p);
+          return p;
+        }
+
+        function onWalletProofClick() {
+          if (!walletProofBtn || walletProofBtn.disabled) return;
+          walletProofResultsEl.innerHTML = '';
+          if (walletKind !== 'bw' || !bwAccount || !bwProvider) {
+            walletProofLine('The Browser Wallet is not connected. Connect the Browser Wallet with the root account first, using the Connect Browser Wallet button above, then tap this again.', false);
+            return;
+          }
+          if (bwAccount !== EXPECTED_ACCOUNT) {
+            walletProofLine('The connected Browser Wallet account is not the ROOTLINE root account. Connect the Browser Wallet holding ' + EXPECTED_ACCOUNT + ' first, then tap this again.', false);
+            return;
+          }
+          walletProofBtn.disabled = true;
+          walletProofBtn.textContent = 'Waiting for the wallet…';
+          var bodyText = RL.canonicalText(HUMAN_ATTESTATION);
+          walletSignMessage(bodyText).then(function (sigHex) {
+            return RL.ed25519Verify(
+              hexToBytes(ROOT_ACCOUNT_KEYS[0]),
+              RL.utf8Encode(bodyText),
+              hexToBytes(sigHex)
+            ).then(function (valid) {
+              walletProofLine('Attestation signature: ' + (valid ? 'VALID' : 'INVALID') + ', checked against the root account key on chain.', valid);
+              walletProofLine('Signature: ' + sigHex, null);
+              if (!valid) {
+                walletProofLine('INVALID likely means the wallet adds bytes before signing, the same behaviour the mobile wallet showed. The seed signed root signature remains the valid one.', false);
+              } else {
+                walletProofLine('The human root signed this attestation in the Browser Wallet. This is not the root passport signature itself, which was made by the seed signer and remains the valid one.', true);
+              }
+            });
+          }).catch(function (err) {
+            walletProofLine('Signing failed: ' + (err && err.message ? err.message : String(err)) + ' Nothing was recorded and no transaction was sent.', false);
+          }).then(function () {
+            walletProofBtn.disabled = false;
+            walletProofBtn.textContent = 'Sign the attestation with the Browser Wallet';
+          });
+        }
+
+        if (walletProofBtn) walletProofBtn.addEventListener('click', onWalletProofClick);
 
         // -- delegate a live child agent ------------------------------------
         // The saved run state holds the parent agent private keys: the
