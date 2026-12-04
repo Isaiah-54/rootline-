@@ -213,6 +213,57 @@
 
       #runPanel { display: none; }
       #runPanel.show { display: block; }
+
+      /* Seed signer (testnet demo) panel. Hidden until the user asks for it. */
+      #seedPanel { display: none; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+      #seedPanel.show { display: block; }
+      .seed-warn {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-line);
+        color: var(--warn-ink);
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-size: 14.5px;
+        margin: 0 0 14px;
+      }
+      .seed-input {
+        width: 100%;
+        min-height: 76px;
+        font-family: var(--mono);
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: var(--ink);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        resize: vertical;
+        box-sizing: border-box;
+      }
+      .seed-addr {
+        font-family: var(--mono);
+        font-size: 13px;
+        word-break: break-all;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin: 10px 0 0;
+      }
+      .seed-coords { display: flex; gap: 8px; margin-top: 10px; }
+      .seed-coords label { flex: 1; font-size: 13px; color: var(--ink-2); }
+      .seed-coords input {
+        width: 100%;
+        margin-top: 4px;
+        font-family: var(--mono);
+        font-size: 15px;
+        color: var(--ink);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        box-sizing: border-box;
+      }
       #runStepsWrap { display: none; margin-top: 20px; }
       #runStepsWrap.show { display: block; }
       ol.run-steps { margin: 0; padding: 0; list-style: none; }
@@ -305,6 +356,43 @@
           only on a computer, not on a phone or tablet, so on a mobile browser the
           connection may fail without an error.
         </p>
+        <button class="btn-quiet" id="seedBtn" type="button" style="margin-top: 10px;">Sign with seed (testnet demo)</button>
+        <div id="seedPanel">
+          <p class="seed-warn">
+            <strong>Testnet demo path only.</strong> Paste the 24-word seed phrase of the
+            Concordium Wallet holding the ROOTLINE root account. The seed is used only in
+            this browser to derive the account key, and is wiped from this page the moment
+            the account is derived. It is never saved, never logged and never sent anywhere.
+            Do not paste a seed phrase from any other wallet, and never send it to anyone in
+            chat or email.
+          </p>
+          <p class="field-label">SEED PHRASE (24 WORDS)</p>
+          <textarea class="seed-input" id="seedInput" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="word word word … (24 words)"></textarea>
+          <div class="stack">
+            <button class="btn-primary" id="seedDeriveBtn" type="button">Derive the account</button>
+          </div>
+          <div id="seedStatus"></div>
+          <div id="seedCoordsWrap" style="display: none;">
+            <p class="hint">
+              None of the usual account positions matched the root account. If the wallet
+              created the account at a different position, enter it here and try again.
+            </p>
+            <div class="seed-coords">
+              <label>Identity provider<input id="seedIp" type="number" min="0" value="0" /></label>
+              <label>Identity<input id="seedId" type="number" min="0" value="0" /></label>
+              <label>Credential<input id="seedCred" type="number" min="0" value="0" /></label>
+            </div>
+            <div class="stack">
+              <button class="btn-quiet" id="seedTryCoordsBtn" type="button">Try these positions</button>
+            </div>
+          </div>
+          <div class="stack" id="seedConnectWrap" style="display: none;">
+            <button class="btn-primary" id="seedConnectBtn" type="button">Connect with this seed</button>
+          </div>
+          <div class="stack">
+            <button class="btn-quiet" id="seedClearBtn" type="button">Clear the seed and leave</button>
+          </div>
+        </div>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
           account. Best opened in <strong>Chrome</strong> on the phone — the button hands over to
@@ -364,7 +452,8 @@
         <p class="hint">
           That is up to <strong>10 approvals</strong> in the wallet app: 3 registrations, 6 metadata
           updates and 1 message signature. Keep the wallet app handy and approve each
-          prompt as it appears, then come back here. If a run stops halfway, run it again —
+          prompt as it appears, then come back here. With the seed signer connected there
+          are no approvals: each step is signed locally on this page. If a run stops halfway, run it again —
           the demo agent keys and passports are remembered in this browser (throwaway testnet
           keys, kept only on this device), so the resumed run reuses the same keys, the same
           passports and the same fingerprints, skips every step already finished, and goes
@@ -380,8 +469,8 @@
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
-          <li><strong>Tap Connect Wallet</strong> for the wallet app, or <strong>Connect Browser Wallet</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code.</li>
-          <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve.</li>
+          <li><strong>Tap Connect Wallet</strong> for the wallet app, or <strong>Connect Browser Wallet</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code. Or use <strong>Sign with seed (testnet demo)</strong>: paste the root account's 24-word seed phrase on this page and the page signs locally — no relay, no extension, no wallet app. The seed never leaves this browser and is wiped once the account is derived.</li>
+          <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve. The seed signer has no approvals to give: it signs each step locally on this page.</li>
           <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The WalletConnect pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one. The Browser Wallet has no pairing code to expire.</li>
           <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet as they come up.</li>
         </ol>
@@ -437,6 +526,19 @@
         var runStepsWrap = document.getElementById('runStepsWrap');
         var runStepsEl = document.getElementById('runSteps');
         var runResultsEl = document.getElementById('runResults');
+        var seedBtn = document.getElementById('seedBtn');
+        var seedPanel = document.getElementById('seedPanel');
+        var seedInput = document.getElementById('seedInput');
+        var seedDeriveBtn = document.getElementById('seedDeriveBtn');
+        var seedStatus = document.getElementById('seedStatus');
+        var seedCoordsWrap = document.getElementById('seedCoordsWrap');
+        var seedIp = document.getElementById('seedIp');
+        var seedId = document.getElementById('seedId');
+        var seedCred = document.getElementById('seedCred');
+        var seedTryCoordsBtn = document.getElementById('seedTryCoordsBtn');
+        var seedConnectWrap = document.getElementById('seedConnectWrap');
+        var seedConnectBtn = document.getElementById('seedConnectBtn');
+        var seedClearBtn = document.getElementById('seedClearBtn');
 
         var client = null;
         var initPromise = null;
@@ -645,6 +747,312 @@
               clearInterval(poll);
             }
           }, 500);
+        }
+
+        // --- Seed signer (testnet demo) --------------------------------------
+        // Sign with the root account's seed phrase, entirely in this browser:
+        // the page derives the account key locally with @concordium/web-sdk,
+        // builds the same contract transactions the wallet flow builds, signs
+        // them locally and submits them to the public testnet gRPC-web node.
+        // No WalletConnect relay, no Browser Wallet extension, no wallet app
+        // involved at signing time. Testnet only, and a demo path, not the
+        // production path (production is WalletConnect / Browser Wallet).
+        //
+        // Security: the seed phrase is used only in memory to derive keys.
+        // It is never saved to localStorage/sessionStorage, never logged,
+        // never sent to any server and never committed anywhere. The phrase
+        // is wiped from the input and from memory when the account is
+        // derived and connected, when the user leaves the signer, when they
+        // disconnect, and when the page unloads. Only the derived 32-byte
+        // signing key stays in memory, and only while the signer is
+        // connected; it is zeroed on disconnect/unload. The derived public
+        // key and address are not secrets.
+        var SEED_FALLBACK_COMMITMENT_KEY = 'b14cbfe44a02c6b1f78711176d5f437295367aa4f2a8c2551ee10d25a03adc69d61a332a058971919dad7312e1fc94c5a8d45e64b6f917c540eee16c970c3d4b7f3caf48a7746284878e2ace21c82ea44bf84609834625be1f309988ac523fac'; // testnet onChainCommitmentKey, read live from the node 2026-12-04; a public chain constant, not a secret
+        var SEED_GRPC_HOST = 'https://grpc.testnet.concordium.com';
+        var SEED_GRPC_PORT = 20000;
+        var SEED_COORDS_TRIES = [[0, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 2, 0], [0, 0, 2], [2, 0, 0], [1, 1, 0], [0, 1, 1], [1, 0, 1]];
+        var seedState = null; // { signingKey: Uint8Array, signingKeyHex, publicKeyHex, address, coords } once connected
+        var seedCandidate = null; // derived but not yet connected
+        var seedGrpcClient = null;
+        var seedSdkLoad = null;
+
+        function seedSdk() { return window.concordiumSDK || null; }
+
+        function loadSeedSdk() {
+          if (seedSdk()) return Promise.resolve(seedSdk());
+          if (seedSdkLoad) return seedSdkLoad;
+          // The 6MB signing library is loaded on demand, only when the seed
+          // signer is opened. The CDN copy is tried first (the phone already
+          // reaches unpkg for the WalletConnect library); the vendored copy
+          // under lib/ is the fallback if it is ever added to the repo.
+          var sources = [
+            'https://unpkg.com/@concordium/web-sdk@12.1.0/lib/min/concordium.web.min.js',
+            'lib/concordium.web.min.js'
+          ];
+          function tryNext(i) {
+            if (i >= sources.length) {
+              seedSdkLoad = null;
+              return Promise.reject(new Error('the signing library could not be loaded from the CDN or from this site. Check the connection and reload the page, then try again.'));
+            }
+            return new Promise(function (resolve, reject) {
+              var script = document.createElement('script');
+              script.src = sources[i];
+              script.onload = function () {
+                if (seedSdk()) resolve(seedSdk());
+                else reject(new Error('bad script'));
+              };
+              script.onerror = function () { reject(new Error('load failed')); };
+              document.head.appendChild(script);
+            }).catch(function () { return tryNext(i + 1); });
+          }
+          seedSdkLoad = tryNext(0);
+          return seedSdkLoad;
+        }
+
+        function seedGrpc() {
+          if (seedGrpcClient) return seedGrpcClient;
+          var S = seedSdk();
+          if (!S || !S.ConcordiumGRPCWebClient) throw new Error('the signing library is not loaded');
+          seedGrpcClient = new S.ConcordiumGRPCWebClient(SEED_GRPC_HOST, SEED_GRPC_PORT);
+          return seedGrpcClient;
+        }
+
+        // The chain's commitment key, needed to turn a seed into an account
+        // address. Read live from the node when possible; the recorded
+        // testnet value is the fallback (it only changes on a protocol
+        // update, and the live read is tried first).
+        function seedCryptoParams() {
+          var fallback = { onChainCommitmentKey: SEED_FALLBACK_COMMITMENT_KEY };
+          try {
+            var client = seedGrpc();
+            return withTimeout(client.getCryptographicParameters(), 10000, 'crypto params timed out').then(function (p) {
+              if (p && p.onChainCommitmentKey) return { onChainCommitmentKey: p.onChainCommitmentKey };
+              return fallback;
+            }, function () { return fallback; });
+          } catch (e) {
+            return Promise.resolve(fallback);
+          }
+        }
+
+        function seedStatusHtml(html) {
+          seedStatus.innerHTML = html;
+        }
+        function seedAddrLine(coords, address, matched) {
+          return '<p class="seed-addr">' + (matched ? '<strong>MATCH</strong> ' : '') + address + '<br>position ' + coords[0] + '/' + coords[1] + '/' + coords[2] + '</p>';
+        }
+
+        // Derive the account address for each coordinate set. Returns the
+        // list of { coords, address } tried, and the matching one if any.
+        function seedTryCoords(wallet, cryptoParams, coordsList) {
+          var S = seedSdk();
+          var tried = [];
+          var match = null;
+          coordsList.forEach(function (coords) {
+            var credId = wallet.getCredentialId(coords[0], coords[1], coords[2], cryptoParams);
+            var address = S.getAccountAddress(credId.toString('hex')).address;
+            tried.push({ coords: coords, address: address });
+            if (!match && address === EXPECTED_ACCOUNT) match = tried[tried.length - 1];
+          });
+          return { tried: tried, match: match };
+        }
+
+        function onSeedDeriveClick(customCoords) {
+          hideBanner();
+          var phrase = (seedInput.value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (!phrase) {
+            showBanner('err', 'No seed phrase.', 'Paste the 24-word seed phrase of the wallet holding the ROOTLINE root account, then tap Derive the account.');
+            return;
+          }
+          var words = phrase.split(' ');
+          if (words.length !== 12 && words.length !== 24) {
+            showBanner('err', 'That does not look like a seed phrase.', 'A Concordium seed phrase is 24 words. You pasted ' + words.length + ' word' + (words.length === 1 ? '' : 's') + '. Check the phrase and try again.');
+            return;
+          }
+          seedDeriveBtn.disabled = true;
+          seedDeriveBtn.textContent = 'Deriving…';
+          seedConnectWrap.style.display = 'none';
+          seedCoordsWrap.style.display = 'none';
+          seedStatusHtml('<p class="hint">Loading the signing library and deriving the account…</p>');
+          var coordsList = customCoords ? [customCoords] : SEED_COORDS_TRIES;
+          loadSeedSdk().then(function (S) {
+            return seedCryptoParams().then(function (cryptoParams) {
+              var wallet;
+              try {
+                wallet = S.ConcordiumHdWallet.fromSeedPhrase(phrase, 'Testnet');
+              } catch (e) {
+                throw new Error('the seed phrase was not accepted. Check every word is spelled right and in the right order, then try again.');
+              }
+              var result = seedTryCoords(wallet, cryptoParams, coordsList);
+              if (result.match) {
+                var coords = result.match.coords;
+                var signingKey = wallet.getAccountSigningKey(coords[0], coords[1], coords[2]);
+                var publicKey = wallet.getAccountPublicKey(coords[0], coords[1], coords[2]);
+                seedCandidate = {
+                  signingKey: new Uint8Array(signingKey),
+                  signingKeyHex: RL.bytesToHex(new Uint8Array(signingKey)),
+                  publicKeyHex: RL.bytesToHex(new Uint8Array(publicKey)),
+                  address: result.match.address,
+                  coords: coords
+                };
+                // The phrase has served its purpose: wipe it now, before
+                // anything else happens. The keys above are all the run needs.
+                seedInput.value = '';
+                phrase = '';
+                wallet = null;
+                seedStatusHtml(
+                  '<p class="hint" style="color: var(--ok-ink);"><strong>The derived account matches the ROOTLINE root account.</strong></p>' +
+                  seedAddrLine(coords, result.match.address, true) +
+                  '<p class="hint">The seed phrase has been wiped from this page. Tap Connect with this seed to use it for the live run.</p>'
+                );
+                seedConnectWrap.style.display = '';
+                log('Seed signer: derived account matches the root account at position ' + coords.join('/') + '.');
+              } else {
+                var lines = result.tried.map(function (t) { return seedAddrLine(t.coords, t.address, false); }).join('');
+                seedStatusHtml(
+                  '<p class="hint"><strong>None of these positions is the ROOTLINE root account.</strong> The phrase is still in the box above — check it is the seed phrase of the wallet holding ' + EXPECTED_ACCOUNT + ', then try the positions below, or re-paste the phrase.</p>' +
+                  lines
+                );
+                seedCoordsWrap.style.display = '';
+                log('Seed signer: no tried position matched the root account.');
+              }
+            });
+          }).catch(function (err) {
+            var msg = (err && err.message) ? err.message : String(err);
+            seedStatusHtml('<p class="hint" style="color: var(--err-ink);">' + msg + '</p>');
+            log('Seed signer derive failed: ' + msg);
+          }).then(function () {
+            seedDeriveBtn.disabled = false;
+            seedDeriveBtn.textContent = 'Derive the account';
+          });
+        }
+
+        function adoptSeedSigner(address) {
+          walletKind = 'seed';
+          stopCountdown();
+          fallbackPanel.classList.remove('show');
+          connectPanel.style.display = 'none';
+          connectedPanel.classList.add('show');
+          runPanel.classList.add('show');
+          accountBox.textContent = address;
+          setStatus('on', 'Connected (seed signer, testnet demo)');
+          setRelayLine('not needed, the seed signer signs on this page');
+          log('Seed signer connected for account ' + address + '.');
+        }
+
+        function onSeedConnectClick() {
+          if (!seedCandidate) {
+            showBanner('err', 'Nothing to connect.', 'Derive the account first and wait for the match, then connect.');
+            return;
+          }
+          seedState = seedCandidate;
+          seedCandidate = null;
+          seedPanel.classList.remove('show');
+          seedStatus.innerHTML = '';
+          seedCoordsWrap.style.display = 'none';
+          seedConnectWrap.style.display = 'none';
+          adoptSeedSigner(seedState.address);
+          showBanner('ok', 'Seed signer connected.', 'The run will sign locally on this page — no wallet approvals, no relay. The seed phrase was wiped when the account was derived; only the derived signing key is held in memory, and it is cleared when you disconnect or leave this page.');
+        }
+
+        function clearSeedState() {
+          if (seedCandidate) {
+            if (seedCandidate.signingKey) seedCandidate.signingKey.fill(0);
+            seedCandidate = null;
+          }
+          if (seedState) {
+            if (seedState.signingKey) seedState.signingKey.fill(0);
+            seedState = null;
+          }
+          seedInput.value = '';
+          seedStatus.innerHTML = '';
+          seedCoordsWrap.style.display = 'none';
+          seedConnectWrap.style.display = 'none';
+        }
+
+        function onSeedClearClick() {
+          clearSeedState();
+          seedPanel.classList.remove('show');
+          seedBtn.textContent = 'Sign with seed (testnet demo)';
+          hideBanner();
+          log('Seed signer cleared: the phrase and the derived key were wiped from this page.');
+        }
+
+        seedBtn.addEventListener('click', function () {
+          var showing = seedPanel.classList.toggle('show');
+          seedBtn.textContent = showing ? 'Hide the seed signer' : 'Sign with seed (testnet demo)';
+          if (showing) seedInput.focus();
+        });
+        seedDeriveBtn.addEventListener('click', function () { onSeedDeriveClick(null); });
+        seedTryCoordsBtn.addEventListener('click', function () {
+          var ip = parseInt(seedIp.value, 10);
+          var id = parseInt(seedId.value, 10);
+          var cred = parseInt(seedCred.value, 10);
+          if (!isFinite(ip) || !isFinite(id) || !isFinite(cred) || ip < 0 || id < 0 || cred < 0) {
+            showBanner('err', 'Bad positions.', 'Enter a whole number of 0 or more for each of the three positions.');
+            return;
+          }
+          onSeedDeriveClick([ip, id, cred]);
+        });
+        seedConnectBtn.addEventListener('click', onSeedConnectClick);
+        seedClearBtn.addEventListener('click', onSeedClearClick);
+        window.addEventListener('beforeunload', clearSeedState);
+        window.addEventListener('pagehide', clearSeedState);
+
+        // -- seed signer transaction submission -------------------------------
+        // The next nonce for the account, from the gRPC node, with the
+        // wallet proxy as a fallback (the same public read endpoint the
+        // balance check already uses).
+        function fetchAccNonce(address) {
+          return fetchJson(WALLET_PROXY_URL + '/v0/accNonce/' + address, 20000).then(function (data) {
+            var n = Number(data.nonce);
+            if (!isFinite(n) || n < 1) throw new Error('the next nonce could not be read for ' + address);
+            return window.concordiumSDK.SequenceNumber.create(BigInt(n));
+          });
+        }
+        function seedNextNonce(address) {
+          var S = seedSdk();
+          try {
+            var client = seedGrpc();
+            return withTimeout(client.getNextAccountNonce(S.AccountAddress.fromBase58(address)), 20000, 'nonce timed out').then(function (res) {
+              return res.nonce;
+            }, function () { return fetchAccNonce(address); });
+          } catch (e) {
+            return fetchAccNonce(address);
+          }
+        }
+
+        // Build the same Update transaction the wallet flow builds (the
+        // payload object is the JSON inside updateParams().payload), sign it
+        // with the derived key, and submit it to the public testnet
+        // gRPC-web node. Returns { hash } like the other wallet paths.
+        function seedSendTx(payloadObj) {
+          var S = seedSdk();
+          if (!seedState) return Promise.reject(new Error('the seed signer is not connected. Connect it first.'));
+          return seedNextNonce(seedState.address).then(function (nonce) {
+            var tx = {
+              type: S.AccountTransactionType.Update,
+              header: {
+                sender: S.AccountAddress.fromBase58(seedState.address),
+                nonce: nonce,
+                expiry: S.TransactionExpiry.fromDate(new Date(Date.now() + 3600 * 1000))
+              },
+              payload: {
+                amount: S.CcdAmount.fromMicroCcd(Number(payloadObj.amount) || 0),
+                address: { index: BigInt(payloadObj.address.index), subindex: BigInt(payloadObj.address.subindex) },
+                receiveName: payloadObj.receiveName,
+                message: S.Parameter.fromHexString(payloadObj.message),
+                maxContractExecutionEnergy: S.Energy.create(Number(payloadObj.maxContractExecutionEnergy))
+              }
+            };
+            var signer = S.buildBasicAccountSigner(seedState.signingKeyHex);
+            return S.signTransaction(tx, signer).then(function (signature) {
+              return seedGrpc().sendAccountTransaction(tx, signature);
+            }).then(function (hash) {
+              var hex = (S.TransactionHash && S.TransactionHash.toHexString) ? S.TransactionHash.toHexString(hash) : String(hash);
+              if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('the node returned an unexpected transaction hash');
+              return { hash: hex.toLowerCase() };
+            });
+          });
         }
 
         function drawQr(text) {
@@ -939,7 +1347,7 @@
         });
 
         copyAccountBtn.addEventListener('click', function () {
-          var account = walletKind === 'bw' ? bwAccount : accountFromSession(session || {});
+          var account = walletKind === 'bw' ? bwAccount : walletKind === 'seed' ? (seedState && seedState.address) : accountFromSession(session || {});
           if (account) copyText(account, copyAccountBtn, 'Copied');
         });
 
@@ -949,6 +1357,9 @@
           bwProvider = null;
           bwAccount = null;
           walletKind = null;
+          clearSeedState();
+          seedPanel.classList.remove('show');
+          seedBtn.textContent = 'Sign with seed (testnet demo)';
           connectedPanel.classList.remove('show');
           runPanel.classList.remove('show');
           runStepsWrap.classList.remove('show');
@@ -1459,7 +1870,7 @@
               state.className = 'step-state' + (cls ? ' ' + cls : '');
               state.textContent = note;
             },
-            active: function () { this.set('active', 'approve in the wallet app…'); },
+            active: function () { this.set('active', walletKind === 'seed' ? 'signing locally…' : 'approve in the wallet app…'); },
             sent: function () { this.set('', 'submitted, finalising…'); },
             done: function (note) { this.set('done', note || 'done'); },
             skipped: function (note) { this.set('done', note || 'already on chain'); },
@@ -1476,6 +1887,18 @@
         // byte-for-byte the same way.
 
         function walletSendTx(params) {
+          if (walletKind === 'seed') {
+            if (!seedState) {
+              return Promise.reject(new Error('the seed signer is not connected. Connect it first.'));
+            }
+            var seedPayload;
+            try {
+              seedPayload = JSON.parse(params.payload);
+            } catch (e) {
+              return Promise.reject(new Error('the transaction payload could not be read'));
+            }
+            return seedSendTx(seedPayload);
+          }
           if (walletKind === 'bw') {
             if (!bwProvider || !bwAccount) {
               return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
@@ -1497,6 +1920,18 @@
         }
 
         function walletSignMessage(message) {
+          if (walletKind === 'seed') {
+            // Sign the raw canonical bytes with the derived account key.
+            // This is exactly what the engine verifies (no prefix), so the
+            // seed-signed root passport verifies where a wallet signature
+            // might not, if the wallet prepends bytes before signing.
+            if (!seedState) {
+              return Promise.reject(new Error('the seed signer is not connected. Connect it first.'));
+            }
+            return RL.ed25519Sign(seedState.signingKey, RL.utf8Encode(message)).then(function (sigBytes) {
+              return RL.bytesToHex(sigBytes);
+            });
+          }
           if (walletKind === 'bw') {
             if (!bwProvider || !bwAccount) {
               return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
@@ -1841,8 +2276,11 @@
                               // The signing key stays in the wallet; the script
                               // records the verified on-chain key here, which a
                               // web page cannot read. The fingerprint does not
-                              // depend on it.
-                              return { algorithm: 'ed25519', publicKey: null, signature: sigHex };
+                              // depend on it. Exception: the seed signer
+                              // derives the account key locally, so its
+                              // public key IS known here — record it, because
+                              // the engine needs it to verify the signature.
+                              return { algorithm: 'ed25519', publicKey: (walletKind === 'seed' && seedState) ? seedState.publicKeyHex : null, signature: sigHex };
                             }).catch(function (err) {
                               signStep.failed();
                               throw friendlyWalletError(err);
@@ -2020,12 +2458,12 @@
         function onRunClick() {
           if (runInProgress) return;
           hideBanner();
-          var connected = (walletKind === 'bw' && bwAccount) || (walletKind === 'wc' && session && client);
+          var connected = (walletKind === 'bw' && bwAccount) || (walletKind === 'wc' && session && client) || (walletKind === 'seed' && seedState);
           if (!connected) {
-            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that connection, with no new pairing. Use Connect Wallet for the wallet app, or Connect Browser Wallet for the extension.');
+            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that connection, with no new pairing. Use Connect Wallet for the wallet app, Connect Browser Wallet for the extension, or Sign with seed (testnet demo) to sign on this page.');
             return;
           }
-          var account = walletKind === 'bw' ? bwAccount : accountFromSession(session);
+          var account = walletKind === 'bw' ? bwAccount : walletKind === 'seed' ? seedState.address : accountFromSession(session);
           if (!account) {
             showBanner('err', 'No account on this connection.', 'The connected wallet did not report an account. Disconnect and connect again.');
             return;
@@ -2041,7 +2479,7 @@
           runStepsEl.innerHTML = '';
           runResultsEl.innerHTML = '';
           runStepsWrap.classList.add('show');
-          var ready = walletKind === 'bw' ? Promise.resolve() : ensureClient();
+          var ready = (walletKind === 'bw' || walletKind === 'seed') ? Promise.resolve() : ensureClient();
           ready.then(function () {
             return runLiveDemo(account);
           }).then(function (result) {
