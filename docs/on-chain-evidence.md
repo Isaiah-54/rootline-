@@ -53,7 +53,7 @@ Delegated live on 2026-12-04 from procurement (token 1703). Fingerprint `913459a
 
 ## Agent Cards
 
-Status: prepared, awaiting the owner signature. The registry client code supports minting with an Agent Card URI and a SHA-256 metadata hash: see `src/registry/client.ts` `registerAgent`. The live agents were registered with the agent URI absent, so the hosted badge check returns `badge_valid:false` for all four tokens (1703 `JyP9X3D6timub2z8EBXhg`, 1704 `JyP9X4JapkGqRADtmDW4F`, 1705 `JyP9X5Q4kmmmFHTkYhrqE`, 1754 `JyP9Y12fQ3DEuQ6wU3Qn1`), with the issue "no agent_uri set on chain, the agent has no card to check", and `verify-agent-card` returns `on_chain_uri` null and `on_chain_hash_hex` null. No Verified by Concordium badge is claimed for the live agents.
+Status: SET on chain, badge valid. The registry client code supports minting with an Agent Card URI and a SHA-256 metadata hash: see `src/registry/client.ts` `registerAgent`. The live agents were registered with the agent URI absent, so the hosted badge check first returned `badge_valid:false` for all four tokens (1703 `JyP9X3D6timub2z8EBXhg`, 1704 `JyP9X4JapkGqRADtmDW4F`, 1705 `JyP9X5Q4kmmmFHTkYhrqE`, 1754 `JyP9Y12fQ3DEuQ6wU3Qn1`), with the issue "no agent_uri set on chain, the agent has no card to check". The owner has now set the URI on chain for all four, and the hosted badge check returns `badge_valid:true` for all four, with no issues and all 14 checks true. The live agents carry the Verified by Concordium badge.
 
 The cards are written in ERC-8004 Agent Card format, each carrying the Concordium badge extension and a ROOTLINE passport extension with the passport ID and fingerprint, and hosted at:
 
@@ -62,7 +62,7 @@ The cards are written in ERC-8004 Agent Card format, each carrying the Concordiu
 - Token 1705, price comparison, passport `rl_0f157c3faa5f21c0`: https://isaiah-54.github.io/rootline-/agent-cards/1705.json, SHA-256 `f14fc6838fcb3781ffb34d22566372d1408579232a8c50ccf424262ac7ae675c`
 - Token 1754, Research child of 1703, passport `rl_913459a0e719fcfb`: https://isaiah-54.github.io/rootline-/agent-cards/1754.json, SHA-256 `321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0`
 
-Closing the gap needs one owner `setAgentURI` transaction per agent (contract 12802, subindex 0, entrypoint `CIS-8004.setAgentURI`, owner only). The dApp has a Set Agent Cards panel that shows the exact transaction preview per agent and sends only on the owner tap. The parameters are 106 bytes each: `0x08` plus the 8 little-endian token id bytes, `0x01` plus the u32 length and the card URL bytes, `0x01` plus the 32 card hash bytes.
+The gap was closed with one owner `setAgentURI` transaction per agent (contract 12802, subindex 0, entrypoint `CIS-8004.setAgentURI`, owner only), sent by the owner from the dApp Set Agent Cards panel on 2026-12-05. The parameters are 106 bytes each: `0x08` plus the 8 little-endian token id bytes, `0x01` plus the u32 length and the card URL bytes, `0x01` plus the 32 card hash bytes.
 
 - Token 1703 parameter: `08a706000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730332e6a736f6e011e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a`
 - Token 1704 parameter: `08a806000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730342e6a736f6e013f47e172df5a3766f47d2de0155a452f6b3165134c88c99f7e8b2f3547cade4e`
@@ -70,3 +70,14 @@ Closing the gap needs one owner `setAgentURI` transaction per agent (contract 12
 - Token 1754 parameter: `08da06000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313735342e6a736f6e01321c3c9e907fe49eabe7a8f606bc10b5a24af89de00e5f149db88c7dd3f9aee0`
 
 The 1703 parameter was verified byte-identical to the hosted MCP `build-set-agent-uri` response live; the other three were derived by the same code path and checked independently, and `test/agent-cards.test.ts` locks all four to the card files. Fee per transaction: the transaction allows up to 60,000 energy, at most about 508 CCD at the live testnet rate if every unit were used. The register and metadata steps in the live run cost 14 to 18 CCD each, so a similar cost is expected. The wallet charges only the energy actually used, and the exact cost is known only after the wallet signs. The owner wallet holds about 19,477 test CCD, so the ceiling is affordable either way.
+
+## Agent Card URIs set on chain
+
+All four transactions were sent by the owner from the root wallet on 2026-12-05 and finalised on chain.
+
+19. Token 1703, procurement: `9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b`, fee 18.24 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b
+20. Token 1704, research: `10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a
+21. Token 1705, price comparison: `028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2`, fee 18.30 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2
+22. Token 1754, Research child of 1703: `d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60
+
+Total: 72,958,673 microCCD (72.96 CCD). The hosted badge check now returns `badge_valid:true` for all four tokens, with no issues and all 14 checks true, and `verify-agent-card` returns the on chain URI and hash matching the hosted cards.
