@@ -176,6 +176,8 @@ this VM until POST/PUT works or the work runs from a normal network.
 
 ## Blockers for the live run
 
+Resolved 2026-12-03 and 2026-12-04: all four below are done. Identity issued, faucet claimed, account created, and the three agents registered with metadata and anchors, through the dApp seed signer path after the WalletConnect relay stayed down. Kept here as the record of what blocked the run.
+
 1. Identity issuance: the id-service GET hangs from the VM and its
    approval prompt timed out. The request is ready to submit the
    moment the path works.
@@ -201,6 +203,15 @@ Everything in the four components is implemented, integrated, and green:
   with the verifier authorising the read only request and the separate
   live x402 demonstration showing the 1 test CCD payment settlement,
   Step 6 REVOKED_ANCESTOR for both descendants).
+- Evening 2026-12-04: the same live bridge now covers the Attack Lab,
+  the Verification page and the Authority graph. Each runs against the
+  saved live chain when the browser holds one (LIVE, real passport IDs),
+  the demo chain only when it does not (MOCK, labelled), and fails
+  closed with the failure shown when a saved chain does not verify. The
+  live delegation flow is built in the dApp (panel plus a new
+  `api/anchor.ts` facilitator endpoint); no live delegation has been
+  issued on chain yet, and the anchor endpoint is unproven live until
+  one real anchor finalises through it.
 - The dashboard serves its pages and the verifier REST routes are mounted
   on it (smoke tested live: POST /verify-authority returns DENY
   UNKNOWN_AGENT for an unknown agent).

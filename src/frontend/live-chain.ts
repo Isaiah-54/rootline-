@@ -11,8 +11,17 @@
  * never signs anything.
  */
 import type { ChainFacts } from '../engine/verify.js';
+import { verifyChain } from '../engine/verify.js';
 import type { Passport, TokenAddress } from '../passport/types.js';
-import type { LiveAnchor } from './live-agents.js';
+import { tokenIdHex, type LiveAnchor } from './live-agents.js';
+
+/** Display name for a live passport, by its token number. */
+export function liveNameFor(passport: Passport): string {
+  if (passport.agent.tokenId === tokenIdHex(1703)) return 'Procurement agent';
+  if (passport.agent.tokenId === tokenIdHex(1704)) return 'Research agent';
+  if (passport.agent.tokenId === tokenIdHex(1705)) return 'Price comparison agent';
+  return `Agent ${passport.agent.tokenId}`;
+}
 
 /** Facilitator account that sent the RegisterData anchors. */
 export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
@@ -263,6 +272,14 @@ export function liveFactsFor(
      * mock chain anchors the forged fingerprint in memory.
      */
     extraAnchors?: string[];
+    /**
+     * Date the revocation data as of one hour ago, so the engine
+     * denies with STALE_REVOCATION_DATA. Mirrors the mock factsFor
+     * stale option exactly (same one hour offset). Preview only:
+     * no revocation is recorded and nothing on chain changes. The
+     * Verification page stale checkbox uses this in LIVE mode.
+     */
+    stale?: boolean;
   } = {},
 ): ChainFacts {
   const rootAccountKeys = opts.rootAccountKeys ?? [ROOT_ACCOUNT_KEY];
@@ -297,15 +314,57 @@ export function liveFactsFor(
       revokedAt: new Date().toISOString(),
     });
   }
+  const revocationDataAsOf =
+    opts.stale === true
+      ? new Date(Date.now() - 3600 * 1000).toISOString()
+      : new Date().toISOString();
   return {
     chain: ordered,
     anchors: new Map(anchorFingerprints.map((fp) => [fp, true] as const)),
     revocations,
     registryStatus: new Map(ordered.map((p) => [p.agent.tokenId, 'active' as const])),
     rootAccountKeys: [...rootAccountKeys],
-    revocationDataAsOf: new Date().toISOString(),
+    revocationDataAsOf,
     rootAgentOwner: ROOT_PRINCIPAL,
   };
+}
+
+/**
+ * Does a saved live chain verify end to end with the real engine?
+ * Runs a READ_DATA check from each of the three agents as leaf, over
+ * the verified RegisterData anchors and the root account key. Pure:
+ * no DOM, no network, no signing, no transaction. The Verification
+ * and Authority graph pages call this before trusting a saved chain:
+ * a chain that parses but does not verify fails closed there, never
+ * silently falling back to the mock chain.
+ */
+export type SavedChainVerification =
+  | { ok: true }
+  | { ok: false; leaf: Passport; reason: string; explanation: string };
+
+export function verifySavedLiveChain(
+  chain: SavedLiveChain,
+  opts: { rootAccountKeys?: string[]; anchorFingerprints?: string[] } = {},
+): SavedChainVerification {
+  for (const leaf of [chain.root, chain.research, chain.price]) {
+    const decision = verifyChain(
+      leaf.agent,
+      'READ_DATA',
+      liveFactsFor(chain, leaf, {
+        rootAccountKeys: opts.rootAccountKeys,
+        anchorFingerprints: opts.anchorFingerprints,
+      }),
+    );
+    if (decision.decision !== 'ALLOW') {
+      return {
+        ok: false,
+        leaf,
+        reason: decision.reason,
+        explanation: decision.explanation,
+      };
+    }
+  }
+  return { ok: true };
 }
 
 /**

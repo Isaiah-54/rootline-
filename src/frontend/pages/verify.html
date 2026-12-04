@@ -2,7 +2,7 @@
   <div class="panel">
     <h2>Verify a passport chain</h2>
     <p>Pick an agent and an action. The verifier walks the chain leaf to root, recomputes every fingerprint, checks every anchor and signature, checks revocation and expiry at every hop, checks attenuation at every hop, and only then checks the action. The decision carries the exact reason.</p>
-    <p class="small">Demo chain, built in this browser. Anchors are in memory here; the verifier is the real one.</p>
+    <p class="small" id="verModeLine">Demo chain, built in this browser. Anchors are in memory here; the verifier is the real one.</p>
 
     <label for="verAgent">Agent</label>
     <select id="verAgent"></select>

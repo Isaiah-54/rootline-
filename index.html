@@ -283,6 +283,22 @@
       .step-state.done { color: var(--accent); font-weight: 600; }
       .step-state.failed { color: var(--err-ink); font-weight: 600; }
 
+      #delegatePanel input[type="text"], #delegatePanel input[type="number"], #delegatePanel input[type="datetime-local"] {
+        width: 100%;
+        font-family: var(--mono);
+        font-size: 15px;
+        color: var(--ink);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        box-sizing: border-box;
+      }
+      .delegate-check { display: block; margin: 6px 0; font-size: 15px; }
+      .delegate-check input { margin-right: 8px; }
+      #delegateResults:empty { display: none; }
+      #delegateChildren:empty { display: none; }
+
       #runResults { margin-top: 20px; }
       #runResults:empty { display: none; }
       .result-agent { border-top: 1px solid var(--line); padding: 14px 0 6px; }
@@ -505,6 +521,54 @@
         <div id="resignResults"></div>
       </section>
 
+      <section class="panel" id="delegatePanel" style="display: none;">
+        <p class="section-title">Delegate a live child agent</p>
+        <p class="hint" style="margin-top: 0;">
+          This delegates a real child agent from one of the saved agents above, on Concordium
+          testnet. It runs on your phone: the child token is registered through the wallet or
+          seed signer connected above, and the child passport is signed in this browser with
+          the saved parent agent key. No child exists on chain until you run it and approve
+          each step. The saved parent keys are throwaway testnet keys kept only in this browser.
+        </p>
+        <p class="field-label">PARENT AGENT</p>
+        <div id="delegateParents"></div>
+        <p class="field-label">CHILD AGENT</p>
+        <p class="hint">
+          The child can only do less than its parent: fewer permitted actions, no more spend,
+          an expiry no later than the parent expiry, and one less step of remaining depth.
+          The check runs in this browser before anything is issued or signed, and a child
+          that asks for more is refused here with its reason, before any transaction.
+        </p>
+        <div class="stack">
+          <label class="field-label" for="delegateName">Child name</label>
+          <input id="delegateName" type="text" autocomplete="off" placeholder="For example price checker" />
+          <label class="field-label" for="delegateRole">Child role</label>
+          <input id="delegateRole" type="text" autocomplete="off" placeholder="For example research" />
+        </div>
+        <p class="field-label">PERMITTED ACTIONS</p>
+        <div id="delegatePermitted"></div>
+        <p class="field-label">EXTRA PROHIBITIONS</p>
+        <div id="delegateProhibited"></div>
+        <div class="stack">
+          <label class="field-label" for="delegateSpend">Max spend in CCD</label>
+          <input id="delegateSpend" type="number" min="0" step="0.000001" inputmode="decimal" placeholder="Leave empty for no cap" />
+          <p class="hint" id="delegateSpendNote"></p>
+          <label class="field-label" for="delegateExpiry">Expiry</label>
+          <input id="delegateExpiry" type="datetime-local" />
+          <label class="field-label" for="delegateMaxDepth">Remaining depth after this child</label>
+          <input id="delegateMaxDepth" type="number" min="0" step="1" />
+          <p class="hint" id="delegateDepthNote"></p>
+        </div>
+        <div class="stack">
+          <button class="btn-primary" id="delegateBtn" type="button">Check the child and show the preview</button>
+          <button class="btn-quiet" id="delegateResetBtn" type="button">Start over</button>
+        </div>
+        <ol class="run-steps" id="delegateSteps"></ol>
+        <div id="delegateResults"></div>
+        <p class="field-label">CHILDREN DELEGATED IN THIS BROWSER</p>
+        <div id="delegateChildren"></div>
+      </section>
+
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
@@ -573,6 +637,22 @@
         var verifyResultsEl = document.getElementById('verifyResults');
         var resignBtn = document.getElementById('resignBtn');
         var resignResultsEl = document.getElementById('resignResults');
+        var delegatePanel = document.getElementById('delegatePanel');
+        var delegateParentsEl = document.getElementById('delegateParents');
+        var delegateNameEl = document.getElementById('delegateName');
+        var delegateRoleEl = document.getElementById('delegateRole');
+        var delegatePermittedEl = document.getElementById('delegatePermitted');
+        var delegateProhibitedEl = document.getElementById('delegateProhibited');
+        var delegateSpendEl = document.getElementById('delegateSpend');
+        var delegateSpendNoteEl = document.getElementById('delegateSpendNote');
+        var delegateExpiryEl = document.getElementById('delegateExpiry');
+        var delegateMaxDepthEl = document.getElementById('delegateMaxDepth');
+        var delegateDepthNoteEl = document.getElementById('delegateDepthNote');
+        var delegateBtn = document.getElementById('delegateBtn');
+        var delegateResetBtn = document.getElementById('delegateResetBtn');
+        var delegateStepsEl = document.getElementById('delegateSteps');
+        var delegateResultsEl = document.getElementById('delegateResults');
+        var delegateChildrenEl = document.getElementById('delegateChildren');
         var seedBtn = document.getElementById('seedBtn');
         var seedPanel = document.getElementById('seedPanel');
         var seedInput = document.getElementById('seedInput');
@@ -2107,7 +2187,8 @@
             seeds: DEMO_AGENTS.map(function () {
               return RL.bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
             }),
-            agents: DEMO_AGENTS.map(emptyAgentState)
+            agents: DEMO_AGENTS.map(emptyAgentState),
+            children: []
           };
         }
         function loadRunState() {
@@ -2125,6 +2206,7 @@
               if (!a || a.role !== DEMO_AGENTS[i].role) throw new Error('bad agent entry in saved run');
               if (!a.txs) a.txs = { role: null, fingerprint: null };
             });
+            if (!Array.isArray(s.children)) s.children = [];
             return s;
           } catch (e) {
             return null;
@@ -2607,6 +2689,7 @@
             runInProgress = false;
             runBtn.disabled = false;
             syncForgetBtn();
+            refreshDelegatePanel();
           });
         }
 
@@ -2616,6 +2699,7 @@
           if (runInProgress) return;
           clearRunState();
           syncForgetBtn();
+          refreshDelegatePanel();
           runBtn.textContent = 'Run the live demo';
           runStepsWrap.classList.remove('show');
           runStepsEl.innerHTML = '';
@@ -2987,12 +3071,773 @@
 
         if (resignBtn) resignBtn.addEventListener('click', onResignClick);
 
+        // -- delegate a live child agent ------------------------------------
+        // The saved run state holds the parent agent private keys: the
+        // three throwaway Ed25519 seeds in state.seeds, one per demo
+        // agent, kept only in this browser. A saved agent body carries
+        // agentPublicKey, the public key derived from its seed. For the
+        // root (procurement, token 1703) that key is a fresh key made by
+        // this page, NOT the human account key. The human account key
+        // signs only the root passport itself, through the wallet or
+        // the seed signer, and the engine checks that signature against
+        // the root account credential key on chain. Every child below
+        // the root is signed with its parent agent key, exactly as the
+        // live run signs the research and price passports with the
+        // parent seeds. So a real delegation from any saved agent is
+        // possible here, with no fresh key pretending to be the parent.
+        //
+        // The flow: pick a saved parent, fill in a narrower child, run
+        // the attenuation check in this browser first (a mirror of
+        // src/engine/attenuation.ts, same rules in the same order —
+        // the bundled verifier only exposes verifyChain, not the
+        // check), then, only after the check passes and the preview is
+        // shown, register the child token through the connected wallet,
+        // sign the child passport with the saved parent key, link its
+        // role and fingerprint as metadata, save the child key and
+        // passport in the saved run state, and anchor its fingerprint
+        // through the facilitator endpoint. Nothing is labelled done
+        // before its on chain proof exists. Children are kept in
+        // state.children, apart from the three demo agents, so the
+        // saved run still loads exactly as before.
+        var DELEGATE_ANCHOR_URL = 'https://rootline-fawn.vercel.app/api/anchor';
+        var DELEGATE_FACILITATOR = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
+        var ALL_PERMISSIONS = ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API', 'MAKE_PURCHASE', 'TRANSFER_FUNDS', 'CREATE_SUBAGENTS'];
+        var DRAFT_TOKEN_ID = '0000000000000000';
+        var delegatePrepared = null;
+        var delegateRunning = false;
+
+        function delegateLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          delegateResultsEl.appendChild(p);
+          return p;
+        }
+        function delegateTxLine(label, hash) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          p.appendChild(document.createTextNode(label + ' '));
+          var a = document.createElement('a');
+          a.href = CCDSCAN_TX + hash;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = hash.slice(0, 16) + '…';
+          p.appendChild(a);
+          delegateResultsEl.appendChild(p);
+          return p;
+        }
+
+        var delegateStepCounter = 0;
+        function delegateStep(label) {
+          var li = document.createElement('li');
+          var num = document.createElement('span');
+          num.className = 'step-num';
+          num.textContent = (delegateStepCounter + 1) + '.';
+          delegateStepCounter++;
+          var text = document.createElement('span');
+          text.className = 'step-label';
+          text.textContent = label;
+          var state = document.createElement('span');
+          state.className = 'step-state';
+          state.textContent = 'waiting';
+          li.appendChild(num);
+          li.appendChild(text);
+          li.appendChild(state);
+          delegateStepsEl.appendChild(li);
+          return {
+            set: function (cls, note) {
+              state.className = 'step-state' + (cls ? ' ' + cls : '');
+              state.textContent = note;
+            },
+            active: function () { this.set('active', walletKind === 'seed' ? 'signing locally…' : 'approve in the wallet app…'); },
+            sent: function () { this.set('', 'submitted, finalising…'); },
+            done: function (note) { this.set('done', note || 'done'); },
+            skipped: function (note) { this.set('done', note || 'already on chain'); },
+            failed: function () { this.set('failed', 'failed'); }
+          };
+        }
+
+        // Parents that can delegate: the three saved demo agents, plus
+        // any child delegated earlier in this browser (its key is saved
+        // with it, so it can delegate further).
+        function delegateParentRecords(state) {
+          var out = [];
+          if (!state) return out;
+          state.agents.forEach(function (a, i) {
+            if (a && a.body && a.fingerprint && a.signature && a.tokenNumber !== null && a.tokenNumber !== undefined) {
+              out.push({
+                kind: 'demo', key: 'demo' + i, role: DEMO_AGENTS[i].role, name: DEMO_AGENTS[i].role,
+                tokenNumber: a.tokenNumber, tokenId: a.tokenId || RL.tokenIdToHex(a.tokenNumber),
+                seedHex: state.seeds[i], body: a.body, fingerprint: a.fingerprint,
+                passportId: a.passportId, signature: a.signature
+              });
+            }
+          });
+          (state.children || []).forEach(function (c, i) {
+            if (c && c.body && c.fingerprint && c.signature && c.tokenNumber !== null && c.tokenNumber !== undefined &&
+                typeof c.seed === 'string' && /^[0-9a-f]{64}$/.test(c.seed) && typeof c.tokenId === 'string') {
+              out.push({
+                kind: 'child', key: 'child' + i, role: c.role || 'child', name: c.name || c.role || 'child',
+                tokenNumber: c.tokenNumber, tokenId: c.tokenId,
+                seedHex: c.seed, body: c.body, fingerprint: c.fingerprint,
+                passportId: c.passportId, signature: c.signature
+              });
+            }
+          });
+          return out;
+        }
+        function delegateParentPassport(rec) {
+          var p = {};
+          Object.keys(rec.body).forEach(function (k) { p[k] = rec.body[k]; });
+          p.passportId = rec.passportId;
+          p.fingerprint = rec.fingerprint;
+          p.signature = rec.signature;
+          return p;
+        }
+
+        // Strict ISO-8601 UTC parse, mirroring src/passport/dates.ts:
+        // only YYYY-MM-DDTHH:MM:SS[.fraction]Z parses, and impossible
+        // calendar dates are rejected by the round trip check.
+        var ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z$/;
+        function parseStrictIsoUtc(value) {
+          if (typeof value !== 'string') return null;
+          var m = ISO_UTC_RE.exec(value);
+          if (!m) return null;
+          var ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], 0);
+          var d = new Date(ms);
+          if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3] ||
+              d.getUTCHours() !== +m[4] || d.getUTCMinutes() !== +m[5] || d.getUTCSeconds() !== +m[6]) return null;
+          return ms;
+        }
+        function isValidSpendLimitLocal(limit) {
+          if (typeof limit !== 'number' || !isFinite(limit) || limit < 0) return false;
+          return Number.isInteger(limit * 1000000);
+        }
+
+        // Attenuation check, mirroring src/engine/attenuation.ts rule
+        // for rule in the same order, first failure only. Returns a
+        // Promise of the failure, or null when the child is allowed.
+        // The pre-issue check runs with skipSignature: the signature
+        // does not exist yet, and only rules 1 to 9 narrow authority.
+        // After signing, the full check runs, including rule 10, before
+        // any metadata transaction is sent.
+        function checkAttenuationLocal(parent, parentBody, child, skipSignature) {
+          var excess = child.permitted.filter(function (p) { return parent.permitted.indexOf(p) < 0; });
+          if (excess.length) return Promise.resolve({ rule: 'permitted subset', reason: 'PERMISSION_EXCEEDS_PARENT', detail: excess.join(', ') + ' exceeds parent authority' });
+          var removed = parent.prohibited.filter(function (p) { return child.prohibited.indexOf(p) < 0; });
+          if (removed.length) return Promise.resolve({ rule: 'prohibited superset', reason: 'PROHIBITION_REMOVED', detail: removed.join(', ') + ' prohibition removed' });
+          var childExpiryMs = parseStrictIsoUtc(child.expiry);
+          var parentExpiryMs = parseStrictIsoUtc(parent.expiry);
+          if (childExpiryMs === null || parentExpiryMs === null) return Promise.resolve({ rule: 'expiry', reason: 'INVALID_DATE', detail: 'expiry is not a valid ISO-8601 UTC timestamp (child ' + child.expiry + ', parent ' + parent.expiry + ')' });
+          if (childExpiryMs > parentExpiryMs) return Promise.resolve({ rule: 'expiry', reason: 'EXPIRY_EXCEEDS_PARENT', detail: 'child expiry ' + child.expiry + ' is later than parent expiry ' + parent.expiry });
+          if (child.depth !== parent.depth + 1) return Promise.resolve({ rule: 'depth', reason: 'DEPTH_EXCEEDED', detail: 'child depth ' + child.depth + ' is not parent depth ' + parent.depth + ' plus one' });
+          if (child.maxDepth > parent.maxDepth - 1 || child.maxDepth < 0) return Promise.resolve({ rule: 'remaining depth', reason: 'DEPTH_EXCEEDED', detail: 'child remaining depth ' + child.maxDepth + ' exceeds parent allowance ' + (parent.maxDepth - 1) });
+          if (child.rootPrincipal !== parent.rootPrincipal) return Promise.resolve({ rule: 'root principal', reason: 'ROOT_PRINCIPAL_CHANGED', detail: 'root principal changed from ' + parent.rootPrincipal + ' to ' + child.rootPrincipal });
+          return RL.fingerprintOf(parentBody).then(function (parentFp) {
+            if (parentFp !== parent.fingerprint) return { rule: 'parent link', reason: 'FINGERPRINT_MISMATCH', detail: 'saved parent fingerprint does not match its body' };
+            if (child.parentPassportHash !== parentFp) return { rule: 'parent link', reason: 'PARENT_LINK_BROKEN', detail: 'parent passport hash does not match parent fingerprint' };
+            var parentSpend = parent.constraints ? parent.constraints.maxSpendCcd : undefined;
+            var childSpend = child.constraints ? child.constraints.maxSpendCcd : undefined;
+            if ((parentSpend !== undefined && !isValidSpendLimitLocal(parentSpend)) || (childSpend !== undefined && !isValidSpendLimitLocal(childSpend))) {
+              return { rule: 'spend limit', reason: 'INVALID_SPEND_LIMIT', detail: 'spend limit is not a finite, non-negative CCD amount (parent ' + String(parentSpend) + ', child ' + String(childSpend) + ')' };
+            }
+            if (parentSpend !== undefined && (childSpend === undefined || childSpend > parentSpend)) {
+              return { rule: 'spend limit', reason: 'SPEND_LIMIT_EXCEEDED', detail: childSpend === undefined ? 'child spend limit is unbounded but parent caps spend at ' + parentSpend + ' CCD' : 'child spend limit ' + childSpend + ' CCD exceeds parent spend limit ' + parentSpend + ' CCD' };
+            }
+            if (child.grantedBy.kind !== 'agent' || child.grantedBy.tokenId !== parent.agent.tokenId) return { rule: 'granter match', reason: 'GRANTER_MISMATCH', detail: 'grantedBy does not name the parent agent' };
+            if (!skipSignature && (!child.signature || child.signature.publicKey !== parent.agentPublicKey)) return { rule: 'signature chain', reason: 'BAD_SIGNATURE', detail: 'child signature key is not the parent agent key' };
+            return null;
+          });
+        }
+
+        function delegateSelectedParentKey() {
+          var checked = delegateParentsEl.querySelector('input[name="delegateParent"]:checked');
+          return checked ? checked.value : null;
+        }
+        function delegateCheckedValues(container) {
+          var out = [];
+          var boxes = container.querySelectorAll('input[type="checkbox"]:checked');
+          for (var i = 0; i < boxes.length; i++) out.push(boxes[i].value);
+          return out;
+        }
+        function delegateCheckRow(container, value, label, checked, disabled) {
+          var lab = document.createElement('label');
+          lab.className = 'delegate-check';
+          var box = document.createElement('input');
+          box.type = 'checkbox';
+          box.value = value;
+          box.checked = !!checked;
+          box.disabled = !!disabled;
+          lab.appendChild(box);
+          lab.appendChild(document.createTextNode(label));
+          container.appendChild(lab);
+          return box;
+        }
+
+        function delegateApplyParent(rec) {
+          delegatePrepared = null;
+          delegateBtn.disabled = false;
+          delegateBtn.textContent = 'Check the child and show the preview';
+          delegatePermittedEl.innerHTML = '';
+          delegateProhibitedEl.innerHTML = '';
+          rec.body.permitted.forEach(function (p) {
+            delegateCheckRow(delegatePermittedEl, p, p, true, false);
+          });
+          if (rec.body.prohibited.length) {
+            var inherited = document.createElement('p');
+            inherited.className = 'hint';
+            inherited.textContent = 'Inherited from the parent, always prohibited: ' + rec.body.prohibited.join(', ') + '.';
+            delegateProhibitedEl.appendChild(inherited);
+          }
+          var extra = ALL_PERMISSIONS.filter(function (p) {
+            return rec.body.permitted.indexOf(p) < 0 && rec.body.prohibited.indexOf(p) < 0;
+          });
+          if (!extra.length) {
+            var none = document.createElement('p');
+            none.className = 'hint';
+            none.textContent = 'No extra prohibitions available: every action is already permitted or prohibited by the parent.';
+            delegateProhibitedEl.appendChild(none);
+          }
+          extra.forEach(function (p) { delegateCheckRow(delegateProhibitedEl, p, p, false, false); });
+          var parentSpend = rec.body.constraints ? rec.body.constraints.maxSpendCcd : undefined;
+          if (parentSpend !== undefined) {
+            delegateSpendEl.value = String(parentSpend);
+            delegateSpendEl.disabled = parentSpend === 0;
+            delegateSpendNoteEl.textContent = parentSpend === 0
+              ? 'Parent caps spend at 0 CCD, so the child cap is 0 as well.'
+              : 'Parent caps spend at ' + parentSpend + ' CCD. The child cap cannot be higher.';
+          } else {
+            delegateSpendEl.value = '';
+            delegateSpendEl.disabled = false;
+            delegateSpendNoteEl.textContent = 'Parent has no spend cap. Leave empty for no cap, or set a cap for the child.';
+          }
+          delegateExpiryEl.value = String(rec.body.expiry).slice(0, 16);
+          delegateExpiryEl.max = String(rec.body.expiry).slice(0, 16);
+          delegateMaxDepthEl.value = String(rec.body.maxDepth - 1);
+          delegateMaxDepthEl.max = String(rec.body.maxDepth - 1);
+          delegateDepthNoteEl.textContent = 'Parent has ' + rec.body.maxDepth + ' steps of remaining depth. The child keeps at most ' + (rec.body.maxDepth - 1) + '.';
+        }
+
+        function readDelegateForm(parentRec) {
+          var errors = [];
+          var name = delegateNameEl.value.trim();
+          var role = delegateRoleEl.value.trim();
+          if (!role) errors.push('Give the child a role.');
+          if (!name) name = role;
+          var permitted = delegateCheckedValues(delegatePermittedEl);
+          var extraProhibited = delegateCheckedValues(delegateProhibitedEl);
+          var prohibited = parentRec.body.prohibited.slice();
+          extraProhibited.forEach(function (p) { if (prohibited.indexOf(p) < 0) prohibited.push(p); });
+          var spendRaw = delegateSpendEl.value.trim();
+          var spend = undefined;
+          if (spendRaw !== '') {
+            spend = Number(spendRaw);
+            if (!isValidSpendLimitLocal(spend)) errors.push('Max spend must be a CCD amount of 0 or more, in whole microCCD.');
+          }
+          var expiryLocal = delegateExpiryEl.value;
+          var expiryIso = null;
+          if (!expiryLocal) {
+            errors.push('Give the child an expiry.');
+          } else {
+            expiryIso = expiryLocal.length === 16 ? expiryLocal + ':00Z' : expiryLocal + 'Z';
+            var expiryMs = parseStrictIsoUtc(expiryIso);
+            if (expiryMs === null) {
+              errors.push('Expiry is not a valid date and time.');
+            } else if (expiryMs <= Date.now()) {
+              errors.push('Expiry must be in the future.');
+            }
+          }
+          var maxDepthRaw = delegateMaxDepthEl.value.trim();
+          var maxDepth = maxDepthRaw === '' ? NaN : Number(maxDepthRaw);
+          if (!Number.isInteger(maxDepth) || maxDepth < 0) errors.push('Remaining depth must be a whole number of 0 or more.');
+          return { errors: errors, name: name, role: role, permitted: permitted, prohibited: prohibited, spend: spend, expiryIso: expiryIso, maxDepth: maxDepth };
+        }
+
+        function buildDelegateChildBody(parentRec, tokenId, form, childPubHex) {
+          var body = {
+            version: 'rootline/1',
+            agent: { registryContract: { index: 12802, subindex: 0 }, tokenId: tokenId },
+            agentPublicKey: childPubHex,
+            parentPassportHash: parentRec.fingerprint,
+            rootPrincipal: EXPECTED_ACCOUNT,
+            grantedBy: { kind: 'agent', tokenId: parentRec.tokenId },
+            permitted: form.permitted.slice(),
+            prohibited: form.prohibited.slice(),
+            expiry: form.expiryIso,
+            issuedAt: new Date().toISOString(),
+            depth: parentRec.body.depth + 1,
+            maxDepth: form.maxDepth
+          };
+          if (form.spend !== undefined) body.constraints = { maxSpendCcd: form.spend };
+          return body;
+        }
+
+        function refreshDelegatePanel() {
+          var state = loadRunState();
+          var complete = !!state && state.agents.every(function (a) {
+            return a && a.body && a.fingerprint && a.signature && a.tokenNumber !== null && a.tokenNumber !== undefined;
+          });
+          delegatePanel.style.display = complete ? '' : 'none';
+          if (!complete) return;
+          var parents = delegateParentRecords(state);
+          var prevKey = delegateSelectedParentKey();
+          var keys = parents.map(function (r) { return r.key; });
+          var selectedKey = (prevKey && keys.indexOf(prevKey) >= 0) ? prevKey : (parents[0] ? parents[0].key : null);
+          delegateParentsEl.innerHTML = '';
+          parents.forEach(function (rec) {
+            var canDelegate = rec.body.maxDepth >= 1;
+            var lab = document.createElement('label');
+            lab.className = 'delegate-check';
+            var radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'delegateParent';
+            radio.value = rec.key;
+            radio.checked = rec.key === selectedKey;
+            radio.disabled = !canDelegate;
+            radio.addEventListener('change', function () { delegateApplyParent(rec); });
+            lab.appendChild(radio);
+            lab.appendChild(document.createTextNode(rec.name + ' · token ' + rec.tokenNumber + ' · ' + rec.passportId + (canDelegate ? '' : ' (cannot delegate further: no remaining depth)')));
+            delegateParentsEl.appendChild(lab);
+          });
+          var selected = null;
+          parents.forEach(function (r) { if (r.key === selectedKey) selected = r; });
+          if (selected) delegateApplyParent(selected);
+          renderDelegateChildren(state);
+        }
+
+        function delegateWalletAccount() {
+          var connected = (walletKind === 'bw' && bwAccount) || (walletKind === 'wc' && session && client) || (walletKind === 'seed' && seedState);
+          if (!connected) {
+            delegateLine('Wallet not connected. Connect the wallet first. The child token is registered through that connection.', false);
+            return null;
+          }
+          var account = walletKind === 'bw' ? bwAccount : walletKind === 'seed' ? seedState.address : accountFromSession(session);
+          if (!account) {
+            delegateLine('No account on this connection. Disconnect and connect again.', false);
+            return null;
+          }
+          if (account !== EXPECTED_ACCOUNT) {
+            delegateLine('Wrong account connected. This delegation is set up for the root account ' + EXPECTED_ACCOUNT + '. Disconnect and connect the root account instead.', false);
+            return null;
+          }
+          return account;
+        }
+
+        function updateSavedChild(child) {
+          var fresh = loadRunState();
+          if (!fresh || !Array.isArray(fresh.children)) return;
+          for (var i = 0; i < fresh.children.length; i++) {
+            if (fresh.children[i] && fresh.children[i].fingerprint === child.fingerprint) {
+              fresh.children[i] = child;
+              break;
+            }
+          }
+          saveRunState(fresh);
+        }
+
+        // First tap: build a fresh throwaway child keypair, build the
+        // draft passport, and run the attenuation check. A failure
+        // stops here: the child is never issued, signed, or sent.
+        // A pass shows the exact preview and arms the second tap.
+        function onDelegateBtnClick() {
+          if (delegateRunning) return;
+          if (delegatePrepared) { runDelegation(); return; }
+          delegateResultsEl.innerHTML = '';
+          var state = loadRunState();
+          var parents = delegateParentRecords(state);
+          var key = delegateSelectedParentKey();
+          var parentRec = null;
+          parents.forEach(function (r) { if (r.key === key) parentRec = r; });
+          if (!parentRec) {
+            delegateLine('Pick a parent agent first.', false);
+            return;
+          }
+          if (parentRec.body.maxDepth < 1) {
+            delegateLine('This parent cannot delegate further: it has no remaining depth.', false);
+            return;
+          }
+          var form = readDelegateForm(parentRec);
+          if (form.errors.length) {
+            form.errors.forEach(function (e) { delegateLine(e, false); });
+            return;
+          }
+          delegateBtn.disabled = true;
+          delegateBtn.textContent = 'Checking…';
+          var childSeedHex = RL.bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+          RL.ed25519PublicKey(hexToBytes(childSeedHex)).then(function (childPub) {
+            var childPubHex = RL.bytesToHex(childPub);
+            var draftBody = buildDelegateChildBody(parentRec, DRAFT_TOKEN_ID, form, childPubHex);
+            var parentPassport = delegateParentPassport(parentRec);
+            return checkAttenuationLocal(parentPassport, parentRec.body, draftBody, true).then(function (failure) {
+              if (failure) {
+                delegateLine('Refused: ' + failure.reason + '. ' + failure.detail, false);
+                delegateLine('Nothing was issued, signed, or sent. Narrow the child and check again.', null);
+                delegateBtn.disabled = false;
+                delegateBtn.textContent = 'Check the child and show the preview';
+                return null;
+              }
+              delegatePrepared = { parentRec: parentRec, form: form, childSeedHex: childSeedHex, childPubHex: childPubHex };
+              delegateLine('Attenuation check passed in this browser: the child asks for no more than the parent allows.', true);
+              delegateLine('Preview · parent: ' + parentRec.name + ' (token ' + parentRec.tokenNumber + ', ' + parentRec.passportId + ').', null);
+              delegateLine('Preview · child: ' + form.name + ' (' + form.role + '), permitted ' + (form.permitted.length ? form.permitted.join(', ') : 'none') + ', prohibited ' + (form.prohibited.length ? form.prohibited.join(', ') : 'none') + ', max spend ' + (form.spend === undefined ? 'no cap' : form.spend + ' CCD') + ', expiry ' + form.expiryIso + ', depth ' + (parentRec.body.depth + 1) + ', remaining depth ' + form.maxDepth + '.', null);
+              delegateLine('Preview · this sends 3 transactions from the root account ' + EXPECTED_ACCOUNT + ': register the child token (contract 12802, register, 0 CCD), set the role metadata, link the passport fingerprint. Each needs one approval in the wallet. Only the network fee is paid.', null);
+              delegateLine('Preview · after the child is linked, the facilitator sends the RegisterData anchor from ' + DELEGATE_FACILITATOR + ' and this page polls until it finalises.', null);
+              delegateLine('Tap "Approve and register the child agent" to send the first transaction. Nothing has been sent yet.', null);
+              delegateBtn.disabled = false;
+              delegateBtn.textContent = 'Approve and register the child agent';
+              return delegatePrepared;
+            });
+          }).catch(function (err) {
+            delegateLine('The check failed: ' + (err && err.message ? err.message : String(err)), false);
+            delegateBtn.disabled = false;
+            delegateBtn.textContent = 'Check the child and show the preview';
+          });
+        }
+
+        // Second tap: register the child token through the wallet, then
+        // build and sign the real passport with the saved parent key,
+        // run the FULL attenuation check (including the signature rule),
+        // link the role and fingerprint metadata, save the child, and
+        // anchor its fingerprint. A child whose full check fails is
+        // saved as invalid and never linked.
+        function runDelegation() {
+          if (delegateRunning || !delegatePrepared) return;
+          var prepared = delegatePrepared;
+          var parentRec = prepared.parentRec;
+          var form = prepared.form;
+          var account = delegateWalletAccount();
+          if (!account) return;
+          delegateRunning = true;
+          delegateBtn.disabled = true;
+          delegateBtn.textContent = 'Delegating…';
+          delegateStepCounter = 0;
+          delegateStepsEl.innerHTML = '';
+          var registerStep = delegateStep('Register the child token');
+          var signStep = delegateStep('Sign the child passport');
+          var roleStep = delegateStep('Set the child role metadata');
+          var fpStep = delegateStep('Link the child passport fingerprint');
+          var anchorStep = delegateStep('Anchor the child fingerprint');
+          var childRec = null;
+          var state = loadRunState();
+          var ready = (walletKind === 'bw' || walletKind === 'seed') ? Promise.resolve() : ensureClient();
+          ready.then(function () {
+            return fetchOwnedTokenNumbers(account);
+          }).then(function (owned) {
+            var knownBefore = new Set(owned);
+            var assigned = new Set();
+            (state.agents || []).forEach(function (a) { if (a && a.tokenNumber !== null && a.tokenNumber !== undefined) assigned.add(a.tokenNumber); });
+            (state.children || []).forEach(function (c) { if (c && c.tokenNumber !== null && c.tokenNumber !== undefined) assigned.add(c.tokenNumber); });
+            return sendTxStep(registerStep, RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex())).then(function (hash) {
+              return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                return { registerTx: hash, tokenNum: tokenNum };
+              });
+            });
+          }).then(function (reg) {
+            var tokenId = RL.tokenIdToHex(reg.tokenNum);
+            var body = buildDelegateChildBody(parentRec, tokenId, form, prepared.childPubHex);
+            if (parseStrictIsoUtc(body.expiry) <= Date.now()) {
+              throw new Error('the child expiry is already past. Pick a later expiry and check again.');
+            }
+            return RL.fingerprintOf(body).then(function (fp) {
+              var passportId = 'rl_' + fp.slice(0, 16);
+              signStep.active();
+              return RL.ed25519Sign(hexToBytes(parentRec.seedHex), RL.utf8Encode(RL.canonicalText(body))).then(function (sigBytes) {
+                var signature = { algorithm: 'ed25519', publicKey: parentRec.body.agentPublicKey, signature: RL.bytesToHex(sigBytes) };
+                childRec = {
+                  name: form.name, role: form.role, seed: prepared.childSeedHex,
+                  tokenNumber: reg.tokenNum, tokenId: tokenId, registerTx: reg.registerTx,
+                  body: body, fingerprint: fp, passportId: passportId, signature: signature,
+                  txs: { role: null, fingerprint: null }, anchorTx: null, anchorFinalised: false,
+                  parentTokenNumber: parentRec.tokenNumber, parentPassportId: parentRec.passportId,
+                  createdAt: new Date().toISOString()
+                };
+                var fresh = loadRunState() || state;
+                if (!Array.isArray(fresh.children)) fresh.children = [];
+                fresh.children.push(childRec);
+                saveRunState(fresh);
+                var passport = {};
+                Object.keys(body).forEach(function (k) { passport[k] = body[k]; });
+                passport.passportId = passportId;
+                passport.fingerprint = fp;
+                passport.signature = signature;
+                var parentPassport = delegateParentPassport(parentRec);
+                return checkAttenuationLocal(parentPassport, parentRec.body, passport, false).then(function (failure) {
+                  if (failure) {
+                    childRec.invalid = failure.reason;
+                    updateSavedChild(childRec);
+                    throw new Error('the signed child failed the full attenuation check: ' + failure.reason + '. ' + failure.detail + ' The token stays registered but the child was not linked.');
+                  }
+                  signStep.done('signed');
+                  return childRec;
+                });
+              });
+            });
+          }).then(function (child) {
+            return linkChildMetadata(account, child, roleStep, fpStep).then(function () { return child; });
+          }).then(function (child) {
+            log('Child agent delegated: ' + child.name + ' token ' + child.tokenNumber + ' passport ' + child.passportId + '.');
+            delegateLine('Child agent registered and linked: ' + child.name + ' · token ' + child.tokenNumber + ' · ' + child.tokenId, true);
+            delegateTxLine('Register tx', child.registerTx);
+            if (child.txs.role) delegateTxLine('Role metadata tx', child.txs.role);
+            if (child.txs.fingerprint) delegateTxLine('Fingerprint metadata tx', child.txs.fingerprint);
+            delegateLine('Passport ' + child.passportId, null);
+            delegateLine('Fingerprint ' + child.fingerprint, null);
+            return requestAnchor(child, anchorStep);
+          }).then(function () {
+            delegatePrepared = null;
+            delegateBtn.disabled = false;
+            delegateBtn.textContent = 'Check the child and show the preview';
+            refreshDelegatePanel();
+          }).catch(function (err) {
+            var msg = (err && err.message) ? err.message : String(err);
+            log('Delegation stopped: ' + msg);
+            delegateLine('Delegation stopped: ' + msg, false);
+            if (childRec) {
+              delegateLine('The child token ' + childRec.tokenNumber + ' is on chain and its key and passport are saved in this browser. ' + (childRec.txs.fingerprint ? 'Its fingerprint is linked.' : 'Its fingerprint is not linked yet. Use "Finish linking this child" below.'), null);
+            }
+            delegatePrepared = null;
+            delegateBtn.disabled = false;
+            delegateBtn.textContent = 'Check the child and show the preview';
+            refreshDelegatePanel();
+          }).then(function () {
+            delegateRunning = false;
+            syncForgetBtn();
+          });
+        }
+
+        // Send the two metadata transactions for a child, skipping any
+        // already recorded in the saved state, and record each hash the
+        // moment it finalises so a retry resumes where it stopped.
+        function linkChildMetadata(account, child, roleStep, fpStep) {
+          var chain = Promise.resolve();
+          if (!child.txs.role) {
+            chain = chain.then(function () {
+              return sendTxStep(roleStep, RL.updateParams(account, 'CIS-8004.setMetadata', RL.encodeSetMetadataParamHex(child.tokenNumber, 'rootline-role', RL.utf8Encode(child.role)))).then(function (hash) {
+                child.txs.role = hash;
+                updateSavedChild(child);
+              });
+            });
+          } else {
+            roleStep.skipped('saved tx ' + child.txs.role);
+          }
+          if (!child.txs.fingerprint) {
+            chain = chain.then(function () {
+              return sendTxStep(fpStep, RL.updateParams(account, 'CIS-8004.setMetadata', RL.encodeSetMetadataParamHex(child.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(child.fingerprint)))).then(function (hash) {
+                child.txs.fingerprint = hash;
+                updateSavedChild(child);
+              });
+            });
+          } else {
+            fpStep.skipped('saved tx ' + child.txs.fingerprint);
+          }
+          return chain;
+        }
+
+        // Anchor through the facilitator endpoint: POST sends one
+        // RegisterData transaction and returns its hash while it is
+        // still unfinalised; this page polls GET until it finalises.
+        // Only a finalised anchor is labelled done. Any failure leaves
+        // the anchor pending with the exact payload shown, never faked.
+        function anchorPayloadText(fingerprint, passportId) {
+          return JSON.stringify({ type: 'rootline/passport/1', passportId: passportId, passportFingerprint: fingerprint });
+        }
+        function pollAnchorStatus(txHash) {
+          var deadline = Date.now() + 150000;
+          function poll() {
+            return fetch(DELEGATE_ANCHOR_URL + '?txHash=' + txHash, { method: 'GET' }).then(function (res) {
+              return res.text().then(function (text) {
+                var body = null;
+                try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+                if (res.status === 200 && body && body.finalised === true) return true;
+                if (Date.now() > deadline) return false;
+                return delay(5000).then(poll);
+              });
+            }, function () {
+              if (Date.now() > deadline) return false;
+              return delay(5000).then(poll);
+            });
+          }
+          return poll();
+        }
+        function requestAnchor(child, step) {
+          step.set('', 'asking the facilitator…');
+          return fetch(DELEGATE_ANCHOR_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fingerprint: child.fingerprint, passportId: child.passportId })
+          }).then(function (res) {
+            return res.text().then(function (text) {
+              var body = null;
+              try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+              return { status: res.status, body: body, text: text };
+            });
+          }).then(function (out) {
+            if (out.status === 200 && out.body && typeof out.body.txHash === 'string' && /^[0-9a-f]{64}$/i.test(out.body.txHash)) {
+              var hash = out.body.txHash.toLowerCase();
+              child.anchorTx = hash;
+              child.anchorFinalised = false;
+              updateSavedChild(child);
+              step.sent();
+              delegateLine('Anchor submitted from the facilitator account: ' + hash + '. Waiting for finalisation…', null);
+              return pollAnchorStatus(hash).then(function (finalised) {
+                if (finalised) {
+                  child.anchorFinalised = true;
+                  updateSavedChild(child);
+                  step.done('finalised');
+                  delegateTxLine('Anchor tx', hash);
+                  delegateLine('Anchor finalised on chain. The child delegation is complete.', true);
+                } else {
+                  step.set('', 'submitted, not finalised yet');
+                  delegateLine('Anchor submitted but not finalised within 150 seconds: ' + hash + '. Check it on CCDScan; the fingerprint is already on chain as token metadata.', null);
+                  delegateTxLine('Anchor tx', hash);
+                }
+              });
+            }
+            step.failed();
+            var why = out.body && out.body.error ? out.body.error + (out.body.explanation ? ': ' + out.body.explanation : '') : ('HTTP ' + out.status);
+            delegateLine('Anchor pending: the facilitator endpoint could not send the anchor (' + why + '). Nothing is marked anchored.', false);
+            showAnchorPending(child);
+            return null;
+          }).catch(function (err) {
+            step.failed();
+            delegateLine('Anchor pending: the anchor request did not reach the facilitator endpoint. ' + (err && err.message ? err.message : String(err)) + '. Nothing is marked anchored.', false);
+            showAnchorPending(child);
+            return null;
+          });
+        }
+        function showAnchorPending(child) {
+          var payload = anchorPayloadText(child.fingerprint, child.passportId);
+          delegateLine('Anchor payload (exact, for the facilitator): ' + payload, null);
+          var stack = document.createElement('div');
+          stack.className = 'stack';
+          var copyAnchorBtn = document.createElement('button');
+          copyAnchorBtn.className = 'btn-quiet';
+          copyAnchorBtn.type = 'button';
+          copyAnchorBtn.textContent = 'Copy the anchor payload';
+          copyAnchorBtn.addEventListener('click', function () { copyText(payload, copyAnchorBtn, 'Copied'); });
+          stack.appendChild(copyAnchorBtn);
+          var retryBtn = document.createElement('button');
+          retryBtn.className = 'btn-quiet';
+          retryBtn.type = 'button';
+          retryBtn.textContent = 'Send the anchor';
+          retryBtn.addEventListener('click', function () {
+            var step = delegateStep('Anchor the child fingerprint');
+            requestAnchor(child, step);
+          });
+          stack.appendChild(retryBtn);
+          delegateResultsEl.appendChild(stack);
+        }
+
+        // Retry the link steps for a child whose metadata is incomplete.
+        function finishLinkingChild(child) {
+          if (delegateRunning) return;
+          var account = delegateWalletAccount();
+          if (!account) return;
+          delegateRunning = true;
+          delegateStepCounter = 0;
+          delegateStepsEl.innerHTML = '';
+          var roleStep = delegateStep('Set the child role metadata');
+          var fpStep = delegateStep('Link the child passport fingerprint');
+          var anchorStep = delegateStep('Anchor the child fingerprint');
+          var ready = (walletKind === 'bw' || walletKind === 'seed') ? Promise.resolve() : ensureClient();
+          ready.then(function () {
+            return linkChildMetadata(account, child, roleStep, fpStep);
+          }).then(function () {
+            delegateLine('Child ' + child.name + ' linked: token ' + child.tokenNumber + '.', true);
+            return requestAnchor(child, anchorStep);
+          }).then(function () {
+            refreshDelegatePanel();
+          }).catch(function (err) {
+            delegateLine('Linking stopped: ' + (err && err.message ? err.message : String(err)), false);
+            refreshDelegatePanel();
+          }).then(function () {
+            delegateRunning = false;
+            syncForgetBtn();
+          });
+        }
+
+        function renderDelegateChildren(state) {
+          delegateChildrenEl.innerHTML = '';
+          var children = (state && Array.isArray(state.children)) ? state.children : [];
+          if (!children.length) {
+            var none = document.createElement('p');
+            none.className = 'hint';
+            none.textContent = 'None yet. Delegated children are listed here with their tokens, passports, and anchor state.';
+            delegateChildrenEl.appendChild(none);
+            return;
+          }
+          children.forEach(function (child) {
+            var wrap = document.createElement('div');
+            wrap.className = 'result-agent';
+            var role = document.createElement('p');
+            role.className = 'result-role';
+            role.textContent = child.name + ' (' + child.role + ')';
+            wrap.appendChild(role);
+            addResultLine(wrap, 'Token ' + child.tokenNumber + ' · ' + child.tokenId);
+            addResultLine(wrap, 'Passport ' + child.passportId);
+            addResultLine(wrap, 'Fingerprint ' + child.fingerprint);
+            if (child.registerTx) addTxLine(wrap, 'Register tx', child.registerTx);
+            if (child.txs && child.txs.role) addTxLine(wrap, 'Role metadata tx', child.txs.role);
+            if (child.txs && child.txs.fingerprint) addTxLine(wrap, 'Fingerprint metadata tx', child.txs.fingerprint);
+            if (child.anchorTx && child.anchorFinalised) {
+              addTxLine(wrap, 'Anchor tx', child.anchorTx);
+            } else if (child.anchorTx) {
+              addTxLine(wrap, 'Anchor tx (submitted, not finalised)', child.anchorTx);
+            } else if (child.invalid) {
+              addResultLine(wrap, 'Anchor: not sent. This child failed the attenuation check (' + child.invalid + ') and was not linked.');
+            } else if (child.txs && child.txs.fingerprint) {
+              addResultLine(wrap, 'Anchor: pending, not sent yet.');
+            } else {
+              addResultLine(wrap, 'Linking: incomplete. Role or fingerprint metadata is not on chain yet.');
+            }
+            var stack = document.createElement('div');
+            stack.className = 'stack';
+            var needsLink = !child.invalid && (!child.txs || !child.txs.role || !child.txs.fingerprint);
+            if (needsLink) {
+              var linkBtn = document.createElement('button');
+              linkBtn.className = 'btn-quiet';
+              linkBtn.type = 'button';
+              linkBtn.textContent = 'Finish linking this child';
+              linkBtn.addEventListener('click', function () { finishLinkingChild(child); });
+              stack.appendChild(linkBtn);
+            }
+            if (!child.invalid && child.txs && child.txs.fingerprint && !(child.anchorTx && child.anchorFinalised)) {
+              var anchorBtn = document.createElement('button');
+              anchorBtn.className = 'btn-quiet';
+              anchorBtn.type = 'button';
+              anchorBtn.textContent = 'Send the anchor';
+              anchorBtn.addEventListener('click', function () {
+                var step = delegateStep('Anchor the child fingerprint');
+                requestAnchor(child, step);
+              });
+              stack.appendChild(anchorBtn);
+            }
+            if (stack.childNodes.length) wrap.appendChild(stack);
+            delegateChildrenEl.appendChild(wrap);
+          });
+        }
+
+        delegateBtn.addEventListener('click', onDelegateBtnClick);
+        delegateResetBtn.addEventListener('click', function () {
+          delegatePrepared = null;
+          delegateBtn.disabled = false;
+          delegateBtn.textContent = 'Check the child and show the preview';
+          delegateResultsEl.innerHTML = '';
+          delegateStepsEl.innerHTML = '';
+          delegateNameEl.value = '';
+          delegateRoleEl.value = '';
+          refreshDelegatePanel();
+        });
+
         // Surface a saved partial run, if this browser has one.
         if (runStateHasProgress(loadRunState())) {
           runBtn.textContent = 'Resume the live demo';
           log('A saved run was found in this browser — Run resumes where it stopped.');
         }
         syncForgetBtn();
+        refreshDelegatePanel();
 
         // Warm up the client in the background so the tap feels instant and an
         // existing session is restored. Failures stay silent until Connect is tapped.

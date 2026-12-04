@@ -34,9 +34,9 @@
     <main>
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
-    <h2>Authority graph <span class="badge info">MOCK</span></h2>
+    <h2>Authority graph <span class="badge info" id="graphModeBadge">MOCK</span></h2>
     <p>The delegation chain from the human root. Each hop narrows authority. Tap a node to preview its blast radius: every descendant that would lose authority if that passport were revoked.</p>
-    <p class="small">Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.</p>
+    <p class="small" id="graphModeLine">Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.</p>
     <ul class="tree" id="graphTree"></ul>
   </div>
   <div class="panel" id="blastPanel" style="display:none">
@@ -47,14 +47,14 @@
   </div>
   <div class="panel">
     <h2>Live testnet agents <span class="badge">LIVE</span></h2>
-    <p>These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.</p>
+    <p id="liveAgentsIntro">These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.</p>
     <div id="liveAgents"></div>
   </div>
     </main>
     <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation and verification run on a demo chain built in this browser, using the real engine. The Rogue Subagent Test, the Merchant Playground and the Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise.</p>
+      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

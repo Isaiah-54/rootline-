@@ -36,7 +36,7 @@
   <div class="panel">
     <h2>Verify a passport chain</h2>
     <p>Pick an agent and an action. The verifier walks the chain leaf to root, recomputes every fingerprint, checks every anchor and signature, checks revocation and expiry at every hop, checks attenuation at every hop, and only then checks the action. The decision carries the exact reason.</p>
-    <p class="small">Demo chain, built in this browser. Anchors are in memory here; the verifier is the real one.</p>
+    <p class="small" id="verModeLine">Demo chain, built in this browser. Anchors are in memory here; the verifier is the real one.</p>
 
     <label for="verAgent">Agent</label>
     <select id="verAgent"></select>
@@ -59,7 +59,7 @@
     <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The authority graph, delegation and verification run on a demo chain built in this browser, using the real engine. The Rogue Subagent Test, the Merchant Playground and the Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise.</p>
+      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

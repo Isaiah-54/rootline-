@@ -42,7 +42,9 @@ import {
   ROOT_PRINCIPAL,
   liveFactsFor,
   liveMerchantChains,
+  liveNameFor,
   parseSavedLiveChain,
+  verifySavedLiveChain,
   type SavedChainLoad,
   type SavedLiveChain,
 } from './live-chain.js';
@@ -600,23 +602,71 @@ function renderLiveAgents(): void {
 // Authority graph + blast radius
 // ---------------------------------------------------------------------------
 
+/** Mode line, badge and live record copy for the Authority graph page. */
+function renderGraphMode(source: PageChainSource): void {
+  const badgeEl = document.getElementById('graphModeBadge');
+  const line = document.getElementById('graphModeLine');
+  const liveIntro = document.getElementById('liveAgentsIntro');
+  if (badgeEl !== null) {
+    if (source.mode === 'live') {
+      badgeEl.className = 'badge';
+      badgeEl.textContent = 'LIVE';
+    } else if (source.mode === 'failed') {
+      badgeEl.className = 'badge bad';
+      badgeEl.textContent = 'FAILED';
+    } else {
+      badgeEl.className = 'badge info';
+      badgeEl.textContent = 'MOCK';
+    }
+  }
+  if (line !== null) {
+    if (source.mode === 'live') {
+      line.textContent =
+        'Live chain from the saved run in this browser: the tree is the real registered agent tree from the live run on Concordium testnet (tokens 1703, 1704, 1705). Tap a node to preview its blast radius.';
+    } else if (source.mode === 'failed') {
+      line.textContent = source.failure ?? 'The saved live chain could not be used.';
+    } else {
+      line.textContent =
+        'Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.';
+    }
+  }
+  if (liveIntro !== null) {
+    if (source.mode === 'live') {
+      liveIntro.textContent =
+        'These are the real agents registered on Concordium testnet. They are the same three agents as the tree above, shown with their real on chain data. The tree above is the live chain from the saved run in this browser. This section is the live record.';
+    } else if (source.mode === 'failed') {
+      liveIntro.textContent =
+        'These are the real agents registered on Concordium testnet. The tree above could not be built: the saved live chain in this browser does not verify, so no tree is shown. This section is the live record.';
+    } else {
+      liveIntro.textContent =
+        'These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.';
+    }
+  }
+}
+
 function renderGraph(): void {
   // No-op on pages without a graph (the same bundle runs every page).
   if (!document.getElementById('graphTree')) return;
   const tree = el<HTMLElement>('graphTree');
+  const source = pageChain();
+  renderGraphMode(source);
+  if (source.mode === 'failed') {
+    tree.innerHTML = `<li>${esc(source.failure ?? 'The saved live chain could not be used.')}</li>`;
+    return;
+  }
   let graph: GraphNode;
   try {
-    graph = buildGraph(chain.all, chain.root.fingerprint, {
-      revocations: new Set(chain.revocations.keys()),
+    graph = buildGraph(source.passports, source.rootFingerprint, {
+      revocations: source.revocationFingerprints(),
       now: new Date().toISOString(),
     });
   } catch {
-    tree.innerHTML = '<li>No demo chain found.</li>';
+    tree.innerHTML = '<li>No chain found.</li>';
     return;
   }
   const renderNode = (node: GraphNode): string => {
     const passport = node.passport;
-    const name = nameFor(chain, passport);
+    const name = source.nameFor(passport);
     const statusText =
       node.status === 'valid'
         ? 'Valid'
@@ -632,10 +682,12 @@ function renderGraph(): void {
           ? badge('Expired', 'warn')
           : badge(statusText, 'bad');
     const children = node.children.map(renderNode).join('');
+    const tokenNumber = source.tokenNumberFor(passport);
+    const tokenLabel = tokenNumber !== null ? `Token ${tokenNumber}` : `Token ${passport.agent.tokenId}`;
     return `<li>
       <button type="button" class="node${selectedGraphFp === passport.fingerprint ? ' selected' : ''}" data-fp="${esc(passport.fingerprint)}">
         <span class="name">${esc(name)}</span>
-        <span class="sub">Token ${esc(passport.agent.tokenId)} · Depth ${passport.depth} of 3 · Passport ${esc(passport.passportId)}</span>
+        <span class="sub">${esc(tokenLabel)} · Depth ${passport.depth} of 3 · Passport ${esc(passport.passportId)}</span>
         <span class="tags">${statusBadge}<span class="badge info">${passport.permitted.length} permitted</span></span>
       </button>
       ${children ? `<ul>${children}</ul>` : ''}
@@ -657,18 +709,19 @@ function renderBlast(): void {
   const panel = el<HTMLElement>('blastPanel');
   const title = el<HTMLElement>('blastTitle');
   const list = el<HTMLElement>('blastList');
-  if (!selectedGraphFp) {
+  const source = pageChain();
+  if (source.mode === 'failed' || !selectedGraphFp) {
     panel.style.display = 'none';
     return;
   }
-  const target = chain.all.find((p) => p.fingerprint === selectedGraphFp);
+  const target = source.passports.find((p) => p.fingerprint === selectedGraphFp);
   if (!target) {
     panel.style.display = 'none';
     return;
   }
   panel.style.display = 'block';
-  const affected = simulateRevocation(chain.all, target.fingerprint);
-  title.textContent = `If ${nameFor(chain, target)} (${target.passportId}) were revoked:`;
+  const affected = simulateRevocation(source.passports, target.fingerprint);
+  title.textContent = `If ${source.nameFor(target)} (${target.passportId}) were revoked:`;
   if (affected.length === 0) {
     list.innerHTML = '<p>No descendants. Revoking this passport invalidates nothing below it.</p>';
     return;
@@ -807,13 +860,34 @@ function initVerificationAgents(): void {
   if (!document.getElementById('verAgent')) return;
   const agentSel = el<HTMLSelectElement>('verAgent');
   const current = agentSel.value;
-  agentSel.innerHTML = chain.all
-    .map(
-      (p) =>
-        `<option value="${esc(p.fingerprint)}">${esc(nameFor(chain, p))} (${esc(p.passportId)})</option>`,
-    )
+  const source = pageChain();
+  if (source.mode === 'failed') {
+    agentSel.innerHTML = '';
+    return;
+  }
+  agentSel.innerHTML = source.passports
+    .map((p) => {
+      const tokenNumber = source.tokenNumberFor(p);
+      const tokenLabel = tokenNumber !== null ? `, token ${tokenNumber}` : '';
+      return `<option value="${esc(p.fingerprint)}">${esc(source.nameFor(p))} (${esc(p.passportId)}${esc(tokenLabel)})</option>`;
+    })
     .join('');
-  if (current && chain.all.some((p) => p.fingerprint === current)) agentSel.value = current;
+  if (current && source.passports.some((p) => p.fingerprint === current)) {
+    agentSel.value = current;
+  }
+}
+
+/** Mode line for the Verification page: LIVE, MOCK or FAILED. */
+function renderVerifyMode(source: PageChainSource): void {
+  const line = document.getElementById('verModeLine');
+  if (line === null) return;
+  if (source.mode === 'live') {
+    line.innerHTML = `${badge('LIVE', 'ok')} Live chain found in this browser: verification runs against the saved live run on Concordium testnet, with the real passport IDs and the real root principal. The revoke and stale checkboxes are previews only; nothing is written to the chain.`;
+  } else if (source.mode === 'failed') {
+    line.innerHTML = `${badge('FAILED', 'bad')} ${esc(source.failure ?? 'The saved live chain could not be used.')}`;
+  } else {
+    line.innerHTML = `${badge('MOCK', 'info')} No saved live chain in this browser: verification runs against the demo chain built in this browser. Anchors are in memory here; the verifier is the real one. Run the live demo first to use the live chain.`;
+  }
 }
 
 function initVerification(): void {
@@ -821,11 +895,25 @@ function initVerification(): void {
   actionSel.innerHTML = PERMISSIONS.map(
     (perm) => `<option value="${esc(perm)}">${esc(perm)}</option>`,
   ).join('');
+  const source = pageChain();
+  renderVerifyMode(source);
+  if (source.mode === 'failed') {
+    // Fail closed: no agent list, no verify button, no silent mock
+    // fallback. The failure is shown in the mode line and here.
+    const agentSel = el<HTMLSelectElement>('verAgent');
+    agentSel.innerHTML = '';
+    agentSel.disabled = true;
+    el<HTMLButtonElement>('verRunBtn').disabled = true;
+    el<HTMLElement>('verResult').innerHTML = `<div class="banner err"><strong>Verification is not available.</strong><p>${esc(source.failure ?? 'The saved live chain could not be used.')}</p></div>`;
+    return;
+  }
   initVerificationAgents();
 
   el<HTMLButtonElement>('verRunBtn').addEventListener('click', () => {
     const result = el<HTMLElement>('verResult');
-    const leaf = chain.all.find((p) => p.fingerprint === el<HTMLSelectElement>('verAgent').value);
+    const leaf = source.passports.find(
+      (p) => p.fingerprint === el<HTMLSelectElement>('verAgent').value,
+    );
     if (!leaf) {
       result.innerHTML = `<div class="banner err"><strong>Could not verify.</strong> Pick an agent first.</div>`;
       return;
@@ -838,7 +926,7 @@ function initVerification(): void {
     const decision: VerifyDecision = verifyChain(
       leaf.agent,
       action,
-      factsFor(chain, leaf, { revokeRoot: revoke, stale }),
+      source.factsFor(leaf, { revokeRoot: revoke, stale }),
       ...(amount !== undefined ? [{ amountCcd: amount }] : []),
     );
     const verdictBadge =
@@ -854,7 +942,7 @@ function initVerification(): void {
                 ? 'Revoked'
                 : 'Invalidated by ancestor';
         return `<div class="hop">
-          <p class="name">${esc(nameFor(chain, hop.passport))} · ${esc(hop.passport.passportId)}</p>
+          <p class="name">${esc(source.nameFor(hop.passport))} · ${esc(hop.passport.passportId)}</p>
           <p class="small">Status ${esc(statusText)} · Fingerprint ${esc(shortFp(hop.passport.fingerprint))}</p>
           <p class="small">What narrowed at this hop</p>
           <ul>${hop.narrowed.length > 0 ? hop.narrowed.map((n) => `<li>${esc(n)}</li>`).join('') : '<li>Root passport, granted by the human root principal</li>'}</ul>
@@ -935,6 +1023,123 @@ export function loadSavedLiveChain(): SavedChainLoad {
   } catch {
     return { status: 'none' };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Page chain source: what the Verification page and the Authority graph
+// run against. Either the saved live chain from the live run (LIVE),
+// the demo chain built in this browser (MOCK), or a failed load. A
+// saved chain that is incomplete, malformed, or does not verify with
+// the real engine fails closed here: the pages show the failure
+// plainly and never silently fall back to the mock chain. Both pages
+// resolve this once per page load and cache it; the mock source closes
+// over the shared demo chain, so a delegation issued on the delegate
+// page still shows up when the user navigates here.
+// ---------------------------------------------------------------------------
+
+interface PageChainSource {
+  mode: 'live' | 'mock' | 'failed';
+  /** Passports the graph draws and the verifier picks from. */
+  passports: Passport[];
+  rootFingerprint: string;
+  /** Display name for a passport in this source. */
+  nameFor: (passport: Passport) => string;
+  /** Chain facts for verifyChain from a leaf passport. */
+  factsFor: (
+    leaf: Passport,
+    options?: { revokeRoot?: boolean; stale?: boolean },
+  ) => ChainFacts;
+  /** Fingerprints with a revocation record, read fresh at render time. */
+  revocationFingerprints: () => Set<string>;
+  /** Token number shown beside a passport, or null when unknown. */
+  tokenNumberFor: (passport: Passport) => number | null;
+  /** Plain failure text when mode is 'failed'. */
+  failure?: string;
+}
+
+/** Token number for a passport of the three known agents, or null. */
+function knownTokenNumber(passport: Passport): number | null {
+  const entry = AGENTS.find((a) => tokenIdHex(a.tokenId) === passport.agent.tokenId);
+  return entry ? entry.tokenId : null;
+}
+
+function mockPageChain(): PageChainSource {
+  return {
+    mode: 'mock',
+    passports: chain.all,
+    rootFingerprint: chain.root.fingerprint,
+    nameFor: (p) => nameFor(chain, p),
+    factsFor: (leaf, options) => factsFor(chain, leaf, options),
+    revocationFingerprints: () => new Set(chain.revocations.keys()),
+    tokenNumberFor: knownTokenNumber,
+  };
+}
+
+function livePageChain(saved: SavedLiveChain): PageChainSource {
+  // Token numbers are stored root to leaf; passports are leaf first.
+  const tokenByFingerprint = new Map(
+    saved.passports.map((p, i) => [p.fingerprint, saved.tokenNumbers[2 - i]!] as const),
+  );
+  const all = [saved.root, saved.research, saved.price];
+  return {
+    mode: 'live',
+    passports: all,
+    rootFingerprint: saved.root.fingerprint,
+    nameFor: liveNameFor,
+    factsFor: (leaf, options) =>
+      liveFactsFor(saved, leaf, {
+        revokeRoot: options?.revokeRoot,
+        stale: options?.stale,
+      }),
+    revocationFingerprints: () => new Set<string>(),
+    tokenNumberFor: (p) => tokenByFingerprint.get(p.fingerprint) ?? knownTokenNumber(p),
+  };
+}
+
+function failedPageChain(failure: string): PageChainSource {
+  return {
+    mode: 'failed',
+    passports: [],
+    rootFingerprint: '',
+    nameFor: liveNameFor,
+    factsFor: () => {
+      throw new Error('No chain to verify against: the saved live chain failed to load.');
+    },
+    revocationFingerprints: () => new Set<string>(),
+    tokenNumberFor: () => null,
+    failure,
+  };
+}
+
+/** Resolve which chain the Verification and Authority graph pages use. */
+function resolvePageChain(): PageChainSource {
+  const saved = loadSavedLiveChain();
+  if (saved.status === 'none') return mockPageChain();
+  if (saved.status === 'incomplete') {
+    return failedPageChain(
+      `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport). The demo chain is not used instead. Run the live demo again to finish it.`,
+    );
+  }
+  if (saved.status === 'malformed') {
+    return failedPageChain(
+      `The saved live chain in this browser is malformed (${saved.reason}). The demo chain is not used instead. Run the live demo again to rebuild it.`,
+    );
+  }
+  const check = verifySavedLiveChain(saved.chain);
+  if (!check.ok) {
+    return failedPageChain(
+      `The saved live chain in this browser does not verify: ${liveNameFor(check.leaf)} (${check.leaf.passportId}) was denied with ${check.reason}. The demo chain is not used instead. Run the live demo again to rebuild the chain.`,
+    );
+  }
+  return livePageChain(saved.chain);
+}
+
+let pageChainCache: PageChainSource | null = null;
+
+/** The chain source for this page load, resolved once and cached. */
+function pageChain(): PageChainSource {
+  if (pageChainCache === null) pageChainCache = resolvePageChain();
+  return pageChainCache;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
-    <h2>Authority graph <span class="badge info">MOCK</span></h2>
+    <h2>Authority graph <span class="badge info" id="graphModeBadge">MOCK</span></h2>
     <p>The delegation chain from the human root. Each hop narrows authority. Tap a node to preview its blast radius: every descendant that would lose authority if that passport were revoked.</p>
-    <p class="small">Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.</p>
+    <p class="small" id="graphModeLine">Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.</p>
     <ul class="tree" id="graphTree"></ul>
   </div>
   <div class="panel" id="blastPanel" style="display:none">
@@ -13,6 +13,6 @@
   </div>
   <div class="panel">
     <h2>Live testnet agents <span class="badge">LIVE</span></h2>
-    <p>These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.</p>
+    <p id="liveAgentsIntro">These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.</p>
     <div id="liveAgents"></div>
   </div>
