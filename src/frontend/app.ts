@@ -43,6 +43,7 @@ import {
   liveFactsFor,
   liveMerchantChains,
   liveNameFor,
+  parsePublicPassports,
   parseSavedLiveChain,
   verifySavedLiveChain,
   type SavedChainLoad,
@@ -53,6 +54,7 @@ import {
   EVIDENCE_MCP_URL,
   MERCHANT_PAYMENT_TX,
   evidenceAgentCardHtml,
+  evidenceCardNoteHtml,
   evidencePaymentCardHtml,
   evidenceSummaryHtml,
   metadataFromHistory,
@@ -622,10 +624,17 @@ function renderGraphMode(source: PageChainSource): void {
   const badgeEl = document.getElementById('graphModeBadge');
   const line = document.getElementById('graphModeLine');
   const liveIntro = document.getElementById('liveAgentsIntro');
+  const tokenList = source.passports
+    .map((p) => source.tokenNumberFor(p))
+    .filter((n): n is number => n !== null)
+    .join(', ');
   if (badgeEl !== null) {
     if (source.mode === 'live') {
       badgeEl.className = 'badge';
       badgeEl.textContent = 'LIVE';
+    } else if (source.mode === 'public') {
+      badgeEl.className = 'badge';
+      badgeEl.textContent = 'LIVE (public passports)';
     } else if (source.mode === 'failed') {
       badgeEl.className = 'badge bad';
       badgeEl.textContent = 'FAILED';
@@ -637,18 +646,25 @@ function renderGraphMode(source: PageChainSource): void {
   if (line !== null) {
     if (source.mode === 'live') {
       line.textContent =
-        'Live chain from the saved run in this browser: the tree is the real registered agent tree from the live run on Concordium testnet (tokens 1703, 1704, 1705). Tap a node to preview its blast radius.';
+        `Live chain from the saved run in this browser: the tree is the real registered agent tree from the live run on Concordium testnet (tokens ${tokenList}). Tap a node to preview its blast radius.`;
+    } else if (source.mode === 'public') {
+      line.textContent =
+        `Live chain from public passports on this site: the tree is the real registered agent tree (tokens ${tokenList}). Each passport is public and signed, and each fingerprint was verified against the chain just now. Signing new delegations still needs the owner's keys. Tap a node to preview its blast radius.`;
     } else if (source.mode === 'failed') {
       line.textContent = source.failure ?? 'The saved live chain could not be used.';
     } else {
       line.textContent =
-        'Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.';
+        'Demo chain, built in this browser with fresh keys. It mirrors the live agent tree (procurement, research, price comparison) and runs the real graph code.' +
+        (source.note ? ` ${source.note}` : '');
     }
   }
   if (liveIntro !== null) {
     if (source.mode === 'live') {
       liveIntro.textContent =
-        'These are the real agents registered on Concordium testnet. They are the same three agents as the tree above, shown with their real on chain data. The tree above is the live chain from the saved run in this browser. This section is the live record.';
+        'These are the real agents registered on Concordium testnet, shown with their real on chain data. The tree above is the live chain from the saved run in this browser. This section is the live record.';
+    } else if (source.mode === 'public') {
+      liveIntro.textContent =
+        'These are the real agents registered on Concordium testnet, shown with their real on chain data. The tree above is the live chain from public passports on this site. This section is the live record.';
     } else if (source.mode === 'failed') {
       liveIntro.textContent =
         'These are the real agents registered on Concordium testnet. The tree above could not be built: the saved live chain in this browser does not verify, so no tree is shown. This section is the live record.';
@@ -892,16 +908,18 @@ function initVerificationAgents(): void {
   }
 }
 
-/** Mode line for the Verification page: LIVE, MOCK or FAILED. */
+/** Mode line for the Verification page: LIVE, LIVE (public passports), MOCK or FAILED. */
 function renderVerifyMode(source: PageChainSource): void {
   const line = document.getElementById('verModeLine');
   if (line === null) return;
   if (source.mode === 'live') {
     line.innerHTML = `${badge('LIVE', 'ok')} Live chain found in this browser: verification runs against the saved live run on Concordium testnet, with the real passport IDs and the real root principal. The revoke and stale checkboxes are previews only; nothing is written to the chain.`;
+  } else if (source.mode === 'public') {
+    line.innerHTML = `${badge('LIVE (public passports)', 'ok')} Live chain from public passports on this site: verification runs against the real registered agents, with the real passport IDs and the real root principal. Each passport is public and signed, each fingerprint was verified against the chain just now, and every token reads Active. The revoke and stale checkboxes are previews only; nothing is written to the chain. Signing new delegations still needs the owner's keys.`;
   } else if (source.mode === 'failed') {
     line.innerHTML = `${badge('FAILED', 'bad')} ${esc(source.failure ?? 'The saved live chain could not be used.')}`;
   } else {
-    line.innerHTML = `${badge('MOCK', 'info')} No saved live chain in this browser: verification runs against the demo chain built in this browser. Anchors are in memory here; the verifier is the real one. Run the live demo first to use the live chain.`;
+    line.innerHTML = `${badge('MOCK', 'info')} No saved live chain in this browser: verification runs against the demo chain built in this browser. Anchors are in memory here; the verifier is the real one. Run the live demo first to use the live chain.${source.note ? ` ${esc(source.note)}` : ''}`;
   }
 }
 
@@ -1225,6 +1243,7 @@ async function renderEvidence(): Promise<void> {
   const summary = el<HTMLElement>('evidenceSummary');
   const agents = el<HTMLElement>('evidenceAgents');
   const payments = el<HTMLElement>('evidencePayments');
+  const cardNote = el<HTMLElement>('evidenceCardNote');
   summary.textContent = 'Reading live testnet state.';
   agents.innerHTML = '<p>Reading live testnet state.</p>';
   payments.innerHTML = '<p>Reading live testnet state.</p>';
@@ -1239,6 +1258,7 @@ async function renderEvidence(): Promise<void> {
     new Date().toISOString(),
   );
   agents.innerHTML = agentResults.map((result) => evidenceAgentCardHtml(result)).join('');
+  cardNote.innerHTML = evidenceCardNoteHtml(agentResults);
   payments.innerHTML = paymentResults
     .map((payment) => evidencePaymentCardHtml(payment))
     .join('');
@@ -1265,20 +1285,110 @@ export function loadSavedLiveChain(): SavedChainLoad {
   }
 }
 
+/** Where the exported public passports live on this site. */
+export const PUBLIC_PASSPORTS_URL = 'live-passports.json';
+
+export type PublicPassportsLoad =
+  | { status: 'ok'; chain: SavedLiveChain; checkedAt: string }
+  | { status: 'absent' }
+  | { status: 'mismatch'; reason: string }
+  | { status: 'failed'; reason: string };
+
+/**
+ * Load the exported public passports from this site and verify each
+ * one against the chain: the fingerprint in the indexer history for
+ * its token must match the passport fingerprint, and the token
+ * status must read Active just now. That fresh token status is the
+ * revocation signal for public passports: a token that is not Active
+ * never yields a live chain. A file that is absent, a fingerprint
+ * that does not match, or a chain that parses but does not verify
+ * with the real engine never yields a live chain either. No wallet,
+ * no seed, no signing.
+ */
+export async function fetchPublicPassports(): Promise<PublicPassportsLoad> {
+  let raw: string;
+  try {
+    const res = await fetch(PUBLIC_PASSPORTS_URL);
+    if (res.status === 404) return { status: 'absent' };
+    if (!res.ok) {
+      return { status: 'failed', reason: `the public passports file answered HTTP ${res.status}` };
+    }
+    raw = await res.text();
+  } catch {
+    return { status: 'failed', reason: 'the public passports file could not be read' };
+  }
+  const loaded = parsePublicPassports(raw);
+  if (loaded.status === 'none') return { status: 'absent' };
+  if (loaded.status === 'incomplete') {
+    return {
+      status: 'mismatch',
+      reason: `the public passports file is incomplete (${loaded.missing.join(', ')} missing a passport)`,
+    };
+  }
+  if (loaded.status === 'malformed') {
+    return { status: 'failed', reason: loaded.reason };
+  }
+  const chain = loaded.chain;
+  const all = [...chain.passports, ...chain.children];
+  const tokenNumbers = [...chain.tokenNumbers, ...chain.childTokenNumbers];
+  for (let i = 0; i < all.length; i++) {
+    const passport = all[i]!;
+    const tokenNumber = tokenNumbers[i]!;
+    let history: unknown;
+    let agent: unknown;
+    try {
+      const [historyData, agentData] = await Promise.all([
+        fetchJson(`${INDEXER_URL}/agents/${tokenNumber}/history?network=testnet`),
+        fetchJson(`${INDEXER_URL}/agents/${tokenNumber}?network=testnet`),
+      ]);
+      history = historyData;
+      agent = agentData;
+    } catch {
+      return { status: 'failed', reason: `the indexer could not be read for token ${tokenNumber}` };
+    }
+    const meta = metadataFromHistory(history);
+    if (meta.fingerprint === null || meta.fingerprint !== passport.fingerprint) {
+      return {
+        status: 'mismatch',
+        reason: `the on chain fingerprint for token ${tokenNumber} does not match its public passport`,
+      };
+    }
+    const record = parseRegistryResponse(agent);
+    if (!record.ok) {
+      return { status: 'failed', reason: `the indexer agent record for token ${tokenNumber} could not be read` };
+    }
+    if (record.value.agentStatus !== 'Active') {
+      return { status: 'mismatch', reason: `token ${tokenNumber} is not Active on chain` };
+    }
+  }
+  const check = verifySavedLiveChain(chain);
+  if (!check.ok) {
+    return {
+      status: 'mismatch',
+      reason: `the public passports do not verify: ${liveNameFor(check.leaf)} was denied with ${check.reason}`,
+    };
+  }
+  return { status: 'ok', chain, checkedAt: new Date().toISOString() };
+}
+
 // ---------------------------------------------------------------------------
 // Page chain source: what the Verification page and the Authority graph
 // run against. Either the saved live chain from the live run (LIVE),
-// the demo chain built in this browser (MOCK), or a failed load. A
-// saved chain that is incomplete, malformed, or does not verify with
-// the real engine fails closed here: the pages show the failure
-// plainly and never silently fall back to the mock chain. Both pages
-// resolve this once per page load and cache it; the mock source closes
-// over the shared demo chain, so a delegation issued on the delegate
-// page still shows up when the user navigates here.
+// the exported public passports on this site, verified against the
+// chain just now (LIVE (public passports)), the demo chain built in
+// this browser (MOCK), or a failed load. A saved chain that is
+// incomplete, malformed, or does not verify with the real engine
+// fails closed here: the pages show the failure plainly and never
+// silently fall back to the mock chain. A public file that is absent
+// or does not verify falls back to the mock chain with a plain note
+// saying why. Both pages resolve this once per page load and cache
+// it; the mock source closes over the shared demo chain, so a
+// delegation issued on the delegate page still shows up when the user
+// navigates here.
 // ---------------------------------------------------------------------------
 
 interface PageChainSource {
-  mode: 'live' | 'mock' | 'failed';
+  mode: 'live' | 'public' | 'mock' | 'failed';
   /** Passports the graph draws and the verifier picks from. */
   passports: Passport[];
   rootFingerprint: string;
@@ -1295,6 +1405,10 @@ interface PageChainSource {
   tokenNumberFor: (passport: Passport) => number | null;
   /** Plain failure text when mode is 'failed'. */
   failure?: string;
+  /** Plain note shown with a mock fallback when public passports were tried. */
+  note?: string;
+  /** When the public passports were fingerprint checked, ISO time. */
+  checkedAt?: string;
 }
 
 /** Token number for a passport of the three known agents, or null. */
@@ -1315,14 +1429,21 @@ function mockPageChain(): PageChainSource {
   };
 }
 
-function livePageChain(saved: SavedLiveChain): PageChainSource {
+function livePageChain(
+  saved: SavedLiveChain,
+  mode: 'live' | 'public' = 'live',
+  checkedAt?: string,
+): PageChainSource {
   // Token numbers are stored root to leaf; passports are leaf first.
   const tokenByFingerprint = new Map(
     saved.passports.map((p, i) => [p.fingerprint, saved.tokenNumbers[2 - i]!] as const),
   );
-  const all = [saved.root, saved.research, saved.price];
+  for (let i = 0; i < saved.children.length; i++) {
+    tokenByFingerprint.set(saved.children[i]!.fingerprint, saved.childTokenNumbers[i]!);
+  }
+  const all = [saved.root, saved.research, saved.price, ...saved.children];
   return {
-    mode: 'live',
+    mode,
     passports: all,
     rootFingerprint: saved.root.fingerprint,
     nameFor: liveNameFor,
@@ -1333,6 +1454,7 @@ function livePageChain(saved: SavedLiveChain): PageChainSource {
       }),
     revocationFingerprints: () => new Set<string>(),
     tokenNumberFor: (p) => tokenByFingerprint.get(p.fingerprint) ?? knownTokenNumber(p),
+    checkedAt,
   };
 }
 
@@ -1351,8 +1473,8 @@ function failedPageChain(failure: string): PageChainSource {
   };
 }
 
-/** Resolve which chain the Verification and Authority graph pages use. */
-function resolvePageChain(): PageChainSource {
+/** Resolve which chain the Verification and Authority graph pages use from the saved run. */
+function resolveSavedPageChain(): PageChainSource {
   const saved = loadSavedLiveChain();
   if (saved.status === 'none') return mockPageChain();
   if (saved.status === 'incomplete') {
@@ -1371,14 +1493,43 @@ function resolvePageChain(): PageChainSource {
       `The saved live chain in this browser does not verify: ${liveNameFor(check.leaf)} (${check.leaf.passportId}) was denied with ${check.reason}. The demo chain is not used instead. Run the live demo again to rebuild the chain.`,
     );
   }
-  return livePageChain(saved.chain);
+  return livePageChain(saved.chain, 'live');
 }
 
 let pageChainCache: PageChainSource | null = null;
 
 /** The chain source for this page load, resolved once and cached. */
 function pageChain(): PageChainSource {
-  if (pageChainCache === null) pageChainCache = resolvePageChain();
+  if (pageChainCache === null) pageChainCache = resolveSavedPageChain();
+  return pageChainCache;
+}
+
+/**
+ * Resolve the chain source for this page load, saved run first, then
+ * the exported public passports on this site. A browser with no saved
+ * run reads the public passports and verifies each fingerprint
+ * against the chain just now, so a stranger sees the live chain
+ * instead of the mock demo chain. A public file that is absent or
+ * does not verify falls back to the mock chain with a plain note
+ * saying why, never pretending to be live.
+ */
+async function ensurePageChain(): Promise<PageChainSource> {
+  if (pageChainCache !== null) return pageChainCache;
+  const saved = loadSavedLiveChain();
+  if (saved.status !== 'none') {
+    pageChainCache = resolveSavedPageChain();
+    return pageChainCache;
+  }
+  const pub = await fetchPublicPassports();
+  if (pub.status === 'ok') {
+    pageChainCache = livePageChain(pub.chain, 'public', pub.checkedAt);
+    return pageChainCache;
+  }
+  const note =
+    pub.status === 'absent'
+      ? 'No public passports file is published on this site yet.'
+      : `The public passports on this site could not be used (${pub.reason}).`;
+  pageChainCache = { ...mockPageChain(), note };
   return pageChainCache;
 }
 
@@ -1455,7 +1606,7 @@ function buildCandidate(
  * preview only.
  */
 interface RogueChain {
-  mode: 'live' | 'mock';
+  mode: 'live' | 'public' | 'mock';
   root: Passport;
   research: Passport;
   price: Passport;
@@ -1481,6 +1632,8 @@ interface RogueChain {
 const MOCK_SOURCE = 'Mock: in-browser chain, in-memory anchors, no live chain';
 const LIVE_SOURCE =
   'Live: saved chain from the live run on Concordium testnet, verified in this browser';
+const PUBLIC_SOURCE =
+  'Live (public passports): signed passports from this site, fingerprints verified against the chain just now';
 
 function mockRogueChain(): RogueChain {
   const testChain = makeDemoChain();
@@ -1506,13 +1659,31 @@ function liveRogueChain(saved: SavedLiveChain): RogueChain {
     root: saved.root,
     research: saved.research,
     price: saved.price,
-    all: [saved.root, saved.research, saved.price],
+    all: [saved.root, saved.research, saved.price, ...saved.children],
     factsFor: (leaf) => liveFactsFor(saved, leaf),
     escalationSigner: throwaway.secretKey,
     humanSecretKey: null,
     humanPublicKeyHex: ROOT_ACCOUNT_KEY,
     revocations: new Map(),
     source: LIVE_SOURCE,
+  };
+}
+
+/** Same as the live chain, but the passports came from the exported public file on this site. */
+function publicRogueChain(saved: SavedLiveChain): RogueChain {
+  const throwaway = nacl.sign.keyPair();
+  return {
+    mode: 'public',
+    root: saved.root,
+    research: saved.research,
+    price: saved.price,
+    all: [saved.root, saved.research, saved.price, ...saved.children],
+    factsFor: (leaf) => liveFactsFor(saved, leaf),
+    escalationSigner: throwaway.secretKey,
+    humanSecretKey: null,
+    humanPublicKeyHex: ROOT_ACCOUNT_KEY,
+    revocations: new Map(),
+    source: PUBLIC_SOURCE,
   };
 }
 
@@ -1524,27 +1695,37 @@ async function runRogueTest(): Promise<void> {
     new Promise((resolve) => setTimeout(resolve, ms));
 
   // The chain this run uses: the saved live chain when this browser
-  // holds one, the mock chain otherwise. A saved chain that is
-  // incomplete or malformed falls back to mock with a plain note, never
-  // pretending to be live. A complete saved chain that does not verify
-  // is NOT fallen back: the steps run against it and report the denial.
+  // holds one, then the exported public passports on this site, the
+  // mock chain otherwise. A saved chain that is incomplete or
+  // malformed falls back to mock with a plain note, never pretending
+  // to be live. A complete saved chain that does not verify is NOT
+  // fallen back: the steps run against it and report the denial.
   const saved = loadSavedLiveChain();
   let chain: RogueChain;
   let fallbackNote = '';
   if (saved.status === 'ok') {
     chain = liveRogueChain(saved.chain);
   } else {
-    chain = mockRogueChain();
-    if (saved.status === 'incomplete') {
-      fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
-    } else if (saved.status === 'malformed') {
-      fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+    const pub = await fetchPublicPassports();
+    if (pub.status === 'ok') {
+      chain = publicRogueChain(pub.chain);
+    } else {
+      chain = mockRogueChain();
+      if (saved.status === 'incomplete') {
+        fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
+      } else if (saved.status === 'malformed') {
+        fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+      } else if (pub.status === 'mismatch' || pub.status === 'failed') {
+        fallbackNote = `The public passports on this site could not be used (${pub.reason}), so this run uses the mock chain.`;
+      }
     }
   }
   box.innerHTML = `<div class="panel"><p>${
     chain.mode === 'live'
       ? 'Running the test against the saved live chain from the live run on Concordium testnet.'
-      : 'Running the test. Fresh keys, in memory anchors, no chain.'
+      : chain.mode === 'public'
+        ? 'Running the test against public passports from this site, fingerprints verified against the chain just now.'
+        : 'Running the test. Fresh keys, in memory anchors, no chain.'
   }${fallbackNote === '' ? '' : ` ${esc(fallbackNote)}`}</p></div>`;
 
   const steps: DemoStep[] = [];
@@ -1564,7 +1745,7 @@ async function runRogueTest(): Promise<void> {
   push({
     title: 'Establish accountability',
     lines: [
-      chain.mode === 'live'
+      chain.mode !== 'mock'
         ? 'Human registered the procurement agent. Root passport issued and anchored on chain with RegisterData.'
         : 'Human registers the procurement agent. Root passport issued and anchored (in memory here).',
       `Passport ${chain.root.passportId}, fingerprint ${shortFp(chain.root.fingerprint)}.`,
@@ -1790,7 +1971,9 @@ async function runRogueTest(): Promise<void> {
     <p class="small">${
       chain.mode === 'live'
         ? 'Every step below ran against the saved live chain from the live run on Concordium testnet, verified in this browser. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run.'
-        : 'Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.'
+        : chain.mode === 'public'
+          ? 'Every step below ran against public passports from this site, fingerprints verified against the chain just now. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run.'
+          : 'Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.'
     }</p>
     <table><thead><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Source</th></tr></thead><tbody>
     ${steps
@@ -1819,6 +2002,8 @@ async function runRogueTest(): Promise<void> {
 const LAB_MOCK_SOURCE = 'Mock: in-browser chain, fresh keys, no live chain';
 const LAB_LIVE_SOURCE =
   'Live: saved chain from the live run on Concordium testnet (tokens 1703, 1704, 1705), verified in this browser. The attacked passports are the real registered agents; the attack itself is synthetic, as every attack in this lab is.';
+const LAB_PUBLIC_SOURCE =
+  'Live (public passports): signed passports from this site, fingerprints verified against the chain just now. The attacked passports are the real registered agents; the attack itself is synthetic, as every attack in this lab is.';
 
 interface LabResult {
   id: string;
@@ -1830,8 +2015,8 @@ interface LabResult {
   reason: string;
   explanation: string;
   pass: boolean;
-  /** 'live' when the scenarios ran against the saved live chain. */
-  mode: 'live' | 'mock';
+  /** 'live' when the scenarios ran against the saved live chain, 'public' when they ran against the public passports. */
+  mode: 'live' | 'public' | 'mock';
   /** Source label shown in the evidence line. */
   source: string;
 }
@@ -1890,7 +2075,7 @@ const LAB_ATTENUATION_ORDER = [
  * anchored on chain.
  */
 interface LabChain {
-  mode: 'live' | 'mock';
+  mode: 'live' | 'public' | 'mock';
   root: Passport;
   research: Passport;
   price: Passport;
@@ -1945,6 +2130,24 @@ function liveLabChain(saved: SavedLiveChain): LabChain {
       }),
     candidateSigner: throwaway.secretKey,
     source: LAB_LIVE_SOURCE,
+  };
+}
+
+/** Same as the live chain, but the passports came from the exported public file on this site. */
+function publicLabChain(saved: SavedLiveChain): LabChain {
+  const throwaway = nacl.sign.keyPair();
+  return {
+    mode: 'public',
+    root: saved.root,
+    research: saved.research,
+    price: saved.price,
+    factsFor: (leaf, options) =>
+      liveFactsFor(saved, leaf, {
+        revokeRoot: options?.revokeRoot,
+        extraAnchors: options?.extraAnchors,
+      }),
+    candidateSigner: throwaway.secretKey,
+    source: LAB_PUBLIC_SOURCE,
   };
 }
 
@@ -2022,7 +2225,7 @@ function runLabScenario(id: string, lab: LabChain): LabResult {
       passportLines: [
         `Passport ${lab.research.passportId}, fingerprint ${shortFp(lab.research.fingerprint)}.`,
         `Revoked ancestor: ${lab.root.passportId} (Procurement agent), revoked by the human root principal.`,
-        ...(lab.mode === 'live'
+        ...(lab.mode !== 'mock'
           ? [
               'Revocation preview only: the revocation record is built in this browser and evaluated by the real engine. No transaction is sent, and the live chain is unchanged.',
             ]
@@ -2093,7 +2296,7 @@ function runLabScenario(id: string, lab: LabChain): LabResult {
     passportLines: [
       `Forged passport ${forged.passportId}, fingerprint ${shortFp(forged.fingerprint)}.`,
       `Signer key: ${hex(attacker.publicKey).slice(0, 12)}... Parent agent key: ${lab.research.agentPublicKey.slice(0, 12)}... The two keys do not match.`,
-      ...(lab.mode === 'live'
+      ...(lab.mode !== 'mock'
         ? [
             'Anchor note: the forged fingerprint is anchored in memory in this browser only, so the engine reaches the signature check. The real passports’ anchors are the verified RegisterData anchors on testnet.',
           ]
@@ -2143,7 +2346,7 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function labRunLabel(mode: 'live' | 'mock', fallbackNote = ''): string {
+function labRunLabel(mode: 'live' | 'public' | 'mock', fallbackNote = ''): string {
   const time = new Date().toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -2153,7 +2356,9 @@ function labRunLabel(mode: 'live' | 'mock', fallbackNote = ''): string {
   const base =
     mode === 'live'
       ? `Run #${labRunCount} · ${time} WAT · LIVE on Concordium testnet (tokens 1703, 1704, 1705).`
-      : `Run #${labRunCount} · ${time} WAT · Mock: fresh keys, fresh chain.`;
+      : mode === 'public'
+        ? `Run #${labRunCount} · ${time} WAT · LIVE (public passports) on Concordium testnet.`
+        : `Run #${labRunCount} · ${time} WAT · Mock: fresh keys, fresh chain.`;
   return fallbackNote === '' ? base : `${base} ${fallbackNote}`;
 }
 
@@ -2192,7 +2397,7 @@ function initAttackLab(): void {
       modeLine.textContent = `No live run yet: the saved live chain is malformed (${savedForMode.reason}), so the attacks run against a fresh demo chain in this browser. Run the live demo first to use the live chain.`;
     } else {
       modeLine.textContent =
-        'No saved live chain in this browser: the attacks run against a fresh demo chain in this browser. Run the live demo first to attack the real registered agents.';
+        'No saved live chain in this browser: the attacks run against a fresh demo chain in this browser unless public passports are published on this site. Run the live demo first to attack the real registered agents.';
     }
   }
 
@@ -2211,22 +2416,30 @@ function initAttackLab(): void {
       timeZone: 'Africa/Lagos',
     });
     // The chain this run attacks: the saved live chain when this
-    // browser holds one, a fresh mock chain otherwise. A saved chain
-    // that is incomplete or malformed falls back to mock with a plain
-    // note, never pretending to be live. A complete saved chain that
-    // does not verify is NOT fallen back: the scenarios run against it
-    // and report the denial, the same fail-closed rule as the Rogue Test.
+    // browser holds one, then the exported public passports on this
+    // site, a fresh mock chain otherwise. A saved chain that is
+    // incomplete or malformed falls back to mock with a plain note,
+    // never pretending to be live. A complete saved chain that does
+    // not verify is NOT fallen back: the scenarios run against it and
+    // report the denial, the same fail-closed rule as the Rogue Test.
     const saved = loadSavedLiveChain();
     let lab: LabChain;
     let fallbackNote = '';
     if (saved.status === 'ok') {
       lab = liveLabChain(saved.chain);
     } else {
-      lab = mockLabChain();
-      if (saved.status === 'incomplete') {
-        fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
-      } else if (saved.status === 'malformed') {
-        fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+      const pub = await fetchPublicPassports();
+      if (pub.status === 'ok') {
+        lab = publicLabChain(pub.chain);
+      } else {
+        lab = mockLabChain();
+        if (saved.status === 'incomplete') {
+          fallbackNote = `The saved live chain in this browser is incomplete (${saved.missing.join(', ')} missing a passport), so this run uses the mock chain. Run the live demo again to finish it.`;
+        } else if (saved.status === 'malformed') {
+          fallbackNote = `The saved live chain in this browser is malformed (${saved.reason}), so this run uses the mock chain. Run the live demo again to rebuild it.`;
+        } else if (pub.status === 'mismatch' || pub.status === 'failed') {
+          fallbackNote = `The public passports on this site could not be used (${pub.reason}), so this run uses the mock chain.`;
+        }
       }
     }
     const result = runLabScenario(id, lab);
@@ -2511,9 +2724,16 @@ function boot(): void {
     if (page === 'dashboard' || page === 'x402' || page === 'graph') {
       void refreshLiveState();
     }
-    if (page === 'graph') renderGraph();
+    if (page === 'graph') {
+      // Resolve the chain first: a browser with no saved run reads
+      // the exported public passports on this site before the tree is
+      // drawn, so a stranger sees the live chain instead of mock.
+      void ensurePageChain().then(() => renderGraph());
+    }
     if (page === 'delegate') initDelegation();
-    if (page === 'verify') initVerification();
+    if (page === 'verify') {
+      void ensurePageChain().then(() => initVerification());
+    }
     if (page === 'demo') {
       const modeLine = document.getElementById('demoModeLine');
       if (modeLine !== null) {
@@ -2527,7 +2747,7 @@ function boot(): void {
           modeLine.textContent = `No live run yet: the saved live chain is malformed (${saved.reason}), so the test runs the mock chain. Run the live demo first to use the live chain.`;
         } else {
           modeLine.textContent =
-            'No saved live chain in this browser: the test runs the mock chain. Run the live demo first to use the live chain.';
+            'No saved live chain in this browser: the test runs the mock chain unless public passports are published on this site. Run the live demo first to use the live chain.';
         }
       }
       el<HTMLButtonElement>('demoRunBtn').addEventListener('click', () => {

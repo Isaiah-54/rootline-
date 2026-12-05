@@ -1,10 +1,14 @@
 /**
- * Saved live chain: the live run dApp (index.html) keeps the three demo
- * passports and the root signature in this browser under RUN_STATE_KEY,
- * so a run that stops halfway resumes instead of starting over. The
- * Rogue Subagent Test reads the same saved chain when it exists and
- * runs the real engine against it, labelled LIVE. When it does not
- * exist, the test runs the mock chain instead.
+ * Saved live chain: the live run dApp (index.html) keeps the demo
+ * passports and the root signature in this browser under
+ * RUN_STATE_KEY, so a run that stops halfway resumes instead of
+ * starting over. Delegated children are kept alongside the three
+ * demo agents. The Rogue Subagent Test reads the same saved chain
+ * when it exists and runs the real engine against it, labelled LIVE.
+ * When it does not exist, the test runs the mock chain instead. The
+ * public passports file (app/live-passports.json) is the same
+ * passports without any private material, for strangers: see
+ * buildPublicPassportsJson and parsePublicPassports below.
  *
  * Pure module: no DOM, no window, no network. The saved chain is read
  * only here: this page never writes it, never asks for a seed, and
@@ -20,6 +24,7 @@ export function liveNameFor(passport: Passport): string {
   if (passport.agent.tokenId === tokenIdHex(1703)) return 'Procurement agent';
   if (passport.agent.tokenId === tokenIdHex(1704)) return 'Research agent';
   if (passport.agent.tokenId === tokenIdHex(1705)) return 'Price comparison agent';
+  if (passport.agent.tokenId === tokenIdHex(1754)) return 'Research agent';
   return `Agent ${passport.agent.tokenId}`;
 }
 
@@ -38,11 +43,12 @@ export const MERCHANT_PAY_URL = 'https://rootline-fawn.vercel.app/api/merchant-p
  * RegisterData anchor state, verified live on 2026-12-03 (procurement)
  * and 2026-12-04 (research and price comparison); see
  * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json
- * and app/live-state.json. The indexer does not carry RegisterData
+ * and app/live-state.json. The child anchor for token 1754 was
+ * verified live on 2026-12-04. The indexer does not carry RegisterData
  * transactions, so the live fetch cannot derive anchors and uses these
  * verified facts instead. The fingerprint metadata entry and the
- * RegisterData anchor are different proofs: all three agents have both.
- * All three anchors were sent by the facilitator account, not by the
+ * RegisterData anchor are different proofs: all four agents have both.
+ * All four anchors were sent by the facilitator account, not by the
  * human root wallet, because the wallet cannot send the registerData
  * transaction type over WalletConnect.
  */
@@ -83,6 +89,18 @@ export const KNOWN_ANCHORS: LiveAnchor[] = [
     sender: FACILITATOR_ADDRESS,
     payloadType: 'rootline/passport/1',
   },
+  {
+    tokenId: 1754,
+    role: 'research',
+    status: 'anchored',
+    passportId: 'rl_913459a0e719fcfb',
+    fingerprint: '913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc',
+    txHash: '54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17',
+    blockHash: 'c6492eb9cab97e023ad3721cb5180f5d37dcdcb4ef82c8e276df2c657a4b8f8d',
+    feeCcd: '5.218732',
+    sender: FACILITATOR_ADDRESS,
+    payloadType: 'rootline/passport/1',
+  },
 ];
 
 
@@ -112,8 +130,12 @@ export interface SavedLiveChain {
   root: Passport;
   research: Passport;
   price: Passport;
+  /** Delegated child passports, if any (token 1754 is the live child). */
+  children: Passport[];
   /** Token numbers in root to leaf order: 1703, 1704, 1705. */
   tokenNumbers: [number, number, number];
+  /** Token numbers of the delegated children, in saved order. */
+  childTokenNumbers: number[];
 }
 
 export type SavedChainLoad =
@@ -140,13 +162,14 @@ interface SavedAgentEntry {
 }
 
 /**
- * Parse a saved live run state (the JSON the dApp stores) into the three
- * live passports, leaf first. Fills in a missing signer key the same way
- * the dApp verify button does: the root passport takes the root account
- * credential key, a child takes its parent passport agentPublicKey.
- * Returns 'none' when there is no saved state, 'incomplete' when a
- * passport is missing, and 'malformed' when the saved state is not the
- * shape the dApp writes. Never throws.
+ * Parse a saved live run state (the JSON the dApp stores) into the
+ * live passports, leaf first, plus any delegated children. Fills in a
+ * missing signer key the same way the dApp verify button does: the
+ * root passport takes the root account credential key, a child takes
+ * its parent passport agentPublicKey. Returns 'none' when there is no
+ * saved state, 'incomplete' when a passport is missing, and
+ * 'malformed' when the saved state is not the shape the dApp writes.
+ * Never throws.
  */
 export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
   if (raw === null || raw === '') return { status: 'none' };
@@ -159,7 +182,12 @@ export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
   if (!state || typeof state !== 'object') {
     return { status: 'malformed', reason: 'the saved state is not an object' };
   }
-  const s = state as { version?: unknown; account?: unknown; agents?: unknown };
+  const s = state as {
+    version?: unknown;
+    account?: unknown;
+    agents?: unknown;
+    children?: unknown;
+  };
   if (s.version !== 1) {
     return { status: 'malformed', reason: 'the saved state version is not 1' };
   }
@@ -170,6 +198,15 @@ export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
     return { status: 'malformed', reason: 'the saved state does not hold three agents' };
   }
   const agents = s.agents as SavedAgentEntry[];
+  const children =
+    s.children === undefined
+      ? []
+      : Array.isArray(s.children)
+        ? (s.children as SavedAgentEntry[])
+        : null;
+  if (children === null) {
+    return { status: 'malformed', reason: 'the saved state children are not an array' };
+  }
   const missing: string[] = [];
   for (let i = 0; i < 3; i++) {
     const a = agents[i]!;
@@ -178,57 +215,102 @@ export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
     }
   }
   if (missing.length > 0) return { status: 'incomplete', missing };
+  // Build one passport from a saved entry. A saved signature may not
+  // record its signer key: the root passport was signed by the wallet
+  // in an earlier run, and a wallet signature records publicKey null.
+  // The signer is still known: the root takes the root account
+  // credential key, and a child was signed by its parent agent, whose
+  // key is the parent passport agentPublicKey.
+  const buildOne = (
+    entry: SavedAgentEntry,
+    label: string,
+    parentKey: (parentHash: string | null) => string | null,
+  ): { ok: true; passport: Passport } | { ok: false; reason: string } => {
+    if (typeof entry.fingerprint !== 'string' || !HEX64.test(entry.fingerprint)) {
+      return { ok: false, reason: `the ${label} fingerprint is not 64 hex characters` };
+    }
+    if (entry.passportId !== `rl_${entry.fingerprint.slice(0, 16)}`) {
+      return { ok: false, reason: `the ${label} passport id does not match its fingerprint` };
+    }
+    if (
+      !entry.signature ||
+      typeof entry.signature !== 'object' ||
+      entry.signature.algorithm !== 'ed25519' ||
+      typeof entry.signature.signature !== 'string' ||
+      !HEX128.test(entry.signature.signature)
+    ) {
+      return { ok: false, reason: `the ${label} signature is not a 128 hex character Ed25519 signature` };
+    }
+    let publicKey: string | null =
+      typeof entry.signature.publicKey === 'string' && HEX64.test(entry.signature.publicKey)
+        ? entry.signature.publicKey
+        : null;
+    if (publicKey === null) {
+      if (entry.body!.parentPassportHash === null) {
+        publicKey = ROOT_ACCOUNT_KEY;
+      } else {
+        publicKey = parentKey(entry.body!.parentPassportHash as string | null);
+      }
+      if (publicKey === null) {
+        return { ok: false, reason: `the ${label} signature has no signer key and none can be filled in` };
+      }
+    }
+    return {
+      ok: true,
+      passport: {
+        ...(entry.body as object),
+        passportId: entry.passportId,
+        fingerprint: entry.fingerprint,
+        signature: { algorithm: 'ed25519' as const, signature: entry.signature.signature, publicKey },
+      } as Passport,
+    };
+  };
   const passports: Passport[] = [];
   for (let i = 2; i >= 0; i--) {
     const a = agents[i]!;
-    if (typeof a.fingerprint !== 'string' || !HEX64.test(a.fingerprint)) {
-      return { status: 'malformed', reason: `the ${LIVE_CHAIN_ROLES[i]} fingerprint is not 64 hex characters` };
-    }
-    if (a.passportId !== `rl_${a.fingerprint.slice(0, 16)}`) {
-      return { status: 'malformed', reason: `the ${LIVE_CHAIN_ROLES[i]} passport id does not match its fingerprint` };
-    }
+    const built = buildOne(a, LIVE_CHAIN_ROLES[i]!, (parentHash) => {
+      if (parentHash === null) return ROOT_ACCOUNT_KEY;
+      if (i === 0) return null;
+      const parent = agents[i - 1]!;
+      const parentKey = parent.body?.agentPublicKey;
+      return typeof parentKey === 'string' && HEX64.test(parentKey) ? parentKey : null;
+    });
+    if (!built.ok) return { status: 'malformed', reason: built.reason };
+    passports.push(built.passport);
+  }
+  // Delegated children, in saved order. A child was signed by its
+  // parent agent, found by the parent passport hash across the demo
+  // agents and any earlier child.
+  const childPassports: Passport[] = [];
+  for (let c = 0; c < children.length; c++) {
+    const entry = children[c]!;
     if (
-      !a.signature ||
-      typeof a.signature !== 'object' ||
-      a.signature.algorithm !== 'ed25519' ||
-      typeof a.signature.signature !== 'string' ||
-      !HEX128.test(a.signature.signature)
+      !entry ||
+      typeof entry !== 'object' ||
+      !entry.body ||
+      !entry.fingerprint ||
+      !entry.passportId ||
+      !entry.signature
     ) {
-      return { status: 'malformed', reason: `the ${LIVE_CHAIN_ROLES[i]} signature is not a 128 hex character Ed25519 signature` };
+      return { status: 'malformed', reason: `a delegated child entry is incomplete` };
     }
-    let publicKey: string | null =
-      typeof a.signature.publicKey === 'string' && HEX64.test(a.signature.publicKey)
-        ? a.signature.publicKey
-        : null;
-    if (publicKey === null) {
-      // A saved signature may not record its signer key: the root
-      // passport was signed by the wallet in an earlier run, and a
-      // wallet signature records publicKey null. The signer is still
-      // known: the root takes the root account credential key, and a
-      // child was signed by its parent agent, whose key is the parent
-      // passport agentPublicKey.
-      if (a.body!.parentPassportHash === null) {
-        publicKey = ROOT_ACCOUNT_KEY;
-      } else if (i > 0) {
-        const parent = agents[i - 1]!;
-        const parentKey = parent.body?.agentPublicKey;
-        if (typeof parentKey === 'string' && HEX64.test(parentKey)) publicKey = parentKey;
-      }
-      if (publicKey === null) {
-        return { status: 'malformed', reason: `the ${LIVE_CHAIN_ROLES[i]} signature has no signer key and none can be filled in` };
-      }
-    }
-    const p = {
-      ...(a.body as object),
-      passportId: a.passportId,
-      fingerprint: a.fingerprint,
-      signature: { algorithm: 'ed25519' as const, signature: a.signature.signature, publicKey },
-    } as Passport;
-    passports.push(p);
+    const label = `child ${typeof entry.tokenNumber === 'number' ? entry.tokenNumber : c + 1}`;
+    const built = buildOne(entry, label, (parentHash) => {
+      if (parentHash === null) return null;
+      const allEntries = [...agents, ...children.slice(0, c)];
+      const parent = allEntries.find((e) => e.fingerprint === parentHash);
+      const parentKey = parent?.body?.agentPublicKey;
+      return typeof parentKey === 'string' && HEX64.test(parentKey) ? parentKey : null;
+    });
+    if (!built.ok) return { status: 'malformed', reason: built.reason };
+    childPassports.push(built.passport);
   }
   const tokenNumbers = agents.map((a) =>
     typeof a.tokenNumber === 'number' ? a.tokenNumber : 0,
   ) as [number, number, number];
+  const childTokenNumbers = children.map((c) =>
+    typeof c.tokenNumber === 'number' ? c.tokenNumber : 0,
+  );
   return {
     status: 'ok',
     chain: {
@@ -236,19 +318,23 @@ export function parseSavedLiveChain(raw: string | null): SavedChainLoad {
       price: passports[0]!,
       research: passports[1]!,
       root: passports[2]!,
+      children: childPassports,
       tokenNumbers,
+      childTokenNumbers,
     },
   };
 }
 
 /**
  * Chain facts for the real engine over a saved live chain. The anchors
- * are the three verified RegisterData anchors recorded in this page; the
+ * are the verified RegisterData anchors recorded in this page; the
  * tokens are active (the live run linked metadata to them); no
  * revocation was ever recorded for them. No wallet, no relay, no
  * network: pure logic over the saved passports. With a leaf, the chain
  * is ordered from that leaf via parent links, as the mock factsFor
- * does; without one, the full chain leaf first.
+ * does; without one, the full chain leaf first. Delegated children
+ * are part of the chain: a walk from a child follows its parent link
+ * into the demo agents.
  */
 export function liveFactsFor(
   chain: SavedLiveChain,
@@ -291,6 +377,7 @@ export function liveFactsFor(
     ...(opts.extraAnchors ?? []),
   ];
   const ordered: Passport[] = [];
+  const allPassports = [...chain.passports, ...chain.children];
   if (leaf !== null) {
     const seen = new Set<string>();
     let current: Passport | undefined = leaf;
@@ -302,10 +389,10 @@ export function liveFactsFor(
       current =
         parentHash === null
           ? undefined
-          : chain.passports.find((p) => p.fingerprint === parentHash);
+          : allPassports.find((p) => p.fingerprint === parentHash);
     }
   } else {
-    ordered.push(...chain.passports);
+    ordered.push(...chain.passports, ...chain.children);
   }
   const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
   if (opts.revokeRoot === true) {
@@ -331,12 +418,13 @@ export function liveFactsFor(
 
 /**
  * Does a saved live chain verify end to end with the real engine?
- * Runs a READ_DATA check from each of the three agents as leaf, over
- * the verified RegisterData anchors and the root account key. Pure:
- * no DOM, no network, no signing, no transaction. The Verification
- * and Authority graph pages call this before trusting a saved chain:
- * a chain that parses but does not verify fails closed there, never
- * silently falling back to the mock chain.
+ * Runs a READ_DATA check from each of the demo agents and each
+ * delegated child as leaf, over the verified RegisterData anchors and
+ * the root account key. Pure: no DOM, no network, no signing, no
+ * transaction. The Verification and Authority graph pages call this
+ * before trusting a saved chain: a chain that parses but does not
+ * verify fails closed there, never silently falling back to the mock
+ * chain.
  */
 export type SavedChainVerification =
   | { ok: true }
@@ -346,7 +434,7 @@ export function verifySavedLiveChain(
   chain: SavedLiveChain,
   opts: { rootAccountKeys?: string[]; anchorFingerprints?: string[] } = {},
 ): SavedChainVerification {
-  for (const leaf of [chain.root, chain.research, chain.price]) {
+  for (const leaf of [chain.root, chain.research, chain.price, ...chain.children]) {
     const decision = verifyChain(
       leaf.agent,
       'READ_DATA',
@@ -387,4 +475,149 @@ export function liveMerchantChains(chain: SavedLiveChain): LiveMerchantChains {
     merchantA: { agent: chain.root.agent, passports: [chain.root] },
     merchantB: { agent: chain.price.agent, passports: chain.passports },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Public passports: the owner can export the passports from the live run
+// dApp as a JSON file (app/live-passports.json) so a stranger opening
+// the product pages sees the real chain instead of the mock demo
+// chain. Passports are public, signed, verifiable claims: the body
+// plus the signature, nothing else. The export carries no private
+// key, no seed, no mnemonic and no wallet secret, because the
+// builder below only picks the allowlisted public fields.
+// ---------------------------------------------------------------------------
+
+/** Format marker for the exported public passports file. */
+export const PUBLIC_PASSPORTS_FORMAT = 'rootline/public-passports/1';
+
+/** Fields one exported passport entry carries. Nothing else is ever written. */
+const PUBLIC_ENTRY_FIELDS = [
+  'role',
+  'tokenNumber',
+  'tokenId',
+  'body',
+  'fingerprint',
+  'passportId',
+  'signature',
+] as const;
+
+export type PublicPassportsBuild =
+  | { ok: true; json: string; exported: number }
+  | { ok: false; error: string };
+
+/**
+ * Build the public passports export from a saved run state (the JSON
+ * the dApp stores). Only completed passports are exported, and only
+ * the allowlisted public fields: role, token number, token id, the
+ * passport body, the fingerprint, the passport id and the signature.
+ * The run seeds, the agent private keys and every other saved field
+ * are never read, never copied and never appear in the output. Pure:
+ * no DOM, no network, no signing.
+ */
+export function buildPublicPassportsJson(state: unknown): PublicPassportsBuild {
+  if (!state || typeof state !== 'object') {
+    return { ok: false, error: 'the saved run state is not an object' };
+  }
+  const s = state as { version?: unknown; account?: unknown; agents?: unknown; children?: unknown };
+  if (s.version !== 1) {
+    return { ok: false, error: 'the saved run state version is not 1' };
+  }
+  if (s.account !== ROOT_PRINCIPAL) {
+    return { ok: false, error: 'the saved run state is for a different account' };
+  }
+  if (!Array.isArray(s.agents)) {
+    return { ok: false, error: 'the saved run state does not hold agents' };
+  }
+  const children = Array.isArray(s.children) ? s.children : [];
+  const pick = (entry: unknown): Record<string, unknown> | null => {
+    if (!entry || typeof entry !== 'object') return null;
+    const e = entry as Record<string, unknown>;
+    if (
+      !e.body ||
+      typeof e.body !== 'object' ||
+      typeof e.fingerprint !== 'string' ||
+      typeof e.passportId !== 'string' ||
+      !e.signature ||
+      typeof e.signature !== 'object'
+    ) {
+      return null;
+    }
+    const out: Record<string, unknown> = {};
+    for (const field of PUBLIC_ENTRY_FIELDS) {
+      if (e[field] !== undefined) out[field] = e[field];
+    }
+    return out;
+  };
+  const agents: Record<string, unknown>[] = [];
+  for (const entry of s.agents as unknown[]) {
+    const picked = pick(entry);
+    if (picked !== null) agents.push(picked);
+  }
+  const kids: Record<string, unknown>[] = [];
+  for (const entry of children as unknown[]) {
+    const picked = pick(entry);
+    if (picked !== null) kids.push(picked);
+  }
+  if (agents.length === 0) {
+    return { ok: false, error: 'the saved run holds no completed passport to export' };
+  }
+  return {
+    ok: true,
+    json: JSON.stringify(
+      {
+        version: 1,
+        format: PUBLIC_PASSPORTS_FORMAT,
+        account: ROOT_PRINCIPAL,
+        exportedAt: new Date().toISOString(),
+        agents,
+        children: kids,
+      },
+      null,
+      2,
+    ),
+    exported: agents.length + kids.length,
+  };
+}
+
+/**
+ * Parse an exported public passports file into the live chain, the
+ * same shape parseSavedLiveChain returns. The envelope is checked
+ * here (version, format, account, three demo agents); each entry is
+ * checked by the saved chain parser, so a public file is held to the
+ * same bar as the saved run. Returns 'none' when there is no file
+ * content, 'incomplete' when a passport is missing, and 'malformed'
+ * when the file is not the exported shape. Never throws.
+ */
+export function parsePublicPassports(raw: string | null): SavedChainLoad {
+  if (raw === null || raw === '') return { status: 'none' };
+  let file: unknown;
+  try {
+    file = JSON.parse(raw) as unknown;
+  } catch {
+    return { status: 'malformed', reason: 'the public passports file is not valid JSON' };
+  }
+  if (!file || typeof file !== 'object') {
+    return { status: 'malformed', reason: 'the public passports file is not an object' };
+  }
+  const f = file as { version?: unknown; format?: unknown; account?: unknown; agents?: unknown; children?: unknown };
+  if (f.version !== 1 || f.format !== PUBLIC_PASSPORTS_FORMAT) {
+    return { status: 'malformed', reason: 'the public passports file is not the exported format' };
+  }
+  if (f.account !== ROOT_PRINCIPAL) {
+    return { status: 'malformed', reason: 'the public passports file is for a different account' };
+  }
+  if (!Array.isArray(f.agents) || f.agents.length !== 3) {
+    return { status: 'malformed', reason: 'the public passports file does not hold three agents' };
+  }
+  if (f.children !== undefined && !Array.isArray(f.children)) {
+    return { status: 'malformed', reason: 'the public passports file children are not an array' };
+  }
+  return parseSavedLiveChain(
+    JSON.stringify({
+      version: 1,
+      account: f.account,
+      agents: f.agents,
+      children: Array.isArray(f.children) ? f.children : [],
+    }),
+  );
 }

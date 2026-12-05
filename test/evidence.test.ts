@@ -31,6 +31,7 @@ import {
   X402_SETTLE_TX,
   decodeMetadataEvent,
   evidenceAgentCardHtml,
+  evidenceCardNoteHtml,
   evidencePaymentCardHtml,
   evidenceSummaryHtml,
   metadataFromHistory,
@@ -467,6 +468,7 @@ describe('evidence rendering', () => {
     expect(html).toContain('false');
     expect(html).toContain('no agent_uri set on chain');
     expect(html).toContain('The agent has no card to check');
+    expect(html).toContain('No Agent Card is claimed for this agent until a card URI is set on chain.');
     expect(html).toContain('finalized');
     expect(html).toContain('success');
     expect(html).toContain('Anchor payload names passport rl_14d9c8dee5a14670');
@@ -475,6 +477,27 @@ describe('evidence rendering', () => {
     expect(html.match(/>LIVE</g)?.length).toBe(4);
     expect(html).not.toContain('>FAILED<');
     expect(html).not.toContain('>Record<');
+  });
+
+  test('live agent card with a valid badge says the card is set on chain', () => {
+    const result = liveResult1703();
+    const cardUri = 'https://isaiah-54.github.io/rootline-/agent-cards/1703.json';
+    result.badge = {
+      status: 'live',
+      badgeValid: true,
+      agentUri: cardUri,
+      owner: EVIDENCE_OWNER,
+      agentStatus: 'Active',
+      issues: [],
+      error: null,
+    };
+    const html = evidenceAgentCardHtml(result);
+    expect(html).toContain('Badge valid');
+    expect(html).toContain('true');
+    expect(html).toContain('Agent Card set on chain at');
+    expect(html).toContain(cardUri);
+    expect(html).toContain('The badge is valid.');
+    expect(html).not.toContain('No Agent Card is claimed');
   });
 
   test('live agent card links every transaction in the CCDScan query format', () => {
@@ -625,6 +648,100 @@ describe('evidence rendering', () => {
   });
 });
 
+describe('evidence card note', () => {
+  function noteResult(tokenId: number, badgeValid: boolean | null): EvidenceAgentResult {
+    const record = EVIDENCE_AGENTS.find((a) => a.tokenId === tokenId)!;
+    const result = liveResult1703();
+    result.record = record;
+    result.badge =
+      badgeValid === null
+        ? {
+            status: 'failed',
+            badgeValid: null,
+            agentUri: null,
+            owner: null,
+            agentStatus: null,
+            issues: [],
+            error: 'Failed to fetch',
+          }
+        : {
+            status: 'live',
+            badgeValid,
+            agentUri: badgeValid
+              ? `https://isaiah-54.github.io/rootline-/agent-cards/${tokenId}.json`
+              : null,
+            owner: EVIDENCE_OWNER,
+            agentStatus: 'Active',
+            issues: [],
+            error: null,
+          };
+    return result;
+  }
+
+  test('all four badges valid says the cards are set', () => {
+    const html = evidenceCardNoteHtml([1703, 1704, 1705, 1754].map((id) => noteResult(id, true)));
+    expect(html).toContain('Agent Cards are set.');
+    expect(html).toContain('badge valid true');
+    expect(html).toContain('A valid badge proves a verified human stands behind each agent.');
+    expect(html).not.toContain('are not set');
+    expect(html).not.toContain('badge valid false');
+  });
+
+  test('no badge valid says the cards are not set', () => {
+    const html = evidenceCardNoteHtml([1703, 1704, 1705, 1754].map((id) => noteResult(id, false)));
+    expect(html).toContain('Agent Cards are not set.');
+    expect(html).toContain('badge valid false');
+    expect(html).toContain('Setting a card needs an owner setAgentURI call');
+    expect(html).not.toContain('badge valid true');
+  });
+
+  test('mixed state names the set tokens and the unset tokens', () => {
+    const html = evidenceCardNoteHtml([
+      noteResult(1703, true),
+      noteResult(1704, true),
+      noteResult(1705, false),
+      noteResult(1754, false),
+    ]);
+    expect(html).toContain('Agent Cards are set for tokens 1703, 1704.');
+    expect(html).toContain('Agent Cards are not set for tokens 1705, 1754');
+    expect(html).toContain('badge valid true');
+    expect(html).toContain('badge valid false');
+  });
+
+  test('an unread badge check claims no badge state for that agent', () => {
+    const html = evidenceCardNoteHtml([
+      noteResult(1703, true),
+      noteResult(1704, true),
+      noteResult(1705, true),
+      noteResult(1754, null),
+    ]);
+    expect(html).toContain('Agent Cards are set.');
+    expect(html).toContain('could not be read live for tokens 1754');
+    expect(html).toContain('claims no badge state for those agents');
+  });
+
+  test('no badge read live claims no badge state at all', () => {
+    const html = evidenceCardNoteHtml([1703, 1704, 1705, 1754].map((id) => noteResult(id, null)));
+    expect(html).toContain('claims no badge state for any agent');
+    expect(html).not.toContain('badge valid true');
+    expect(html).not.toContain('badge valid false');
+  });
+
+  test('card note copy has no hyphens or dashes', () => {
+    const variants = [
+      [1703, 1704, 1705, 1754].map((id) => noteResult(id, true)),
+      [1703, 1704, 1705, 1754].map((id) => noteResult(id, false)),
+      [noteResult(1703, true), noteResult(1704, false), noteResult(1705, null), noteResult(1754, true)],
+    ];
+    for (const variant of variants) {
+      const text = visibleText(evidenceCardNoteHtml(variant));
+      expect(text).not.toContain('-');
+      expect(text).not.toContain('–');
+      expect(text).not.toContain('—');
+    }
+  });
+});
+
 describe('evidence page partials', () => {
   test('evidence partial has the summary, agents, payments and recheck button', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/evidence.html'), 'utf8');
@@ -633,7 +750,7 @@ describe('evidence page partials', () => {
     expect(partial).toContain('id="evidencePayments"');
     expect(partial).toContain('id="evidenceRecheckBtn"');
     expect(partial).toContain('Every check on this page reads Concordium testnet live');
-    expect(partial).toContain('Agent Cards are not set');
+    expect(partial).toContain('id="evidenceCardNote"');
     expect(partial).toContain('Anchors were sent by the facilitator');
     expect(partial).toContain('Metadata and anchor are different proofs');
   });
@@ -642,6 +759,26 @@ describe('evidence page partials', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
     expect(partial).toContain('href="./evidence.html"');
     expect(partial).toContain('Judges evidence');
+  });
+
+  test('dashboard partial names four agents with the badge valid and the per site saved chain rule', () => {
+    const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
+    expect(partial).toContain('the four agents are registered');
+    expect(partial).toContain('badge valid true for each');
+    expect(partial).toContain('All four agents are anchored on chain');
+    expect(partial).toContain('research child (token 1754)');
+    expect(partial).toContain('The saved live chain is stored in this browser on the GitHub Pages site only');
+    expect(partial).toContain('the Vercel copy of this site holds no saved chain');
+    expect(partial).not.toContain('three demo agents');
+    expect(partial).not.toContain('All three agents');
+  });
+
+  test('frontend footer names four agents with the badge valid and the per site saved chain rule', () => {
+    const footer = readFileSync(join(ROOT, 'scripts/build-frontend-pages.ts'), 'utf8');
+    expect(footer).toContain('the four agents are registered');
+    expect(footer).toContain('badge valid true for all four');
+    expect(footer).toContain('The saved live chain is stored in this browser on the GitHub Pages site only');
+    expect(footer).not.toContain('three demo agents');
   });
 
   test('evidence and dashboard partial copy has no hyphens or dashes', () => {

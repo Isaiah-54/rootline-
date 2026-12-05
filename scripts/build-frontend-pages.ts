@@ -37,6 +37,7 @@ const PAGES: PageDef[] = [
   { file: 'rogue-test.html', page: 'demo', title: 'Rogue Subagent Test · ROOTLINE', partial: 'demo.html' },
   { file: 'attack-lab.html', page: 'attack-lab', title: 'Attack Lab · ROOTLINE', partial: 'attack-lab.html' },
   { file: 'merchants.html', page: 'merchants', title: 'Merchant Playground · ROOTLINE', partial: 'merchants.html' },
+  { file: 'evidence.html', page: 'evidence', title: 'Judges evidence · ROOTLINE', partial: 'evidence.html' },
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
@@ -48,6 +49,7 @@ const NAV: { href: string; label: string; page: string }[] = [
   { href: './rogue-test.html', label: 'Rogue test', page: 'demo' },
   { href: './attack-lab.html', label: 'Attack Lab', page: 'attack-lab' },
   { href: './merchants.html', label: 'Merchants', page: 'merchants' },
+  { href: './evidence.html', label: 'Evidence', page: 'evidence' },
 ];
 
 function header(activePage: string): string {
@@ -69,7 +71,7 @@ ${links}
 const FOOTER = `<footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. The saved live chain is stored in this browser on the GitHub Pages site only, so the Vercel copy of this site holds no saved chain and its pages run the demo chain. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

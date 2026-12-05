@@ -62,7 +62,7 @@
 
   <div class="panel">
     <h2>What this page does not prove</h2>
-    <p><strong>Agent Cards are not set.</strong> Every badge check returns badge valid false, with the note that no agent URI is set on chain. No Verified by Concordium badge is claimed for any live agent. Setting a card needs an owner setAgentURI call with a hosted card URL and hash, a wallet step not done yet.</p>
+    <p id="evidenceCardNote"><strong>Agent Cards.</strong> Reading live testnet state.</p>
     <p><strong>Anchors were sent by the facilitator.</strong> Each RegisterData anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it. The anchors were sent by the facilitator account because the human wallet cannot send the RegisterData transaction type over WalletConnect. What ties a passport to the human root is the passport signature, verified against the human account keys.</p>
     <p><strong>Metadata and anchor are different proofs.</strong> The role and fingerprint metadata link a fingerprint to a token. The RegisterData anchor proves the fingerprint is on chain in a finalised transaction. All four agents have both.</p>
   </div>
@@ -70,7 +70,7 @@
     <footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the three demo agents are registered, all three passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The delegation page runs on a demo chain built in this browser, using the real engine. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the saved live chain when this site holds one, and against the same demo chain otherwise. The saved live chain is stored in this browser on the GitHub Pages site only, so the Vercel copy of this site holds no saved chain and its pages run the demo chain. A live child agent is delegated from the live run dApp, not from the delegation page.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

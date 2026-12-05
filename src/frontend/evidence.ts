@@ -479,6 +479,61 @@ export function plainIssueMessage(message: string): string {
   return `${first}. ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
 }
 
+/**
+ * The per agent badge line, from the live badge check. When the
+ * badge is valid the card is set on chain and the line shows the
+ * on chain URI; when it is not valid the line keeps the not set
+ * wording. The URI is a URL, so it keeps its own form.
+ */
+export function badgeCardLine(
+  badgeId: string,
+  badgeValid: boolean | null,
+  agentUri: string | null,
+): string {
+  if (badgeValid === true) {
+    const uri =
+      agentUri === null
+        ? 'the card URI on chain'
+        : `<a href="${esc(agentUri)}" target="_blank" rel="noreferrer">${esc(agentUri)}</a>`;
+    return `<p class="small">Badge ${esc(badgeId)} · Agent Card set on chain at ${uri}. The badge is valid.</p>`;
+  }
+  return `<p class="small">Badge ${esc(badgeId)} · No Agent Card is claimed for this agent until a card URI is set on chain.</p>`;
+}
+
+/**
+ * The Agent Card paragraph of the "What this page does not prove"
+ * panel, from the live badge results for all four agents. The
+ * paragraph must stay true as the cards are set: when every badge
+ * read live is valid it says the cards are set, when none is valid
+ * it says the cards are not set, and a mixed state names both
+ * sides. A badge check that could not be read claims nothing for
+ * that agent.
+ */
+export function evidenceCardNoteHtml(agentResults: EvidenceAgentResult[]): string {
+  const live = agentResults.filter((result) => result.badge.status === 'live');
+  const valid = live.filter((result) => result.badge.badgeValid === true);
+  const unset = live.filter((result) => result.badge.badgeValid === false);
+  const unread = agentResults.filter((result) => result.badge.status === 'failed');
+  const tokens = (results: EvidenceAgentResult[]): string =>
+    results.map((result) => result.record.tokenId).join(', ');
+  const badgeMeaning =
+    'A valid badge proves a verified human stands behind each agent. It does not prove the agent will act well inside its authority.';
+  const unreadLine =
+    unread.length === 0
+      ? ''
+      : ` The badge check could not be read live for tokens ${tokens(unread)}, so this page claims no badge state for those agents.`;
+  if (live.length === 0) {
+    return `<strong>Agent Cards.</strong> The badge check could not be read live, so this page claims no badge state for any agent. ${badgeMeaning}`;
+  }
+  if (unset.length === 0) {
+    return `<strong>Agent Cards are set.</strong> Every badge check read live returns badge valid true, with the card URI and hash matching the chain. ${badgeMeaning}${unreadLine}`;
+  }
+  if (valid.length === 0) {
+    return `<strong>Agent Cards are not set.</strong> Every badge check returns badge valid false, with the note that no agent URI is set on chain. No Verified by Concordium badge is claimed for any live agent. Setting a card needs an owner setAgentURI call with a hosted card URL and hash, a wallet step not done yet.${unreadLine}`;
+  }
+  return `<strong>Agent Cards are set for tokens ${tokens(valid)}.</strong> Every badge check for those agents returns badge valid true, with the card URI and hash matching the chain. Agent Cards are not set for tokens ${tokens(unset)}: every badge check for those agents returns badge valid false, with the note that no agent URI is set on chain. Setting a card needs an owner setAgentURI call with a hosted card URL and hash. ${badgeMeaning}${unreadLine}`;
+}
+
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -555,7 +610,7 @@ export function evidenceAgentCardHtml(result: EvidenceAgentResult): string {
       <div class="row"><span class="k">On chain status</span><span class="v">${esc(bdg.agentStatus ?? '')}</span></div>
     </div>
     ${issues}
-    <p class="small">Badge ${esc(record.badge)} · No Agent Card is claimed for this agent until a card URI is set on chain.</p>`;
+    ${badgeCardLine(record.badge, bdg.badgeValid, bdg.agentUri)}`;
   } else {
     badgeHtml = `<p>The badge check could not be read live: ${esc(result.badge.error ?? 'unknown error')}</p>
     <p class="small">Badge ${esc(record.badge)} · No badge valid value is shown, because none was read.</p>`;

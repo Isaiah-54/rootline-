@@ -675,6 +675,35 @@
         <div id="delegateChildren"></div>
       </section>
 
+      <section class="panel" id="exportPanel">
+        <p class="section-title">Export public passports</p>
+        <p class="hint" style="margin-top: 0;">
+          This exports the public passports from the saved run as one JSON file, so the
+          product pages on any site can run live against the real registered agents instead
+          of the demo chain. A passport is a public, signed claim: anyone who holds it can
+          present it to the verifier, and spending is still gated by the payer wallet.
+          Publish the file as live-passports.json in the site folder. This is a testnet
+          step: the mainnet design needs caller authentication before passports are published.
+        </p>
+        <p class="field-label">INCLUDED FIELDS</p>
+        <p class="hint">
+          Format rootline/public-passports/1. For every passport: passportId, agentPublicKey,
+          rootPrincipal, parentPassportHash, grantedBy, permitted, prohibited, expiry,
+          issuedAt, depth, maxDepth, constraints, fingerprint and signature. Nothing else
+          is included.
+        </p>
+        <p class="field-label">NOT INCLUDED</p>
+        <p class="hint">
+          No private key, no seed, no mnemonic, no wallet secret. The export never reads
+          the saved agent keys, and no seed or key is copied, pasted or sent anywhere.
+        </p>
+        <div class="stack">
+          <button class="btn-primary" id="exportCopyBtn" type="button">Copy the public passports JSON</button>
+          <button class="btn-quiet" id="exportDownloadBtn" type="button">Download live-passports.json</button>
+        </div>
+        <p class="hint" id="exportStatus"></p>
+      </section>
+
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
@@ -2343,6 +2372,121 @@
           }
         }
 
+        // -- export public passports --------------------------------------------
+        // The public passports file lets the product pages on any site run
+        // live against the real registered agents. It contains only public
+        // data: each passport body plus its signature, fingerprint and
+        // token. It never reads the saved agent keys or the child seeds,
+        // and it never includes a private key, seed, mnemonic or wallet
+        // secret. The field list mirrors buildPublicPassportsJson in
+        // src/frontend/live-chain.ts; the dApp loads lib/verify-bundle.js,
+        // which does not expose that builder, so the list is duplicated
+        // here on purpose. Keep the two in step.
+        var PUBLIC_PASSPORT_BODY_FIELDS = ['agent', 'agentPublicKey', 'parentPassportHash', 'rootPrincipal', 'grantedBy', 'permitted', 'prohibited', 'expiry', 'issuedAt', 'depth', 'maxDepth', 'constraints'];
+        function publicPassportEntry(entry, role) {
+          if (!entry || !entry.body || !entry.fingerprint || !entry.passportId || !entry.signature) return null;
+          if (entry.tokenNumber === null || entry.tokenNumber === undefined) return null;
+          var body = {};
+          PUBLIC_PASSPORT_BODY_FIELDS.forEach(function (k) {
+            if (Object.prototype.hasOwnProperty.call(entry.body, k)) body[k] = entry.body[k];
+          });
+          return {
+            role: role,
+            tokenNumber: entry.tokenNumber,
+            tokenId: entry.tokenId,
+            body: body,
+            fingerprint: entry.fingerprint,
+            passportId: entry.passportId,
+            signature: entry.signature
+          };
+        }
+        function buildPublicPassportsJson() {
+          var state = loadRunState();
+          if (!state) return null;
+          var agents = [];
+          state.agents.forEach(function (a) {
+            var entry = publicPassportEntry(a, a.role);
+            if (entry) agents.push(entry);
+          });
+          var children = [];
+          (state.children || []).forEach(function (c) {
+            var entry = publicPassportEntry(c, c.role);
+            if (entry) children.push(entry);
+          });
+          if (agents.length !== DEMO_AGENTS.length) return null;
+          if (children.length < 1) return null;
+          return JSON.stringify({ format: 'rootline/public-passports/1', agents: agents, children: children }, null, 2);
+        }
+        function syncExportPanel() {
+          var copyBtn = document.getElementById('exportCopyBtn');
+          var downloadBtn = document.getElementById('exportDownloadBtn');
+          var status = document.getElementById('exportStatus');
+          var state = loadRunState();
+          var json = buildPublicPassportsJson();
+          var ready = json !== null;
+          if (copyBtn) copyBtn.disabled = !ready;
+          if (downloadBtn) downloadBtn.disabled = !ready;
+          if (status) {
+            if (!state) {
+              status.textContent = 'No saved run in this browser yet, so there is nothing to export. Run the live demo first.';
+            } else if (!ready) {
+              status.textContent = 'The saved run is not complete yet: every agent and the delegated child need a passport before the file can be exported.';
+            } else {
+              status.textContent = 'Ready: the public passports, no secret included. Publish the file as live-passports.json in the site folder.';
+            }
+          }
+        }
+        function exportFallbackCopy(json) {
+          var area = document.createElement('textarea');
+          area.value = json;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+          area.remove();
+          var s = document.getElementById('exportStatus');
+          if (s) {
+            s.textContent = ok
+              ? 'Copied: the public passports JSON is on the clipboard. Paste it into live-passports.json in the site folder.'
+              : 'Copy did not work in this browser. Use the download button instead.';
+          }
+        }
+        function exportCopy() {
+          var json = buildPublicPassportsJson();
+          if (!json) return;
+          var done = function () {
+            var s = document.getElementById('exportStatus');
+            if (s) s.textContent = 'Copied: the public passports JSON is on the clipboard. Paste it into live-passports.json in the site folder.';
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(json).then(done, function () { exportFallbackCopy(json); });
+          } else {
+            exportFallbackCopy(json);
+          }
+        }
+        function exportDownload() {
+          var json = buildPublicPassportsJson();
+          if (!json) return;
+          var blob = new Blob([json], { type: 'application/json' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = 'live-passports.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          var s = document.getElementById('exportStatus');
+          if (s) s.textContent = 'Downloaded live-passports.json. Publish it in the site folder so the product pages can run live.';
+        }
+        var exportCopyBtn = document.getElementById('exportCopyBtn');
+        if (exportCopyBtn) exportCopyBtn.addEventListener('click', exportCopy);
+        var exportDownloadBtn = document.getElementById('exportDownloadBtn');
+        if (exportDownloadBtn) exportDownloadBtn.addEventListener('click', exportDownload);
+        syncExportPanel();
+
         // -- the run itself -------------------------------------------------------
         function runLiveDemo(account) {
           var registrations = [];
@@ -2795,6 +2939,7 @@
             runInProgress = false;
             runBtn.disabled = false;
             syncForgetBtn();
+            syncExportPanel();
             refreshDelegatePanel();
           });
         }
@@ -2805,6 +2950,7 @@
           if (runInProgress) return;
           clearRunState();
           syncForgetBtn();
+          syncExportPanel();
           refreshDelegatePanel();
           runBtn.textContent = 'Run the live demo';
           runStepsWrap.classList.remove('show');
@@ -3869,6 +4015,7 @@
           }).then(function () {
             delegateRunning = false;
             syncForgetBtn();
+            syncExportPanel();
           });
         }
 
@@ -4020,6 +4167,7 @@
           }).then(function () {
             delegateRunning = false;
             syncForgetBtn();
+            syncExportPanel();
           });
         }
 
@@ -4102,6 +4250,7 @@
           log('A saved run was found in this browser — Run resumes where it stopped.');
         }
         syncForgetBtn();
+        syncExportPanel();
         refreshDelegatePanel();
 
         // Warm up the client in the background so the tap feels instant and an
