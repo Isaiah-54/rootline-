@@ -7,13 +7,14 @@
  * returns HTML strings. src/frontend/app.ts renders those strings into
  * the Dashboard and the Authority graph page.
  *
- * The section shows the three real registered agents, token 1703
- * (procurement), token 1704 (research) and token 1705 (price comparison),
- * with their real on chain data, plus the RegisterData anchor and the
- * x402 payment as live evidence. Nothing is invented: a token with no
- * metadata on chain is shown as pending, and the anchor provenance says
- * plainly that all three anchors were sent by the facilitator
- * account, not by the human root wallet.
+ * The section shows the four real registered agents, token 1703
+ * (procurement), token 1704 (research), token 1705 (price comparison)
+ * and token 1754 (the live Research child of 1703), with their real
+ * on chain data, plus the RegisterData anchor and the x402 payment as
+ * live evidence. Nothing is invented: a token with no metadata on
+ * chain is shown as pending, and the anchor provenance says plainly
+ * that all four anchors were sent by the facilitator account, not by
+ * the human root wallet.
  *
  * CCDScan links use the query format. CCDScan path URLs 404, so never
  * build a link as /transactions/<hash>.
@@ -176,7 +177,7 @@ export function liveTokenCard(token: LiveToken, anchors: LiveAnchor[]): string {
  * RegisterData anchor summary. The fingerprint metadata entry and the
  * anchor are different proofs and are shown separately: metadata in the
  * agent cards, anchors here. A pending anchor is shown as pending,
- * never as done. The provenance states plainly that all three anchors
+ * never as done. The provenance states plainly that all four anchors
  * were sent by the facilitator account, not by the human wallet, and it
  * is shown whenever at least one anchor is on chain.
  */

@@ -58,6 +58,14 @@ const FINGERPRINT_TX_1705 =
   '9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0';
 const ANCHOR_TX_1705 =
   'd8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de';
+const FINGERPRINT_1754 =
+  '913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc';
+const FINGERPRINT_TX_1754 =
+  '8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47';
+const ANCHOR_TX_1754 =
+  '54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17';
+const REGISTER_TX_1754 =
+  'bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e';
 const PAYMENT_TX =
   'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910';
 
@@ -76,13 +84,14 @@ function visibleText(html: string): string {
 }
 
 describe('live-state.json consistency', () => {
-  test('three tokens, all Active, all owned by the human wallet', () => {
+  test('four tokens, all Active, all owned by the human wallet', () => {
     const state = loadSnapshot();
-    expect(state.tokens.map((t) => t.tokenId)).toEqual([1703, 1704, 1705]);
+    expect(state.tokens.map((t) => t.tokenId)).toEqual([1703, 1704, 1705, 1754]);
     expect(state.tokens.map((t) => t.role)).toEqual([
       'procurement',
       'research',
       'price comparison',
+      'research',
     ]);
     for (const token of state.tokens) {
       expect(token.status).toBe('Active');
@@ -90,7 +99,7 @@ describe('live-state.json consistency', () => {
     }
   });
 
-  test('all three have role and fingerprint metadata on chain', () => {
+  test('all four have role and fingerprint metadata on chain', () => {
     const state = loadSnapshot();
     const byId = new Map(state.tokens.map((t) => [t.tokenId, t]));
     const proc = byId.get(1703)!;
@@ -117,9 +126,15 @@ describe('live-state.json consistency', () => {
     expect(price.registerTx).toBe(
       '3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300',
     );
+    const child = byId.get(1754)!;
+    expect(child.roleLinked).toBe(true);
+    expect(child.fingerprintLinked).toBe(true);
+    expect(child.fingerprint).toBe(FINGERPRINT_1754);
+    expect(child.fingerprintTx).toBe(FINGERPRINT_TX_1754);
+    expect(child.registerTx).toBe(REGISTER_TX_1754);
   });
 
-  test('all three anchors exist, sent by the facilitator', () => {
+  test('all four anchors exist, sent by the facilitator', () => {
     const state = loadSnapshot();
     const byId = new Map(state.anchors.map((a) => [a.tokenId, a]));
     const proc = byId.get(1703)!;
@@ -137,6 +152,11 @@ describe('live-state.json consistency', () => {
     expect(price.txHash).toBe(ANCHOR_TX_1705);
     expect(price.sender).toBe(FACILITATOR);
     expect(price.fingerprint).toBe(FINGERPRINT_1705);
+    const child = byId.get(1754)!;
+    expect(child.status).toBe('anchored');
+    expect(child.txHash).toBe(ANCHOR_TX_1754);
+    expect(child.sender).toBe(FACILITATOR);
+    expect(child.fingerprint).toBe(FINGERPRINT_1754);
     expect(state.anchorProvenance).toContain('facilitator account');
     expect(state.anchorProvenance).toContain('not by the human root wallet');
   });
@@ -160,18 +180,19 @@ describe('live agents section rendering', () => {
     expect(CCDSCAN_TX).not.toContain('/transaction/');
   });
 
-  test('section shows all three agents with honest metadata states', () => {
+  test('section shows all four agents with honest metadata states', () => {
     const html = liveAgentsSectionHtml(loadSnapshot());
     expect(html).toContain('Procurement agent');
     expect(html).toContain('Research agent');
     expect(html).toContain('Price comparison agent');
+    expect(html).toContain('Research child agent');
     expect(html).toContain('Token id');
     expect(html).toContain(HUMAN_WALLET.slice(0, 12));
-    // All three tokens have their fingerprints linked; nothing is pending.
-    expect(html.match(/Role and fingerprint linked/g)?.length).toBe(3);
+    // All four tokens have their fingerprints linked; nothing is pending.
+    expect(html.match(/Role and fingerprint linked/g)?.length).toBe(4);
     expect(html).not.toContain('Metadata pending');
     expect(html).not.toContain('RegisterData anchor pending');
-    expect(html.match(/RegisterData anchor on chain/g)?.length).toBe(3);
+    expect(html.match(/RegisterData anchor on chain/g)?.length).toBe(4);
     expect(html).not.toContain('No fingerprint metadata on chain yet.');
   });
 
@@ -181,12 +202,15 @@ describe('live agents section rendering', () => {
       'b5fdc6b706a33948dc3c82eca14e681adfe661d29797fc099f82362a4c039695',
       '5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8',
       '3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300',
+      REGISTER_TX_1754,
       FINGERPRINT_TX_1703,
       FINGERPRINT_TX_1704,
       FINGERPRINT_TX_1705,
+      FINGERPRINT_TX_1754,
       ANCHOR_TX_1703,
       ANCHOR_TX_1704,
       ANCHOR_TX_1705,
+      ANCHOR_TX_1754,
       PAYMENT_TX,
     ]) {
       expect(html).toContain(`${CCDSCAN_TX}${tx}`);
@@ -200,6 +224,7 @@ describe('live agents section rendering', () => {
     expect(html).toContain('procurement (token 1703) is anchored on chain');
     expect(html).toContain('research (token 1704) is anchored on chain');
     expect(html).toContain('price comparison (token 1705) is anchored on chain');
+    expect(html).toContain('research (token 1754) is anchored on chain');
     expect(html).toContain('sent by the facilitator account');
     expect(html).not.toContain('Pending:');
     expect(html).toContain('not by the human root wallet');

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T22:54:39.363Z",
+  "generatedAt": "2026-12-05T05:55:13.818Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -39,6 +39,19 @@
       "fingerprintLinked": true,
       "fingerprint": "0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b",
       "fingerprintTx": "9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0"
+    },
+    {
+      "tokenId": 1754,
+      "role": "research",
+      "name": "Research child agent",
+      "status": "Active",
+      "owner": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+      "registeredAt": "2026-12-04T21:42:54.605+00:00",
+      "registerTx": "bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e",
+      "roleLinked": true,
+      "fingerprintLinked": true,
+      "fingerprint": "913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc",
+      "fingerprintTx": "8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47"
     }
   ],
   "anchors": [
@@ -77,13 +90,25 @@
       "feeCcd": "5.163900",
       "sender": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
       "payloadType": "rootline/passport/1"
+    },
+    {
+      "tokenId": 1754,
+      "role": "research",
+      "status": "anchored",
+      "passportId": "rl_913459a0e719fcfb",
+      "fingerprint": "913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc",
+      "txHash": "54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17",
+      "blockHash": "c6492eb9cab97e023ad3721cb5180f5d37dcdcb4ef82c8e276df2c657a4b8f8d",
+      "feeCcd": "5.218732",
+      "sender": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+      "payloadType": "rootline/passport/1"
     }
   ],
-  "anchorProvenance": "All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
+  "anchorProvenance": "All four anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
   "balances": {
     "facilitator": "62971886",
     "payer": "97000000",
-    "human": "19428719892"
+    "human": "19355761219"
   },
   "payment": {
     "txHash": "cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910",

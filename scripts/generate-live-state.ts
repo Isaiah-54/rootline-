@@ -2,7 +2,7 @@
  * Generate the live testnet snapshot for the ROOTLINE frontend.
  *
  * Reads the public Concordium agent registry indexer and wallet proxy,
- * decodes the CIS-8004 metadata on tokens 1703, 1704 and 1705, and writes
+ * decodes the CIS-8004 metadata on tokens 1703, 1704, 1705 and 1754, and writes
  * app/live-state.json. The frontend fetches live first and falls back to
  * this snapshot when the network does not answer.
  *
@@ -22,19 +22,20 @@ const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
 
 /**
- * RegisterData anchor state, verified live on 2026-12-03 (procurement)
- * and 2026-12-04 (research and price comparison); see
- * docs/anchor-results-20261203.json and docs/anchor-results-20261204.json.
- * The indexer agent history does not carry RegisterData transactions, so
- * anchors cannot be derived from the live reads below and are recorded
- * here as verified facts.
+ * RegisterData anchor state, verified live on 2026-12-03 (procurement),
+ * 2026-12-04 (research and price comparison) and 2026-12-04 (the
+ * Research child, token 1754); see docs/anchor-results-20261203.json
+ * and docs/anchor-results-20261204.json. The indexer agent history
+ * does not carry RegisterData transactions, so anchors cannot be
+ * derived from the live reads below and are recorded here as verified
+ * facts.
  *
  * The fingerprint metadata entry and the RegisterData anchor are different
  * proofs and are kept distinct: metadata links the fingerprint to the
  * token, the anchor proves the fingerprint is on chain in a finalised
- * transaction. All three agents have both.
+ * transaction. All four agents have both.
  *
- * Provenance: all three anchors were sent by the facilitator account,
+ * Provenance: all four anchors were sent by the facilitator account,
  * not by the human root wallet, because the wallet cannot send the
  * registerData transaction type over WalletConnect. The anchor proves the
  * fingerprint is on chain. It does not prove the human root sent it. The
@@ -84,15 +85,30 @@ const ANCHORS = [
     sender: FACILITATOR_ADDRESS,
     payloadType: 'rootline/passport/1',
   },
+  {
+    tokenId: 1754,
+    role: 'research',
+    status: 'anchored',
+    passportId: 'rl_913459a0e719fcfb',
+    fingerprint:
+      '913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc',
+    txHash: '54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17',
+    blockHash:
+      'c6492eb9cab97e023ad3721cb5180f5d37dcdcb4ef82c8e276df2c657a4b8f8d',
+    feeCcd: '5.218732',
+    sender: FACILITATOR_ADDRESS,
+    payloadType: 'rootline/passport/1',
+  },
 ];
 
 const ANCHOR_PROVENANCE =
-  'All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
+  'All four anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
 
 const AGENTS = [
   { tokenId: 1703, role: 'procurement', name: 'Procurement agent' },
   { tokenId: 1704, role: 'research', name: 'Research agent' },
   { tokenId: 1705, role: 'price comparison', name: 'Price comparison agent' },
+  { tokenId: 1754, role: 'research', name: 'Research child agent' },
 ];
 
 async function fetchJson(url: string, timeoutMs = 20000): Promise<unknown> {

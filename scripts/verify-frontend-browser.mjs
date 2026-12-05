@@ -122,12 +122,12 @@ async function main() {
   const liveLabel = await page.locator('#liveLabel').textContent();
   check('dashboard live label set', Boolean(liveLabel && liveLabel.length > 5), liveLabel ?? '');
   const agentCards = await page.locator('#agentCards .agent-card').count();
-  check('dashboard shows 3 agent cards', agentCards === 3, `${agentCards} cards`);
+  check('dashboard shows 4 agent cards', agentCards === 4, `${agentCards} cards`);
   const cardText = await page.locator('#agentCards').textContent();
   check('dashboard shows 1703 metadata linked', cardText?.includes('Role and fingerprint linked') ?? false);
   check(
-    'dashboard shows all three metadata linked',
-    (cardText?.match(/Role and fingerprint linked/g) ?? []).length === 3,
+    'dashboard shows all four metadata linked',
+    (cardText?.match(/Role and fingerprint linked/g) ?? []).length === 4,
     cardText?.slice(0, 80) ?? '',
   );
   check('dashboard shows no metadata pending', !(cardText?.includes('Metadata pending') ?? true));
@@ -180,22 +180,22 @@ async function main() {
   // Live testnet agents beside the mock tree: the live fetch falls back
   // to the snapshot, so wait for the cards rather than a fixed delay.
   await page.waitForFunction(
-    () => document.querySelectorAll('#liveAgents .agent-card').length === 3,
+    () => document.querySelectorAll('#liveAgents .agent-card').length === 4,
     { timeout: 20000 },
   );
   const liveCards = await page.locator('#liveAgents .agent-card').count();
-  check('graph live agents show 3 cards', liveCards === 3, `${liveCards} cards`);
+  check('graph live agents show 4 cards', liveCards === 4, `${liveCards} cards`);
   const liveText = await page.locator('#liveAgents').textContent();
   check('graph live agents show 1703 metadata linked', liveText?.includes('Role and fingerprint linked') ?? false);
   check(
-    'graph live agents show all three metadata linked',
-    (liveText?.match(/Role and fingerprint linked/g) ?? []).length === 3,
+    'graph live agents show all four metadata linked',
+    (liveText?.match(/Role and fingerprint linked/g) ?? []).length === 4,
     liveText?.slice(0, 80) ?? '',
   );
   check('graph live agents show no metadata pending', !(liveText?.includes('Metadata pending') ?? true));
   check(
-    'graph live agents show all three anchors on chain',
-    (liveText?.match(/RegisterData anchor on chain/g) ?? []).length === 3,
+    'graph live agents show all four anchors on chain',
+    (liveText?.match(/RegisterData anchor on chain/g) ?? []).length === 4,
     liveText?.slice(0, 80) ?? '',
   );
   // The anchor tx link appears twice: once in the 1703 card and once

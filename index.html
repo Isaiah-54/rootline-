@@ -552,14 +552,14 @@
       <section class="panel" id="agentCardPanel">
         <p class="section-title">Set the Agent Card URI on chain</p>
         <p class="hint" style="margin-top: 0;">
-          The four agents were registered with no Agent Card URI, so the hosted
-          badge check returns badge_valid:false for all four tokens and no Verified
-          by Concordium badge is claimed. The cards are written and hosted at the
-          links below, each with its SHA-256 recorded. This panel sends one
-          CIS-8004.setAgentURI transaction per agent from the connected wallet.
-          The call is owner only, so the connected account must be the ROOTLINE
-          root account. Nothing is sent until you tap a Send button. This panel
-          never reads or writes the saved run state and never replaces any signature.
+          The four agents now have their Agent Card URIs set on chain, and
+          the hosted badge check returns badge_valid:true for all four tokens.
+          The cards are written and hosted at the links below, each with its
+          SHA-256 recorded. This panel sends one CIS-8004.setAgentURI
+          transaction per agent from the connected wallet. The call is owner
+          only, so the connected account must be the ROOTLINE root account.
+          Nothing is sent until you tap a Send button. This panel never reads
+          or writes the saved run state and never replaces any signature.
         </p>
         <p class="hint">
           After all four are finalised, re-check the badge with the hosted badge
@@ -687,10 +687,10 @@
         </p>
         <p class="field-label">INCLUDED FIELDS</p>
         <p class="hint">
-          Format rootline/public-passports/1. For every passport: passportId, agentPublicKey,
-          rootPrincipal, parentPassportHash, grantedBy, permitted, prohibited, expiry,
-          issuedAt, depth, maxDepth, constraints, fingerprint and signature. Nothing else
-          is included.
+          Format rootline/public-passports/1. For every passport: passportId, version,
+          agentPublicKey, rootPrincipal, parentPassportHash, grantedBy, permitted,
+          prohibited, expiry, issuedAt, depth, maxDepth, constraints, fingerprint and
+          signature. Nothing else is included.
         </p>
         <p class="field-label">NOT INCLUDED</p>
         <p class="hint">
@@ -2167,7 +2167,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. All three anchors were sent afterwards by the facilitator account and are on chain now.';
+        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. All four anchors were sent afterwards by the facilitator account and are on chain now.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -2382,7 +2382,7 @@
         // src/frontend/live-chain.ts; the dApp loads lib/verify-bundle.js,
         // which does not expose that builder, so the list is duplicated
         // here on purpose. Keep the two in step.
-        var PUBLIC_PASSPORT_BODY_FIELDS = ['agent', 'agentPublicKey', 'parentPassportHash', 'rootPrincipal', 'grantedBy', 'permitted', 'prohibited', 'expiry', 'issuedAt', 'depth', 'maxDepth', 'constraints'];
+        var PUBLIC_PASSPORT_BODY_FIELDS = ['agent', 'agentPublicKey', 'parentPassportHash', 'rootPrincipal', 'grantedBy', 'permitted', 'prohibited', 'expiry', 'issuedAt', 'depth', 'maxDepth', 'constraints', 'version'];
         function publicPassportEntry(entry, role) {
           if (!entry || !entry.body || !entry.fingerprint || !entry.passportId || !entry.signature) return null;
           if (entry.tokenNumber === null || entry.tokenNumber === undefined) return null;
@@ -2415,7 +2415,7 @@
           });
           if (agents.length !== DEMO_AGENTS.length) return null;
           if (children.length < 1) return null;
-          return JSON.stringify({ format: 'rootline/public-passports/1', agents: agents, children: children }, null, 2);
+          return JSON.stringify({ version: 1, format: 'rootline/public-passports/1', account: state.account, agents: agents, children: children }, null, 2);
         }
         function syncExportPanel() {
           var copyBtn = document.getElementById('exportCopyBtn');
@@ -2926,8 +2926,8 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All three anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
-              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. All three anchors sent afterwards by the facilitator.');
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All four anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
+              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. All four anchors sent afterwards by the facilitator.');
               renderResults(result);
             }
           }).catch(function (err) {
@@ -3394,8 +3394,8 @@
         if (walletProofBtn) walletProofBtn.addEventListener('click', onWalletProofClick);
 
         // -- set the Agent Card URI on chain --------------------------------
-        // The four agents were registered with no Agent Card URI, so the
-        // hosted badge check returns badge_valid:false for all of them.
+        // The four agents have their Agent Card URIs set on chain, and the
+        // hosted badge check returns badge_valid:true for all of them.
         // The cards are written and hosted at
         // https://isaiah-54.github.io/rootline-/agent-cards/<token>.json
         // with the SHA-256s below. This panel sends one CIS-8004.setAgentURI

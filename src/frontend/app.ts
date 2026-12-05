@@ -85,20 +85,20 @@ export const INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
 export const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
 
 /**
- * RegisterData anchor state, verified live on 2026-12-03 (procurement)
- * and 2026-12-04 (research and price comparison); see
- * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json
- * and app/live-state.json. The indexer does not carry RegisterData
- * transactions, so the live fetch cannot derive anchors and uses these
- * verified facts instead. The fingerprint metadata entry and the
- * RegisterData anchor are different proofs: all three agents have both.
- * All three anchors were sent by the facilitator account, not by the
- * human root wallet, because the wallet cannot send the registerData
- * transaction type over WalletConnect.
+ * RegisterData anchor state, verified live on 2026-12-03 (procurement),
+ * 2026-12-04 (research and price comparison) and 2026-12-04 (the
+ * Research child, token 1754); see docs/anchor-results-20261203.json,
+ * docs/anchor-results-20261204.json and app/live-state.json. The
+ * indexer does not carry RegisterData transactions, so the live fetch
+ * cannot derive anchors and uses these verified facts instead. The
+ * fingerprint metadata entry and the RegisterData anchor are different
+ * proofs: all four agents have both. All four anchors were sent by
+ * the facilitator account, not by the human root wallet, because the
+ * wallet cannot send the registerData transaction type over WalletConnect.
  */
 
 export const ANCHOR_PROVENANCE =
-  'All three anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
+  'All four anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.';
 
 export const DEMO_EXPIRY = '2027-12-09T23:59:00Z';
 
@@ -106,6 +106,7 @@ export const AGENTS = [
   { tokenId: 1703, role: 'procurement', name: 'Procurement agent' },
   { tokenId: 1704, role: 'research', name: 'Research agent' },
   { tokenId: 1705, role: 'price comparison', name: 'Price comparison agent' },
+  { tokenId: 1754, role: 'research', name: 'Research child agent' },
 ] as const;
 
 export const ROLE_PERMITTED: Record<string, Permission[]> = {
@@ -670,7 +671,7 @@ function renderGraphMode(source: PageChainSource): void {
         'These are the real agents registered on Concordium testnet. The tree above could not be built: the saved live chain in this browser does not verify, so no tree is shown. This section is the live record.';
     } else {
       liveIntro.textContent =
-        'These are the real agents registered on Concordium testnet. They are the same three agents as the demo tree above, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.';
+        'These are the four real agents registered on Concordium testnet: the three demo tree agents plus the live child Research agent, token 1754, shown with their real on chain data. The tree above is a mock copy built in this browser. This section is the live record.';
     }
   }
 }
@@ -1411,7 +1412,7 @@ interface PageChainSource {
   checkedAt?: string;
 }
 
-/** Token number for a passport of the three known agents, or null. */
+/** Token number for a passport of the four known agents, or null. */
 function knownTokenNumber(passport: Passport): number | null {
   const entry = AGENTS.find((a) => tokenIdHex(a.tokenId) === passport.agent.tokenId);
   return entry ? entry.tokenId : null;
