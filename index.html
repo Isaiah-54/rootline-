@@ -691,7 +691,7 @@
         <p class="hint">
           Cost: your wallet pays 3 registrations and 6 metadata updates (a few CCD
           each). The facilitator pays 3 passport anchors and 1 revocation anchor
-          (about 5.2 CCD each). The seed signer must be connected to the ROOTLINE
+          (~6.6 CCD each). The seed signer must be connected to the ROOTLINE
           root account. With the seed signer there are no wallet approvals: each
           step is signed locally on this page. If a step stops halfway, tap the
           button again: finished steps are remembered in this browser and skipped.
@@ -4411,6 +4411,33 @@
             });
           });
         }
+        // A retry after a lost anchor response gets 409 ALREADY_ANCHORED
+        // from the endpoint, which carries no transaction hash. Recover
+        // the hash from the chain instead: scan the facilitator's recent
+        // transactions and decode each one's RegisterData payload until
+        // the passportId matches. Returns the hash, or null when no
+        // matching anchor is found.
+        function findExperimentAnchorTx(passportId) {
+          return fetchJson(WALLET_PROXY_URL + '/v0/accTransactions/' + DELEGATE_FACILITATOR + '?limit=20&order=descending', 20000).then(function (data) {
+            var txs = Array.isArray(data) ? data : (data && data.transactions) || [];
+            var candidates = txs.map(function (t) { return t.transactionHash || t.hash; }).filter(Boolean);
+            var chain = Promise.resolve(null);
+            candidates.forEach(function (hash) {
+              chain = chain.then(function (found) {
+                if (found) return found;
+                return fetchJson(WALLET_PROXY_URL + '/v0/submissionStatus/' + hash, 15000).then(function (status) {
+                  try {
+                    if (typeof status.registeredData !== 'string') return null;
+                    var payload = JSON.parse(utf8Decode(hexToBytes(status.registeredData)));
+                    if (payload && payload.passportId === passportId) return hash.toLowerCase();
+                  } catch (e) { /* not a RegisterData anchor for this passport */ }
+                  return null;
+                }, function () { return null; });
+              });
+            });
+            return chain;
+          }, function () { return null; });
+        }
         function anchorExperimentPassport(agentRec, signerKeyBytes, signerPublicKey) {
           var passport = flatExperimentPassport(agentRec);
           var nonce = RL.bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -4438,12 +4465,26 @@
             return res.text().then(function (text) {
               var body = null;
               try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
-              if (res.status !== 200 || !body || typeof body.transactionHash !== 'string') {
+              if (res.status === 409 && body && body.error === 'ALREADY_ANCHORED') {
+                // The anchor is already on chain from an earlier run; the
+                // 409 carries no transaction hash, so recover it from the
+                // facilitator's recent transactions. Null means the anchor
+                // is on chain but its hash could not be recovered here.
+                return findExperimentAnchorTx(agentRec.passportId).then(function (hash) {
+                  if (!hash) return null;
+                  return pollAnchorStatus(hash).then(function (finalised) {
+                    if (!finalised) throw new Error('the anchor transaction did not finalise in time: ' + hash);
+                    return hash;
+                  });
+                });
+              }
+              if (res.status !== 200 || !body || typeof body.txHash !== 'string' || !/^[0-9a-f]{64}$/i.test(body.txHash)) {
                 throw new Error('the anchor endpoint answered HTTP ' + res.status + ': ' + text.slice(0, 200));
               }
-              return pollAnchorStatus(body.transactionHash).then(function (finalised) {
-                if (!finalised) throw new Error('the anchor transaction did not finalise in time: ' + body.transactionHash);
-                return body.transactionHash;
+              var hash = body.txHash.toLowerCase();
+              return pollAnchorStatus(hash).then(function (finalised) {
+                if (!finalised) throw new Error('the anchor transaction did not finalise in time: ' + hash);
+                return hash;
               });
             });
           });
@@ -4659,9 +4700,18 @@
                         var signerKey = i === 0 ? seedState.signingKey : seeds[0];
                         var signerPub = i === 0 ? seedState.publicKeyHex : pubHex[0];
                         return anchorExperimentPassport(savedAgent, signerKey, signerPub).then(function (hash) {
-                          savedAgent.anchorTx = hash;
-                          saveExperimentState(state);
-                          step.done('anchor ' + hash.slice(0, 16) + '…');
+                          if (hash) {
+                            savedAgent.anchorTx = hash;
+                            saveExperimentState(state);
+                            step.done('anchor ' + hash.slice(0, 16) + '…');
+                          } else {
+                            // Already anchored in an earlier run, but the
+                            // anchor transaction could not be recovered
+                            // from the chain: the step is done, the
+                            // summary simply carries no anchor link.
+                            saveExperimentState(state);
+                            step.done('already anchored');
+                          }
                         }).catch(function (err) {
                           step.failed();
                           throw err;
