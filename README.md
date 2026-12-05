@@ -1,8 +1,12 @@
 # ROOTLINE
 
-ROOTLINE is the permission layer other agents call before money moves. Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason, after walking the delegation chain from that agent back to the human root. The dashboard, the Rogue Subagent Test, and the Attack Lab are the evidence that the layer works. They are not the product itself.
+ROOTLINE: The authority and spending control layer for AI agents.
 
-The chain starts from a human root. On testnet that root is a seed-derived testnet account: the human holds the account key, registered agents on the CIS 8004 registry, and signs the root passport with the account key. Testnet identity is mock; there is no Concordium ID verification on testnet. On mainnet the root completes Concordium ID verification once, and the verifier accepts a zero-knowledge proof of verified identity behind the root account. Every delegation descends from that human root, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+Give agents the freedom to act, without giving them unlimited authority over your money.
+
+A human grants an agent restricted authority. That agent delegates narrower authority to its children. Every action is checked against the chain before it is allowed, and revoking an ancestor invalidates the whole branch. For the owner, this is the spending guard: in every flow that asks ROOTLINE, an agent cannot spend beyond what was allowed. For the merchant, it is the check called before money moves: any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason. The dashboard, the Rogue Subagent Test, and the Attack Lab are the evidence that the layer works. They are not the product itself.
+
+The chain starts from a human root. On testnet that root is a seed-derived testnet account: the human holds the account key, registered the agents on the CIS 8004 registry, and signs the root passport with the account key. Testnet identity is mock, with no Concordium ID verification on testnet. On mainnet the root completes Concordium ID verification once, and the verifier accepts a zero knowledge proof of verified identity behind the root account. A child can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
 
 Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. Every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain. See also [Going live](#going-live) for the mainnet path.
 

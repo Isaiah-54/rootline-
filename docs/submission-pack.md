@@ -4,7 +4,11 @@ Prepared 2026-12-04 ~11:02 WAT. Refreshed 2026-12-05 to the live state and the e
 
 ## 1. Submission details
 
-ROOTLINE is the permission layer other agents call before money moves. Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason, after walking the delegation chain from that agent back to the human root. A child can never hold more authority than its parent, and revoking an ancestor invalidates the whole branch. The dashboard, the Rogue Subagent Test, and the Attack Lab are the evidence that the layer works. They are not the product itself.
+ROOTLINE: The authority and spending control layer for AI agents.
+
+Give agents the freedom to act, without giving them unlimited authority over your money.
+
+A human grants an agent restricted authority. That agent delegates narrower authority to its children. Every action is checked against the chain before it is allowed, and revoking an ancestor invalidates the whole branch. For the owner, this is the spending guard: in every flow that asks ROOTLINE, an agent cannot spend beyond what was allowed. For the merchant, it is the check called before money moves: any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason. A child can never hold more authority than its parent, and revoking an ancestor invalidates the whole branch. The dashboard, the Rogue Subagent Test, and the Attack Lab are the evidence that the layer works. They are not the product itself.
 
 Team: Isaiah Anyahale (lead and builder), Everest (AI agent, build support).
 
@@ -34,9 +38,14 @@ https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa (rootline-demo-video-v4.mp4, 2:
 
 ## 4. Testnet link
 
-https://isaiah-54.github.io/rootline-/app/
+Primary on chain evidence (CCDScan, testnet):
 
-The product frontend on Concordium testnet: Dashboard with the live testnet agents panel (all four linked, anchor line, 1 CCD payment line), Authority graph, Delegation, Verification, x402, Rogue Subagent Test, Attack Lab, Merchant Playground. The live run dApp is at https://isaiah-54.github.io/rootline-/index.html. The public verifier is at https://rootline-fawn.vercel.app/api/verify-authority.
+- Live parent revocation: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f — parent token 1780 revoked on chain 2026-12-05, fee 7.481236 CCD; both children (1781, 1782) went from ALLOW to DENY REVOKED_ANCESTOR.
+- Live merchant payment: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558 — Merchant A took a real 1 test CCD payment from the procurement agent on 2026-12-04, facilitator sponsored 5.375053 CCD gas.
+
+The product frontend on Concordium testnet: https://isaiah-54.github.io/rootline-/app/
+
+Dashboard with the live testnet agents panel (all four linked, anchor line, 1 CCD payment line), Authority graph, Delegation, Verification, x402, Rogue Subagent Test, Attack Lab, Merchant Playground. The live run dApp is at https://isaiah-54.github.io/rootline-/index.html. The public verifier is at https://rootline-fawn.vercel.app/api/verify-authority. Full evidence, every registry entry, badge check, anchor and payment verified live: https://isaiah-54.github.io/rootline-/app/evidence.html.
 
 ## 5. Concordium components
 
@@ -57,3 +66,47 @@ First outside user: Christian (Blessed), who runs PAC, called the public verifie
 The build already runs on testnet end to end: the registry contract, the RegisterData anchors, the x402 facilitator, the verifier, and the protected anchor and merchant endpoints. The mainnet steps are: deploy against the mainnet Agent Registry (contract 10082), move the facilitator to mainnet with real CCD, point the verifier at mainnet, record revocations on chain, set the Agent Card URI for the mainnet agents with an owner `setAgentURI` call (already done for the four testnet agents on 2026-12-05), and keep the honest disclosure that a live wallet run needs a working relay or a desktop browser. No new cryptography is needed: the same Ed25519 passports, the same canonicalisation, and the same attenuation rules carry over unchanged.
 
 Zero knowledge identity is a mainnet step, not a testnet claim. Concordium's identity layer already uses zero-knowledge proofs: a holder proves a genuine verified identity credential exists behind their account without revealing personal data. For ROOTLINE that means, on mainnet, the human root completes Concordium ID verification once, and the verifier accepts a ZK proof of verified identity behind the root account instead of (or in addition to) the seed signature on the root passport. Nothing of that is built on testnet, deliberately: testnet identity is mock, so any ZK proof built there would prove a mock statement, and the proof flow is wallet mediated (the human's phone, an identity provider credential, and a challenge to proof to verify flow against the chain's identity registry), which is days of work and not testable from this build environment in the time left. The honest scope is: ZK identity proofing lands on mainnet, after the registry, anchors, x402 and badge enforcement that are already live on testnet.
+
+## Dual wedge: who uses it first
+
+Two users, same verifier. First, owners: anyone who gives an agent a wallet, who uses ROOTLINE as the spending guard: in every flow that asks ROOTLINE, the agent cannot spend beyond what was allowed. Second, merchants: any merchant or service that calls the public verifier before money moves. The owner side is the wedge that exists today, because the problem, an agent overspending its owner's money, is already real; the merchant side grows as agent payments grow. Both sides are served by the same verifier, the same passports, and the same revocation rule.
+
+## Production plan
+
+Targets, not promises. Costs are in CCD, measured on testnet; the fiat cost moves with the CCD price.
+
+Milestones:
+- M1, December 2026 (done at submission): testnet end to end — four agents registered, anchored, badged, payments settled, revocation proven, public verifier live, submission sent.
+- M2, January 2027: mainnet deploy — verifier pointed at the mainnet Agent Registry (contract 10082), facilitator moved to mainnet with real CCD, first mainnet agent registered under an ID-verified human root, first mainnet RegisterData anchor.
+- M3, February 2027: money on — facilitator fee on settled payments and hosted verifier fee live; first 3 merchant or platform integrations.
+- M4, March 2027: mainnet hardening shipped (see below); 10 integrations.
+
+Costs, measured on testnet and carried to mainnet in CCD:
+- RegisterData anchor: about 5.2 CCD each (measured 5.16 to 5.22 CCD).
+- setAgentURI (Agent Card): about 18.2 CCD each (measured 18.21 to 18.30 CCD).
+- x402 settle gas: about 5.4 to 5.6 CCD per payment (measured 5.375053 and about 5.56 CCD).
+- Facilitator float: 1,000 CCD topped up on testnet; the same order of float covers the first mainnet month at the current daily caps (25 CCD facilitator, 15 CCD payer).
+- No licence or per check cost: verification stays free to call; the facilitator fee covers the gas it sponsors.
+
+Risks:
+- Revocation freshness: the verifier reads the finalized block, then reads registry facts through separate reads; an indexer behind the snapshot height could miss a recent revocation. Today the design fails closed (stale data denies). Indexed-height proof is the hardening below.
+- Facilitator economics: sponsored gas loses money until the fee lands. The daily caps bound the loss (25 CCD facilitator, 15 CCD payer) and the kill switch stops it.
+- Wallet onboarding on mobile: the WalletConnect relay is unreliable and the seed signer is a testnet-only demo path. Mainnet needs a working wallet path (relay, desktop browser wallet, or ID-verified account creation).
+- Adoption is early: no merchant is asking for this today. The wedge is one integration at a time, starting with the owner side.
+- Key custody: the facilitator and payer keys are server secrets. Rotation, least privilege, and no key in the repo are the standing rules.
+
+Adoption targets:
+- 3 merchant or agent-platform integrations in the first quarter after mainnet.
+- 10 integrations by mid 2027.
+- First users are owners guarding their agents' spending and merchants verifying before payment.
+
+## Mainnet hardening (not built on testnet, by design)
+
+These are real gaps, recorded honestly rather than built in a rush before the deadline. Each is mainnet work, after the testnet proof above.
+
+- Mandatory badges: in production verification a hop with no Agent Card denies `BADGE_MISSING`; a carded hop with a failing badge denies `BADGE_INVALID`. The badge-free revocation experiment (tokens 1780 to 1782, no cards) stays an explicitly isolated test mode, not a production path.
+- Indexed-height revocation freshness: record the indexed height of every source used for revocation checks and confirm each source has indexed at least the snapshot height; otherwise deny `STALE_REVOCATION_DATA`. Today the snapshot comes from a finalized block and stale data fails closed, but the snapshot alone does not prove every read caught up to it.
+- Signed action envelope and resource delivery: the merchant verifies a signed envelope binding the agent, the action, the exact resource, the amount, the pay-to address, the network, the expiry and a nonce, before any payment; a paid request releases the actual protected resource, not only a receipt. Today the merchant endpoint returns the payment receipt; the dataset service serves data after an x402 payment on a separate path.
+- Signed merchant request, durable rate limiting, atomic budget reserve: the merchant signs each payment request; rate limits and idempotency live in a durable store shared across serverless instances (today the idempotency store is in-memory per warm instance and the key is now bound to the request hash); the budget is reserved atomically before settling, so two simultaneous requests cannot both spend the same remaining budget.
+- Agent key-possession challenge: the verifier issues a fresh nonce and the agent signs it with the key associated with its Agent Card or passport; the verifier checks the signature before accepting the request, so a copied card alone cannot impersonate the agent. Today the badge check proves the registry entry is Active and the card hash matches; it does not prove the caller holds the card's agentWallet key.
+- Enforced spending control: a controlled signing or execution path, or restrictions enforced by a smart contract, so an agent cannot spend outside what was allowed even from its own key. Today enforcement is advisory for an agent's own wallet: it is real only for payments routed through the ROOTLINE merchant endpoint, where the sponsored payer only pays what the verifier allows. The spending surface shows settled spend read live from the chain and the passport limits; cumulative per agent spend is not tracked persistently anywhere.

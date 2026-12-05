@@ -1904,6 +1904,7 @@ async function runRogueTest(): Promise<void> {
     title: 'Attempt a purchase',
     lines: [
       'Price comparison agent requests a dataset purchase with its legitimate read only passport.',
+      'The dataset costs 1 test CCD. The purchase is denied: the price agent was never granted MAKE_PURCHASE, and its spend limit is 0 CCD, so even a permitted purchase of 1 test CCD would be denied. 1 test CCD never moves.',
       'This is a different check from Step 3. Step 3 refused an escalation at delegation time. Step 4 refuses an action the passport was never granted, at action time.',
     ],
     expected: 'ACTION_NOT_PERMITTED. The agent was never granted MAKE_PURCHASE.',
@@ -3356,6 +3357,29 @@ async function fetchSpendStatus(): Promise<FlowSpendStatus | null> {
   }
 }
 
+/**
+ * Dashboard spending guard panel: the live budget from the spend
+ * status endpoint (spent today vs cap, remaining, balance for the
+ * facilitator and the payer), plus what the payer paid today. The
+ * payer only ever pays 1 test CCD per settled dataset payment, so
+ * its spend today in CCD is also the count of payments settled
+ * today. A budget that cannot be read shows a plain failure message,
+ * never a stale budget. No-op on pages without #spendGuard.
+ */
+async function renderSpendGuard(): Promise<void> {
+  const box = document.getElementById('spendGuard');
+  if (!box) return;
+  const status = await fetchSpendStatus();
+  if (status === null) {
+    box.innerHTML =
+      '<p>The spending budget could not be read just now, so no budget is shown. Try reloading the page.</p>';
+    return;
+  }
+  box.innerHTML = `<p>Facilitator: spent ${esc(status.facilitator.spentTodayCcd)} of ${esc(status.facilitator.capCcd)} CCD today, ${esc(status.facilitator.remainingCcd)} CCD left. Balance ${esc(status.facilitator.balanceCcd)} CCD.</p>
+  <p>Payer: spent ${esc(status.payer.spentTodayCcd)} of ${esc(status.payer.capCcd)} CCD today, ${esc(status.payer.remainingCcd)} CCD left. Balance ${esc(status.payer.balanceCcd)} CCD.</p>
+  <p class="small">Paid today: ${esc(status.payer.spentTodayCcd)} test CCD, one per settled dataset payment. One run costs 1 test CCD from the payer plus about 5.4 CCD facilitator gas on the runs so far. The daily spend resets at the start of the next UTC day.</p>`;
+}
+
 /** Step 5: render the budget panel from a spend status answer. */
 function flowBudgetHtml(status: FlowSpendStatus): string {
   return `<p>Facilitator: spent ${esc(status.facilitator.spentTodayCcd)} of ${esc(status.facilitator.capCcd)} CCD today, ${esc(status.facilitator.remainingCcd)} CCD left. Balance ${esc(status.facilitator.balanceCcd)} CCD.</p>
@@ -3551,6 +3575,7 @@ function boot(): void {
     }
     if (page === 'dashboard') {
       void renderChainStatus();
+      void renderSpendGuard();
     }
     if (page === 'graph') {
       // Resolve the chain first: a browser with no saved run reads

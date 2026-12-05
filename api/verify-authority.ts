@@ -48,11 +48,11 @@
  *
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/verify-authority (see vercel.json; no extra config).
- * NOT YET LIVE: this code has not been deployed. Turning it on is a
- * `vercel deploy` (or a push, once the repo is connected to Vercel) —
- * no environment variables are needed, the function only reads the
- * public testnet endpoints. Do not claim a live URL until that deploy
- * has happened and the health check below has been hit.
+ * LIVE since 2026-12-04: deployed on Vercel at
+ * https://rootline-fawn.vercel.app/api/verify-authority, observed from a
+ * phone (READ_DATA ALLOW, MAKE_PURCHASE DENY for token 1705) and by the
+ * first outside caller on 2026-12-05. No environment variables are
+ * needed; the function only reads the public testnet endpoints.
  */
 import { z } from 'zod';
 import { RegistryClient } from '../src/registry/client.js';

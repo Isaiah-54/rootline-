@@ -1,6 +1,6 @@
 /**
  * Universal Authority Verifier: MCP server.
- * ARCHITECTURE.md section 9. Implemented Day 5 (6 December).
+ * ARCHITECTURE.md section 9. Implemented in the first build (December 2026).
  *
  * Five tools, each a thin wrapper around the engine and the registry
  * client. The server makes access decisions; it never holds keys and

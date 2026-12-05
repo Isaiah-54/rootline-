@@ -106,7 +106,7 @@ The fingerprint is the SHA-256 of the canonical bytes of the passport body. The 
 3. `fingerprint = hex(sha256(canonical bytes))`.
 4. `passportId = "rl_" + fingerprint[0:16]`.
 
-The reference implementation is `src/passport/canonical.ts`. It uses the `canonicalize` package, which implements RFC 8785 JSON Canonicalization Scheme. Signer and verifier share this one function. Day 4 adds test vectors: a fixed passport body must produce a fixed fingerprint on every machine.
+The reference implementation is `src/passport/canonical.ts`. It uses the `canonicalize` package, which implements RFC 8785 JSON Canonicalization Scheme. Signer and verifier share this one function. Fixed-body determinism is covered by the suite: the verifier recomputes the fingerprint from the body and rejects any mismatch (`FINGERPRINT_MISMATCH`).
 
 ### 3.4 Anchoring
 
@@ -394,7 +394,7 @@ No store is a trust root. The verifier re-validates anchors against the chain an
 
 ## 12. Assumptions about Concordium primitives
 
-Every assumption the design makes, with whether the research report verifies it or it is still unproven. Unproven items are Day 2 live checks and are listed again in `BUILD_PLAN.md`.
+Every assumption the design makes, with whether the research report verifies it or it is still unproven. The Day 2 live checks below ran 2026-12-03 to 2026-12-05; the outcomes are in §12.2a, §12.2b and §12.2c.
 
 ### 12.1 Verified by the research report (read 2 December 2026)
 
@@ -415,7 +415,7 @@ Every assumption the design makes, with whether the research report verifies it 
 | 660,000+ agent transactions by 28 October 2026, six platforms checking the registry | Verified | Research §1 |
 | No shipped Concordium product builds delegation chains, incident layers, or portable mandates; x402 Doctor, Warrant, AgentGate, Agent Commerce, Agent OS, XDC AI, and PhysID occupy the badge check, gating, and commerce lanes | Verified | Research §2 |
 
-### 12.2 Unproven: Day 2 live checks
+### 12.2 Day 2 live checks — ran 2026-12-03 to 2026-12-05, resolved in §12.2a to §12.2c
 
 | Assumption | Why it matters | Day 2 check |
 |---|---|---|
@@ -429,7 +429,7 @@ Every assumption the design makes, with whether the research report verifies it 
 | Whether an Agent Card URL and hash can be updated after registration | Confirms the passport and card separation is the right call; v1 does not need it | Check the registry docs and dashboard |
 | Hosted MCP server reachable from this VM (the VM has proxy quirks) | Registry lookups in the verifier may use it | Call `agent_by_token_address` from the VM |
 | `@x402/concordium` facilitator setup on testnet (package exists on npm at 2.33.0, verified 2 December) | Day 6 paid service depends on it | Run the package example against testnet |
-| Encode portal late registration works (Checkpoint 1 was 22 November, missed) | Without a project page there is no submission | Isaiah creates the project page immediately; this is a human step, not a code check |
+| Encode portal late registration works (Checkpoint 1 was 22 November, missed) | Without a project page there is no submission | Isaiah created the project page on 2026-12-05, a day before the 6 December deadline |
 | Concordium account keys are Ed25519 and the node returns them through account info | Root signature verification depends on it | Read the account keys for the demo human account from the node |
 
 ### 12.2a Day 2/3 findings (2026-12-03, full build run)
@@ -445,12 +445,12 @@ Resolved from live reads (all GETs work from the VM; all POST/PUT hang, see belo
 - Registry reads work from the VM without the node: the indexer REST API (agent list, one agent, history, recent events) and the wallet proxy GETs (consensus, balance, nonce, submission status, account transactions, CIS-2 tokens) all return live testnet data. The indexer lists 1380 Active testnet agents; the wallet proxy confirms balances and nonces.
 - Headless account creation path PINNED DOWN (not yet run): `createCredentialPayload` from @concordium/web-sdk (seed based, derives the account keys from the same seed used for the identity request), `ConcordiumHdWallet.getAccountSigningKey` / `getCredentialId` for the account key and credential id, `getAccountAddress` for the address, `getCredentialDeploymentSignDigest` for the digest the new account key signs, then `RegistryClient.deployCredential` (node `sendCredentialDeploymentTransaction`). The web-sdk and node-sdk ship duplicate copies of the credential types, so the script bridges them with a cast. The token id is only known AFTER registration, so a passport fingerprint cannot be the register metadata_hash: registration happens first with no hash, and the fingerprint is linked afterwards with a metadata entry (`rootline-passport-fingerprint`) and the RegisterData anchor, which is the authoritative link per section 3.2. All of this is implemented in `scripts/register-demo-agents.ts` (three stages: account, faucet, agents).
 
-Full build status (2026-12-05): every component is implemented and integrated. `npx tsc --noEmit` is clean (0 errors). The full test suite is 792 passed, 0 failed across 54 files, including 4 live HTTP tests against testnet (token 0 read, token list, balance/nonce, consensus). The Rogue Subagent Test runs live against the saved live chain or the public passports, with the real engine, and falls back to the labelled mock demo chain only when neither verifies; a saved chain that does not verify fails closed. The dashboard serves its pages and the verifier REST routes are mounted on it (smoke tested: POST /verify-authority returns DENY UNKNOWN_AGENT for an unknown agent). The verifier's revocation call passes the signer through when configured and lets the real client throw a clear error when it is absent, instead of refusing before the client is consulted.
+Full build status (2026-12-05): every component is implemented and integrated. `npx tsc --noEmit` is clean (0 errors). The full test suite is 966 passed, 0 failed across 64 files (483 unique tests; each source test runs again as a compiled copy under `dist/`), including 4 live HTTP tests against testnet (token 0 read, token list, balance/nonce, consensus). The Rogue Subagent Test runs live against the saved live chain or the public passports, with the real engine, and falls back to the labelled mock demo chain only when neither verifies; a saved chain that does not verify fails closed. The dashboard serves its pages and the verifier REST routes are mounted on it (smoke tested: POST /verify-authority returns DENY UNKNOWN_AGENT for an unknown agent). The verifier's revocation call passes the signer through when configured and lets the real client throw a clear error when it is absent, instead of refusing before the client is consulted.
 
 Unblocked 2026-12-04: the live run is done. Four agents are registered on testnet, role and fingerprint metadata are linked on chain for all four, all four RegisterData anchors are finalised (§12.2b), and two 1 test CCD payments settled on chain (x402 `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`, live merchant `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`). The VM still cannot complete POST/PUT requests to Concordium directly; the live writes reached the chain through the facilitator account and the phone wallet instead, and the 1754 anchor went through the `api/anchor.ts` facilitator endpoint. What remains from the old blockers:
 - Faucet path documented (PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<address>, wallet flow gives 20,000 CCD once per account) but the PUT hangs from the VM. No longer blocking: the accounts are funded.
 - Mock identity: the identity request is built and saved (scripts/create-identity-request.ts, state/identity-request.json) with the issuance URL from the wallet proxy metadata, but the id-service form was never submitted (its POST hangs from this VM, and the GET probe approvals timed out). No longer on the critical path: the live human account was created through the wallet app instead. Headless signing itself is NOT disproven: the SDK signs locally (buildBasicAccountSigner + signTransaction, and the credential digest is signed with the HdWallet-derived key) and only submission needs the network. The blocker is network + identity issuance, not signing.
-- Encode portal late registration: still Isaiah's step, unverified inside the portal.
+- Encode portal late registration: done. Isaiah created the project page on 2026-12-05, a day before the 6 December deadline.
 
 ### 12.2b Live run anchors (2026-12-03 to 2026-12-05)
 

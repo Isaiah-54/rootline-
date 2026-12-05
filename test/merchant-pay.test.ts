@@ -22,8 +22,12 @@
  * - Idempotency: a repeated key replays the recorded response without
  *   re-verifying or re-settling; a different key settles again; the
  *   header wins over the body field; requests without a key settle
- *   every time. The in-memory store is exercised directly for its
- *   1-hour TTL and 1000-entry cap.
+ *   every time. A key is bound to the request that first used it:
+ *   the same key with different action, agent or dataset answers 409
+ *   IDEMPOTENCY_KEY_CONFLICT and leaves the original record intact.
+ *   (The amount cannot vary: the endpoint charges a fixed 1 test CCD,
+ *   never an amount from the request.) The in-memory store is
+ *   exercised directly for its 1-hour TTL and 1000-entry cap.
  * - Daily caps: payer or facilitator spend today plus the new payment
  *   over the cap answers 429 SPEND_CAP_REACHED with no payment; a
  *   spend-read failure answers 502 fail closed; a full page still in
@@ -651,6 +655,69 @@ describe('merchant-pay endpoint', () => {
     expect(settler.calls).toBe(0);
   });
 
+  test('idempotency: the same key with different request contents answers 409 IDEMPOTENCY_KEY_CONFLICT', async () => {
+    const { client, chain, verifyCalls } = mockClient();
+    const settler = mockSettler();
+    const handler = createMerchantPayHandler({
+      client,
+      getSettler: () => settler,
+      getSpend: mockSpend(),
+      idempotencyStore: freshStore(),
+    });
+    const base = {
+      agent: chain.researchAgent,
+      action: 'READ_DATA',
+      passports: [chain.research, chain.root],
+    };
+    // First use of the key settles.
+    const first = fakeRes();
+    await handler({ method: 'POST', headers: { 'idempotency-key': 'shared-1' }, body: base }, first as never);
+    expect(first.statusCode).toBe(200);
+    expect(settler.calls).toBe(1);
+    const callsAfterFirst = verifyCalls();
+
+    // Same key, different action: conflict, no second settle, no re-verify.
+    const otherAction = fakeRes();
+    await handler(
+      { method: 'POST', headers: { 'idempotency-key': 'shared-1' }, body: { ...base, action: 'MAKE_PURCHASE' } },
+      otherAction as never,
+    );
+    expect(otherAction.statusCode).toBe(409);
+    expect((otherAction.body as { error: string }).error).toBe('IDEMPOTENCY_KEY_CONFLICT');
+    expect(settler.calls).toBe(1);
+    expect(verifyCalls()).toBe(callsAfterFirst);
+
+    // Same key, different agent: conflict.
+    const otherAgent = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        headers: { 'idempotency-key': 'shared-1' },
+        body: { agent: chain.priceAgent, action: 'READ_DATA', passports: [chain.price, chain.research, chain.root] },
+      },
+      otherAgent as never,
+    );
+    expect(otherAgent.statusCode).toBe(409);
+    expect(settler.calls).toBe(1);
+
+    // Same key, different dataset: conflict.
+    const otherDataset = fakeRes();
+    await handler(
+      { method: 'POST', headers: { 'idempotency-key': 'shared-1' }, body: { ...base, datasetId: 'market-overview' } },
+      otherDataset as never,
+    );
+    expect(otherDataset.statusCode).toBe(409);
+    expect(settler.calls).toBe(1);
+
+    // The original record is untouched: the same request still replays.
+    const replay = fakeRes();
+    await handler({ method: 'POST', headers: { 'idempotency-key': 'shared-1' }, body: base }, replay as never);
+    expect(replay.statusCode).toBe(200);
+    expect(replay.body).toEqual(first.body);
+    expect(settler.calls).toBe(1);
+    expect(verifyCalls()).toBe(callsAfterFirst);
+  });
+
   test('payer cap reached: 429 SPEND_CAP_REACHED and no payment', async () => {
     // Default payer cap is 15 CCD; 14.5 spent today + 1 CCD payment exceeds it.
     const { client, chain } = mockClient();
@@ -909,17 +976,17 @@ describe('createIdempotencyStore', () => {
   test('returns what was recorded, and misses unknown keys', () => {
     const store = createIdempotencyStore();
     expect(store.get('nope')).toBeUndefined();
-    store.set('k', { status: 200, body: { decision: 'ALLOW' } });
-    expect(store.get('k')).toEqual({ status: 200, body: { decision: 'ALLOW' } });
+    store.set('k', { status: 200, body: { decision: 'ALLOW' }, requestHash: 'hash-allow' });
+    expect(store.get('k')).toEqual({ status: 200, body: { decision: 'ALLOW' }, requestHash: 'hash-allow' });
   });
 
   test('entries expire after one hour', () => {
     vi.useFakeTimers();
     try {
       const store = createIdempotencyStore();
-      store.set('k', { status: 200, body: { decision: 'ALLOW' } });
+      store.set('k', { status: 200, body: { decision: 'ALLOW' }, requestHash: 'hash-allow' });
       vi.advanceTimersByTime(60 * 60 * 1000);
-      expect(store.get('k')).toEqual({ status: 200, body: { decision: 'ALLOW' } });
+      expect(store.get('k')).toEqual({ status: 200, body: { decision: 'ALLOW' }, requestHash: 'hash-allow' });
       vi.advanceTimersByTime(1);
       expect(store.get('k')).toBeUndefined();
     } finally {
@@ -930,13 +997,13 @@ describe('createIdempotencyStore', () => {
   test('the 1000-entry cap evicts the oldest entry first', () => {
     const store = createIdempotencyStore();
     for (let i = 0; i < 1000; i += 1) {
-      store.set(`k${i}`, { status: 200, body: { n: i } });
+      store.set(`k${i}`, { status: 200, body: { n: i }, requestHash: `hash-${i}` });
     }
-    expect(store.get('k0')).toEqual({ status: 200, body: { n: 0 } });
-    store.set('k1000', { status: 200, body: { n: 1000 } });
+    expect(store.get('k0')).toEqual({ status: 200, body: { n: 0 }, requestHash: 'hash-0' });
+    store.set('k1000', { status: 200, body: { n: 1000 }, requestHash: 'hash-1000' });
     expect(store.get('k0')).toBeUndefined();
-    expect(store.get('k1')).toEqual({ status: 200, body: { n: 1 } });
-    expect(store.get('k1000')).toEqual({ status: 200, body: { n: 1000 } });
+    expect(store.get('k1')).toEqual({ status: 200, body: { n: 1 }, requestHash: 'hash-1' });
+    expect(store.get('k1000')).toEqual({ status: 200, body: { n: 1000 }, requestHash: 'hash-1000' });
   });
 });
 

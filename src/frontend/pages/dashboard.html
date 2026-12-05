@@ -3,7 +3,8 @@
         A human owns a registered agent. That agent delegates work to subagents, and
         every delegation is narrower than the one above it. A child can never receive more
         authority than its parent holds. Revoking an ancestor invalidates every descendant at
-        the next verification.
+        the next verification. Your agent holds your wallet. In every flow that asks ROOTLINE,
+        this is the check that stops it spending beyond what you allowed.
       </p>
 
       <img class="hero-img" src="./rootline-project.png" alt="ROOTLINE: a verified human at the top of a chain of agents" width="2048" height="1152" />
@@ -28,6 +29,15 @@
     <div id="agentCards"></div>
     <p class="small" id="livePaymentLine"></p>
     <p><a href="./evidence.html">Judges evidence: every registry entry, badge check, anchor and payment verified live</a></p>
+  </div>
+
+  <div class="panel">
+    <h2>Spending guard: what your agents spent <span class="badge">LIVE</span></h2>
+    <p>The money side of the check. The two accounts that pay on testnet have daily limits, and the budget below is read live from the spend status endpoint at page load. Per agent spend is not tracked on chain: what is tracked is the spend of the two paying accounts against their caps, and the denials that stopped money moving. The control is real for payments through the ROOTLINE merchant endpoint, where the sponsored payer only pays what the verifier allows. It is advisory for an agent's own wallet: an agent holding its own key can spend directly on chain and bypass this check. Enforced spending control is mainnet work.</p>
+    <div id="spendGuard"><p class="small">Reading the live spending budget…</p></div>
+    <p>Passport spend limits, read from the live passports: procurement no limit set, research no limit set, price comparison 0 CCD, research child no limit set. The price agent is the only one with a limit, which is why its 1 test CCD purchase is denied.</p>
+    <p>Settled on chain so far include three payments of 1 test CCD each, all finalised: the x402 payment <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910" target="_blank" rel="noreferrer">cf07bc90…</a> (4 Dec 2026), Merchant A <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558" target="_blank" rel="noreferrer">66feea56…</a> (4 Dec 2026) and Merchant A again <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=09b5d93658573f9667a9b8b6a31fe2698a17e126a36b7b907ba6fd082dd352e6" target="_blank" rel="noreferrer">09b5d936…</a> (5 Dec 2026). The full verified list is on the <a href="./evidence.html">Evidence page</a>.</p>
+    <p>Denied, money never moved: the price agent's 1 test CCD purchase is denied every time it is attempted. Its spend limit is 0 CCD. <a href="./rogue-test.html">Run the Rogue Subagent Test</a> to see the denial.</p>
   </div>
 
   <div class="panel">

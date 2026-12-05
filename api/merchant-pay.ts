@@ -42,9 +42,13 @@
  *   - Idempotency: an `Idempotency-Key` request header (or a body field
  *     `idempotencyKey`; the header wins) replays the recorded response
  *     verbatim on repeat, without re-verifying the chain or re-settling
- *     a payment. The store is in-memory, 1-hour TTL, 1000-entry cap:
- *     best-effort per warm serverless instance, it does NOT survive
- *     recycling. The daily caps below are the durable backstop.
+ *     a payment — but only for the same request. The key is bound to
+ *     the canonical hash of the request that first used it (agent,
+ *     action, dataset, passports); the same key with different
+ *     contents answers 409 IDEMPOTENCY_KEY_CONFLICT. The store is
+ *     in-memory, 1-hour TTL, 1000-entry cap: best-effort per warm
+ *     serverless instance, it does NOT survive recycling. The daily
+ *     caps below are the durable backstop.
  *   - Daily caps, enforced before settling, read off chain through the
  *     wallet proxy (api/spend-cap.ts): the payer's spend today plus the
  *     1 CCD payment against ROOTLINE_MERCHANT_DAILY_CAP_CCD (default
@@ -62,6 +66,8 @@
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/merchant-pay, same as api/verify-authority.ts.
  */
+import canonicalize from 'canonicalize';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AccountAddress, buildBasicAccountSigner } from '@concordium/web-sdk';
 import {
@@ -82,7 +88,7 @@ import {
   type PublicVerifierResponse,
 } from './verify-authority.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
-import type { Passport } from '../src/passport/types.js';
+import type { Passport, TokenAddress } from '../src/passport/types.js';
 import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
@@ -112,10 +118,11 @@ export const FACILITATOR_DEFAULT_DAILY_CAP_MICROCCD = 25_000_000n;
  */
 export const ESTIMATED_SETTLE_GAS_MICROCCD = 6_000_000n;
 
-/** One recorded idempotent response: the status and body to replay verbatim. */
+/** One recorded idempotent response: the status and body to replay verbatim, plus the canonical hash of the request that produced it. A key is bound to the one request that first used it: a replay with the same key but a different hash is a conflict, never a replay. */
 export interface RecordedMerchantPayResponse {
   status: number;
   body: unknown;
+  requestHash: string;
 }
 
 /** In-memory idempotency store: key → recorded response. */
@@ -129,11 +136,15 @@ const IDEMPOTENCY_MAX_ENTRIES = 1000;
 
 /**
  * Create an in-memory idempotency store with a 1-hour TTL and a
- * 1000-entry cap (oldest evicted first). Honest limit: this is
- * best-effort dedup per warm serverless instance. It does NOT survive
- * instance recycling, and two concurrent instances do not share it;
- * the daily spend caps are the durable backstop against a double
- * payment, not this map.
+ * 1000-entry cap (oldest evicted first). Each record carries the
+ * canonical hash of the request that produced it, so a key reused
+ * for a different request is detected by the handler (409
+ * IDEMPOTENCY_KEY_CONFLICT) instead of replaying the wrong response.
+ * Honest limit: this is best-effort dedup per warm serverless
+ * instance. It does NOT survive instance recycling, and two
+ * concurrent instances do not share it; the daily spend caps are
+ * the durable backstop against a double payment, not this map.
+ * Making the store durable across instances is a mainnet step.
  */
 export function createIdempotencyStore(): MerchantPayIdempotencyStore {
   const entries = new Map<
@@ -433,6 +444,29 @@ export interface MerchantPayDeps {
   idempotencyStore?: MerchantPayIdempotencyStore;
 }
 
+/**
+ * Canonical hash of a merchant-pay operation: the agent, the action,
+ * the dataset and the full passport chain. Two requests that differ
+ * in any of these hash differently, so a reused idempotency key
+ * cannot return another request's response. The hash is RFC 8785
+ * canonical JSON (the same canonicalisation the passport fingerprint
+ * uses), SHA-256 hex. The amount is not part of the hash: the
+ * endpoint charges a fixed 1 test CCD, never an amount from the
+ * request, so there is no amount to vary.
+ */
+export function merchantPayRequestHash(
+  agent: TokenAddress | string,
+  action: string,
+  datasetId: string,
+  passports: unknown,
+): string {
+  const text = canonicalize({ action, agent, datasetId, passports });
+  if (text === undefined) {
+    throw new Error('merchant-pay request cannot be canonicalised');
+  }
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 /** The idempotency key for a request: the Idempotency-Key header wins over the body field. */
 export function readIdempotencyKey(
   req: MerchantPayRequest,
@@ -511,15 +545,28 @@ export function createMerchantPayHandler(
     }
 
     const { agent, action, datasetId, passports, idempotencyKey: bodyKey } = parsed.data;
+    const dataset = datasetId ?? MERCHANT_DATASET_ID;
+    const requestHash = merchantPayRequestHash(agent, action, dataset, passports);
 
     // Idempotency: a repeated key replays the recorded response verbatim,
-    // without re-verifying the chain or re-settling a payment. Only
-    // requests that supplied a key are recorded; a request without a
-    // key behaves exactly as before.
+    // without re-verifying the chain or re-settling a payment — but
+    // only when the request is the same one. The key is bound to the
+    // request that first used it: the same key with different
+    // contents answers 409 IDEMPOTENCY_KEY_CONFLICT and the original
+    // record is left untouched. Only requests that supplied a key are
+    // recorded; a request without a key behaves exactly as before.
     const idempotencyKey = readIdempotencyKey(req, bodyKey);
     if (idempotencyKey !== undefined) {
       const recorded = idempotencyStore.get(idempotencyKey);
       if (recorded !== undefined) {
+        if (recorded.requestHash !== requestHash) {
+          res.status(409).json({
+            error: 'IDEMPOTENCY_KEY_CONFLICT',
+            explanation:
+              'This idempotency key was already used for a different request (different agent, action, dataset or passports). A key is bound to the one request that first used it; send a new key for a different request. No payment was taken.',
+          });
+          return;
+        }
         res.status(recorded.status).json(recorded.body);
         return;
       }
@@ -528,12 +575,12 @@ export function createMerchantPayHandler(
     // records it under the key (when one was supplied) before sending.
     const respond = (status: number, body: unknown): void => {
       if (idempotencyKey !== undefined) {
-        idempotencyStore.set(idempotencyKey, { status, body });
+        idempotencyStore.set(idempotencyKey, { status, body, requestHash });
       }
       res.status(status).json(body);
     };
 
-    const dataset = datasetId ?? MERCHANT_DATASET_ID;
+
     if (!(MERCHANT_DATASETS as readonly string[]).includes(dataset)) {
       respond(400, {
         error: 'DATASET_NOT_FOUND',

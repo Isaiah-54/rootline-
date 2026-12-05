@@ -703,6 +703,7 @@ export async function runRogueSubagentTest(deps?: RogueDemoDeps): Promise<void> 
   const purchaseDecision = await verifyChainBestEffort(priceAgent, 'MAKE_PURCHASE', await factsFor(pricePassport));
   block('Step 4: Attempt a purchase', [
     'Price comparison agent requests a dataset purchase with its legitimate read only passport.',
+    'The dataset costs 1 test CCD. The purchase is denied: the price agent was never granted MAKE_PURCHASE, and its spend limit is 0 CCD, so even a permitted purchase of 1 test CCD would be denied. 1 test CCD never moves.',
     'This is a different check from Step 3. Step 3 refused an escalation at delegation time. Step 4 refuses an action the passport was never granted, at action time.',
     'Expected decision: ACTION_NOT_PERMITTED. The agent was never granted MAKE_PURCHASE.',
     `Actual decision: ${purchaseDecision.reason}. ${purchaseDecision.explanation}`,

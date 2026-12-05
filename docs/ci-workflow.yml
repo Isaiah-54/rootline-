@@ -1,0 +1,53 @@
+# ROOTLINE CI workflow — DO NOT push this file under .github/workflows/ from the
+# agent environment: the GitHub App used for pushes lacks the Workflows
+# permission, and any push containing .github/workflows/* returns 403.
+# Isaiah pastes this file himself in the GitHub web UI:
+#
+# 1. Open https://github.com/Isaiah-54/rootline-/actions/new
+#    (or repo > Actions > New workflow > "set up a workflow yourself").
+# 2. Name the file .github/workflows/ci.yml.
+# 3. Paste the whole file below the comment block (from "name: CI" to the end).
+# 4. Commit directly to main with the message "CI: test and build on every push".
+#
+# What it runs, on every push and every pull request to main:
+#   npm ci, npm run build (tsc), npm test (vitest), npm run build:frontend.
+# Node 24, same as the build machine. No secrets are needed: the suite
+# runs against stubbed clients and the public testnet endpoints; the live
+# HTTP tests read public data only.
+#
+# After the first run, the Actions tab shows a green check or a red cross
+# on every push. A red push means the tests or the build broke — do not
+# merge or deploy from it until it is green again.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build the product frontend
+        run: npm run build:frontend

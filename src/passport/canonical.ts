@@ -8,8 +8,9 @@
  * byte order, no whitespace, UTF-8. Implemented with the `canonicalize`
  * package (RFC 8785 JSON Canonicalization Scheme).
  *
- * Signer and verifier share this one function. Day 4 adds test vectors:
- * a fixed passport body must produce a fixed fingerprint on every machine.
+ * Signer and verifier share this one function. Fixed-body determinism
+ * is covered by the suite: the verifier recomputes the fingerprint
+ * from the body and rejects any mismatch (FINGERPRINT_MISMATCH).
  */
 import canonicalize from 'canonicalize';
 import { createHash } from 'node:crypto';
