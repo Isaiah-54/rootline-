@@ -43,7 +43,7 @@ describe('Live flow page', () => {
   test('partial carries all six steps in order', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/flow.html'), 'utf8');
     const steps = [
-      'Step 1: Human verified',
+      'Step 1: Human root',
       'Step 2: Agents registered',
       'Step 3: Passports anchored',
       'Step 4: Verify allow and deny',
