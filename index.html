@@ -3608,6 +3608,23 @@
           return p;
         }
 
+        // Find the saved parent record for a delegated child, from the
+        // saved run state: the parent key is what signs the anchor
+        // authorization, and the parent record is what names it. Matches
+        // the child's saved parent token number, falling back to its
+        // saved parent passport id. Returns null when the parent key is
+        // not saved in this browser (then no authorization can be signed).
+        function findDelegateParentRecord(child) {
+          var parents = delegateParentRecords(loadRunState());
+          for (var i = 0; i < parents.length; i++) {
+            if (parents[i].tokenNumber === child.parentTokenNumber) return parents[i];
+          }
+          for (var j = 0; j < parents.length; j++) {
+            if (child.parentPassportId && parents[j].passportId === child.parentPassportId) return parents[j];
+          }
+          return null;
+        }
+
         // Strict ISO-8601 UTC parse, mirroring src/passport/dates.ts:
         // only YYYY-MM-DDTHH:MM:SS[.fraction]Z parses, and impossible
         // calendar dates are rejected by the round trip check.
@@ -4052,6 +4069,13 @@
         // still unfinalised; this page polls GET until it finalises.
         // Only a finalised anchor is labelled done. Any failure leaves
         // the anchor pending with the exact payload shown, never faked.
+        // The POST carries the full child passport plus a signed anchor
+        // authorization: the parent agent key signs the canonical
+        // rootline/anchor-auth/1 message (passportFingerprint,
+        // passportId, a fresh nonce, a 5 minute expiry inside the
+        // endpoint's 600 second TTL), so the facilitator only anchors
+        // passports their issuer asked to anchor. A retry signs a fresh
+        // authorization; a replayed nonce is rejected by the endpoint.
         function anchorPayloadText(fingerprint, passportId) {
           return JSON.stringify({ type: 'rootline/passport/1', passportId: passportId, passportFingerprint: fingerprint });
         }
@@ -4075,10 +4099,39 @@
         }
         function requestAnchor(child, step) {
           step.set('', 'asking the facilitator…');
-          return fetch(DELEGATE_ANCHOR_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fingerprint: child.fingerprint, passportId: child.passportId })
+          var parentRec = findDelegateParentRecord(child);
+          if (!parentRec || !parentRec.seedHex) {
+            step.failed();
+            delegateLine('Anchor pending: the parent agent key for this child is not saved in this browser, so the anchor authorization cannot be signed. Nothing is marked anchored.', false);
+            showAnchorPending(child);
+            return Promise.resolve(null);
+          }
+          var passport = {};
+          Object.keys(child.body).forEach(function (k) { passport[k] = child.body[k]; });
+          passport.passportId = child.passportId;
+          passport.fingerprint = child.fingerprint;
+          passport.signature = child.signature;
+          var nonce = RL.bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+          var expiry = new Date(Date.now() + 300000).toISOString();
+          var message = {
+            type: 'rootline/anchor-auth/1',
+            passportFingerprint: child.fingerprint,
+            passportId: child.passportId,
+            nonce: nonce,
+            expiry: expiry
+          };
+          return RL.ed25519Sign(hexToBytes(parentRec.seedHex), RL.utf8Encode(RL.canonicalText(message))).then(function (sigBytes) {
+            var authorization = {
+              publicKey: parentRec.body.agentPublicKey,
+              signature: RL.bytesToHex(sigBytes),
+              nonce: nonce,
+              expiry: expiry
+            };
+            return fetch(DELEGATE_ANCHOR_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fingerprint: child.fingerprint, passportId: child.passportId, passport: passport, authorization: authorization })
+            });
           }).then(function (res) {
             return res.text().then(function (text) {
               var body = null;
@@ -4114,7 +4167,7 @@
             return null;
           }).catch(function (err) {
             step.failed();
-            delegateLine('Anchor pending: the anchor request did not reach the facilitator endpoint. ' + (err && err.message ? err.message : String(err)) + '. Nothing is marked anchored.', false);
+            delegateLine('Anchor pending: the anchor request failed. ' + (err && err.message ? err.message : String(err)) + '. Nothing is marked anchored.', false);
             showAnchorPending(child);
             return null;
           });

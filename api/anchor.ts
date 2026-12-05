@@ -1,7 +1,35 @@
 /**
  * Anchor endpoint: POST /api/anchor with
- * {fingerprint, passportId} (passportId is "rl_" + the first 16 hex of
- * the fingerprint, per src/passport/canonical.ts).
+ * {fingerprint, passportId, passport, authorization} sends a
+ * RegisterData anchor from the facilitator account (passportId is
+ * "rl_" + the first 16 hex of the fingerprint, per
+ * src/passport/canonical.ts).
+ *
+ * Endpoint protection (this file's whole reason to exist beyond the
+ * send): the endpoint spends the facilitator's real CCD, so it does
+ * not trust a bare fingerprint.
+ *   - Auth: the caller presents the full passport and a signed
+ *     authorization (src/verifier/anchor-auth.ts) over the canonical
+ *     message {type: 'rootline/anchor-auth/1', passportFingerprint,
+ *     passportId, nonce, expiry}. The passport must be genuine — its
+ *     fingerprint recomputes from its body and its signature verifies
+ *     against the key it names as its signer — and the authorization
+ *     must be signed by that same issuer key, be live (600s TTL),
+ *     and carry a nonce this process has not seen. Malformed input is
+ *     400, a bad signature or a replayed authorization is 401.
+ *   - Duplicate check: the facilitator's account transactions are
+ *     scanned (RegistryClient.hasAnchor) before sending; an already
+ *     anchored fingerprint answers 409 ALREADY_ANCHORED and is never
+ *     sent twice. A proxy read that fails fails closed with 502.
+ *   - Kill switch: env ROOTLINE_ANCHOR_DISABLED exactly '1' answers
+ *     503 ANCHOR_DISABLED for every POST. GET health reports it.
+ *   - Daily facilitator spend cap: the facilitator's spend in the
+ *     current UTC day is read from the wallet proxy
+ *     (api/spend-cap.ts); when spent-today plus a conservative 6 CCD
+ *     estimate for one anchor would pass the cap (env
+ *     ROOTLINE_FACILITATOR_DAILY_CAP_CCD, default 25 CCD), the POST
+ *     answers 429 SPEND_CAP_REACHED. A proxy read that fails fails
+ *     closed with 502.
  *
  * The facilitator account sends ONE RegisterData transaction carrying
  * the anchor payload
@@ -42,9 +70,11 @@
  * key's public key, or nothing is signed. The private key is never
  * logged, never returned, and never put in an error message.
  *
- * Fail closed throughout: malformed input is 400, an unconfigured
- * endpoint is 503, a send that cannot complete is 502. No transaction
- * hash is ever invented.
+ * Fail closed throughout: malformed input is 400, a bad signature or
+ * a replayed authorization is 401, an already-anchored fingerprint is
+ * 409, a reached daily cap is 429, an unreadable chain read is 502, a
+ * disabled or unconfigured endpoint is 503. No transaction hash is
+ * ever invented.
  *
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/anchor, same as api/verify-authority.ts.
@@ -62,7 +92,25 @@ import {
   TransactionHash,
 } from '@concordium/web-sdk';
 import { ConcordiumGRPCNodeClient, credentials } from '@concordium/web-sdk/nodejs';
-import { parseAnchorPayload, REGISTER_DATA_MAX_BYTES } from '../src/registry/client.js';
+import {
+  parseAnchorPayload,
+  REGISTER_DATA_MAX_BYTES,
+  RegistryClient,
+} from '../src/registry/client.js';
+import { fingerprint, passportBody } from '../src/passport/canonical.js';
+import { verifyPassportSignature } from '../src/engine/verify.js';
+import type { Passport } from '../src/passport/types.js';
+import {
+  checkAnchorAuthorizationShape,
+  verifyAnchorAuthorization,
+  type AnchorAuthorization,
+} from '../src/verifier/anchor-auth.js';
+import { passportSchema } from '../src/verifier/mcp.js';
+import {
+  dailyCapMicroCcdFromEnv,
+  fetchTodaysSpendMicroCcd,
+  spendDisabled,
+} from './spend-cap.js';
 import type {
   PublicVerifierRequest,
   PublicVerifierResponse,
@@ -73,6 +121,20 @@ export const ANCHOR_GRPC_HOST = 'grpc.testnet.concordium.com';
 export const ANCHOR_GRPC_PORT = 20000;
 /** Hard fee cap for one anchor, in microCCD (10 CCD). */
 export const ANCHOR_MAX_FEE_MICRO_CCD = 10_000_000n;
+/** Kill switch env var: exactly '1' disables POST /api/anchor. */
+export const ANCHOR_DISABLED_ENV = 'ROOTLINE_ANCHOR_DISABLED';
+/** Daily facilitator spend cap env var, in CCD. */
+export const ANCHOR_DAILY_CAP_ENV = 'ROOTLINE_FACILITATOR_DAILY_CAP_CCD';
+/** Daily facilitator spend cap when the env var is unset, in microCCD (25 CCD). */
+export const ANCHOR_DEFAULT_DAILY_CAP_MICRO_CCD = 25_000_000n;
+/**
+ * Conservative fee estimate for one anchor, in microCCD (6 CCD).
+ * Observed anchors cost ~5.16-5.22 CCD; the cap check uses this
+ * estimate so a send is refused before it can push the day over the
+ * cap, and the live sender still enforces the 10 CCD hard cap per
+ * send. Deliberately above the observed range, below the hard cap.
+ */
+export const ANCHOR_ESTIMATED_FEE_MICRO_CCD = 6_000_000n;
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 const PASSPORT_ID_RE = /^rl_[0-9a-f]{16}$/i;
@@ -320,15 +382,172 @@ export interface AnchorHandlerDeps {
    * the POST path so a missing config never breaks a GET.
    */
   getSender?: () => AnchorSender | null;
+  /**
+   * Registry client for the duplicate check. Defaults to a live
+   * RegistryClient (its constructor never connects). The client is
+   * asked hasAnchor(fingerprint, facilitatorAddress): the sender
+   * argument is what makes the wallet-proxy scan look at the
+   * facilitator's transactions.
+   */
+  getRegistryClient?: () => AnchorRegistryClient;
+  /**
+   * Today's facilitator spend reader. Defaults to
+   * fetchTodaysSpendMicroCcd from api/spend-cap.ts.
+   */
+  fetchSpend?: AnchorSpendReader;
+  /**
+   * Authorization nonces already spent by this process. Defaults to
+   * a fresh set per handler; a restart clears it, but a replayed
+   * authorization can only re-anchor a passport that is already
+   * anchored — the duplicate check answers 409 from chain state —
+   * so the durable harm of a cross-restart replay is nil (see
+   * src/verifier/anchor-auth.ts).
+   */
+  usedAnchorNonces?: Set<string>;
+  /**
+   * Environment to read the kill switch, the daily cap and the
+   * anchor config from. Defaults to process.env; tests pass a
+   * literal object.
+   */
+  env?: NodeJS.ProcessEnv;
+}
+
+/** The chain-reading surface the handler needs from a registry client. */
+export interface AnchorRegistryClient {
+  /** True when a finalised anchor exists for the fingerprint from this sender. */
+  hasAnchor(fingerprint: string, sender?: string): Promise<boolean>;
+}
+
+/** Today's facilitator spend, as fetchTodaysSpendMicroCcd returns it. */
+export type AnchorSpendReader = (facilitatorAddress: string) => Promise<{
+  spentMicroCcd: bigint;
+  pageFullToday: boolean;
+}>;
+
+/**
+ * An error that maps directly onto an HTTP answer: status + error
+ * code + explanation. Thrown by validateAnchorAuth below.
+ */
+export class AnchorRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, explanation: string) {
+    super(explanation);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/**
+ * Validate the presented passport and its anchor authorization for a
+ * fingerprint + passportId pair that validateAnchorInput already
+ * accepted. Throws AnchorRequestError, never a bare Error:
+ *
+ *   400 INVALID_INPUT        passport is not a valid Authority Passport.
+ *   400 INVALID_PASSPORT     passport does not name the requested
+ *                            fingerprint/passportId, or its fingerprint
+ *                            does not recompute from its body (tampered).
+ *   401 INVALID_SIGNATURE    passport signature does not verify against
+ *                            the key the passport names as its signer.
+ *   400 INVALID_AUTHORIZATION authorization missing, malformed, or
+ *                            expired (shape/expiry check).
+ *   401 INVALID_AUTHORIZATION authorization signature does not verify
+ *                            against the passport's issuer key.
+ *
+ * The issuer key is passport.signature.publicKey: for a child passport
+ * that is the parent agent key, for the root passport the human root
+ * key. The passport signature check reuses the engine's exact logic
+ * (verifyPassportSignature in src/engine/verify.ts, step 4c).
+ */
+export function validateAnchorAuth(
+  input: { fingerprint: string; passportId: string },
+  body: unknown,
+): { passport: Passport; issuerKey: string; authorization: AnchorAuthorization } {
+  const raw = body as { passport?: unknown; authorization?: unknown };
+  const parsed = passportSchema.safeParse(raw.passport);
+  if (!parsed.success) {
+    const detail = parsed.error.issues
+      .slice(0, 3)
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new AnchorRequestError(
+      400,
+      'INVALID_INPUT',
+      `passport is not a valid Authority Passport (${detail}).`,
+    );
+  }
+  const passport = parsed.data as unknown as Passport;
+  if (
+    passport.fingerprint.toLowerCase() !== input.fingerprint ||
+    passport.passportId.toLowerCase() !== input.passportId
+  ) {
+    throw new AnchorRequestError(
+      400,
+      'INVALID_PASSPORT',
+      'passport fingerprint and passportId must match the requested fingerprint and passportId.',
+    );
+  }
+  let recomputed: string;
+  try {
+    recomputed = fingerprint(passportBody(passport));
+  } catch {
+    throw new AnchorRequestError(
+      400,
+      'INVALID_PASSPORT',
+      'passport body cannot be canonicalised; the passport cannot be verified.',
+    );
+  }
+  if (recomputed !== passport.fingerprint) {
+    throw new AnchorRequestError(
+      400,
+      'INVALID_PASSPORT',
+      'passport fingerprint does not match its contents; the passport was tampered with.',
+    );
+  }
+  const issuerKey = passport.signature.publicKey;
+  if (!verifyPassportSignature(passport, issuerKey)) {
+    throw new AnchorRequestError(
+      401,
+      'INVALID_SIGNATURE',
+      'passport signature does not verify against the key the passport names as its signer; the passport is not genuine.',
+    );
+  }
+  const authorization = raw.authorization as AnchorAuthorization;
+  const shapeError = checkAnchorAuthorizationShape(
+    authorization,
+    new Date().toISOString(),
+  );
+  if (shapeError !== null) {
+    throw new AnchorRequestError(
+      400,
+      'INVALID_AUTHORIZATION',
+      `Anchor authorization rejected: ${shapeError}.`,
+    );
+  }
+  const authInput = {
+    passportFingerprint: input.fingerprint,
+    passportId: input.passportId,
+    nonce: authorization.nonce,
+    expiry: authorization.expiry,
+  };
+  if (!verifyAnchorAuthorization(authInput, authorization, issuerKey)) {
+    throw new AnchorRequestError(
+      401,
+      'INVALID_AUTHORIZATION',
+      'Anchor authorization signature does not verify against the passport issuer key. Only the issuer can authorise an anchor.',
+    );
+  }
+  return { passport, issuerKey, authorization };
 }
 
 export function createAnchorHandler(
   deps: AnchorHandlerDeps = {},
 ): (req: PublicVerifierRequest, res: PublicVerifierResponse) => Promise<void> {
+  const env = deps.env ?? process.env;
   const getSender =
     deps.getSender ??
     ((): AnchorSender | null => {
-      const config = anchorConfigFromEnv(process.env);
+      const config = anchorConfigFromEnv(env);
       if (!config) return null;
       try {
         return createGrpcAnchorSender(config);
@@ -339,6 +558,12 @@ export function createAnchorHandler(
         return null;
       }
     });
+  const getRegistryClient =
+    deps.getRegistryClient ?? ((): AnchorRegistryClient => new RegistryClient());
+  const fetchSpend =
+    deps.fetchSpend ??
+    ((address: string) => fetchTodaysSpendMicroCcd(address));
+  const usedNonces = deps.usedAnchorNonces ?? new Set<string>();
   return async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -357,8 +582,9 @@ export function createAnchorHandler(
           status: 'ok',
           network: 'concordium-testnet',
           sender: 'facilitator',
-          anchorConfigured: anchorConfigFromEnv(process.env, true) !== null,
-          post: 'POST /api/anchor with {fingerprint, passportId} to send one RegisterData anchor from the facilitator account. The answer carries the real transaction hash and finalised false; poll GET /api/anchor?txHash=<hash> until finalised is true. Nothing is labelled anchored before finalisation.',
+          anchorConfigured: anchorConfigFromEnv(env, true) !== null,
+          disabled: spendDisabled(env, ANCHOR_DISABLED_ENV),
+          post: 'POST /api/anchor with {fingerprint, passportId, passport, authorization} to send one RegisterData anchor from the facilitator account. The passport must be a genuine Authority Passport whose signature verifies against its issuer key, and authorization must be that issuer key\'s signature over the canonical rootline/anchor-auth/1 message (passportFingerprint, passportId, nonce, expiry inside 600s). An already-anchored fingerprint answers 409 ALREADY_ANCHORED; the facilitator daily spend cap (ROOTLINE_FACILITATOR_DAILY_CAP_CCD, default 25 CCD) answers 429 SPEND_CAP_REACHED when reached; ROOTLINE_ANCHOR_DISABLED=1 answers 503 ANCHOR_DISABLED. The answer carries the real transaction hash and finalised false; poll GET /api/anchor?txHash=<hash> until finalised is true. Nothing is labelled anchored before finalisation.',
         });
         return;
       }
@@ -407,6 +633,17 @@ export function createAnchorHandler(
       return;
     }
 
+    // Kill switch: the operator disables the endpoint outright, before
+    // any validation. GET status reads are unaffected (they spend nothing).
+    if (spendDisabled(env, ANCHOR_DISABLED_ENV)) {
+      res.status(503).json({
+        error: 'ANCHOR_DISABLED',
+        explanation:
+          'Anchoring is disabled on this host (ROOTLINE_ANCHOR_DISABLED=1). No anchor was sent.',
+      });
+      return;
+    }
+
     let input: { fingerprint: string; passportId: string };
     try {
       input = validateAnchorInput(req.body);
@@ -418,6 +655,32 @@ export function createAnchorHandler(
       return;
     }
 
+    // Passport genuineness + signed authorization, both bound to the
+    // passport's issuer key. 400 for a malformed body, 401 for a bad
+    // signature; nothing below runs for an unauthenticated caller.
+    let authorization: AnchorAuthorization;
+    try {
+      ({ authorization } = validateAnchorAuth(input, req.body));
+    } catch (error) {
+      if (error instanceof AnchorRequestError) {
+        res.status(error.status).json({
+          error: error.code,
+          explanation: error.message,
+        });
+        return;
+      }
+      throw error;
+    }
+
+    const config = anchorConfigFromEnv(env, true);
+    if (!config) {
+      res.status(503).json({
+        error: 'ANCHOR_NOT_CONFIGURED',
+        explanation:
+          'No facilitator account is configured on this host, so no anchor was sent. Nothing was marked anchored.',
+      });
+      return;
+    }
     const sender = getSender();
     if (!sender) {
       res.status(503).json({
@@ -428,6 +691,80 @@ export function createAnchorHandler(
       return;
     }
 
+    // Duplicate check, before any spend: an already-anchored
+    // fingerprint is never sent twice. A proxy read that fails fails
+    // closed — a duplicate check that cannot be read is not a check.
+    let alreadyAnchored: boolean;
+    try {
+      alreadyAnchored = await getRegistryClient().hasAnchor(
+        input.fingerprint,
+        config.facilitatorAddress,
+      );
+    } catch (error) {
+      console.error(
+        `[rootline-anchor] duplicate check failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      res.status(502).json({
+        error: 'REGISTRY_UNAVAILABLE',
+        explanation:
+          'The anchor duplicate check could not be read from the wallet proxy. Failing closed; no anchor was sent.',
+      });
+      return;
+    }
+    if (alreadyAnchored) {
+      res.status(409).json({
+        error: 'ALREADY_ANCHORED',
+        explanation: `Passport ${input.passportId} is already anchored from the facilitator account. No second anchor was sent.`,
+      });
+      return;
+    }
+
+    // Replay check AFTER the duplicate check on purpose: a retry after
+    // a lost response gets the accurate 409 above instead of a
+    // confusing replay error, and a fresh authorization always works.
+    if (usedNonces.has(authorization.nonce)) {
+      res.status(401).json({
+        error: 'REPLAYED_AUTHORIZATION',
+        explanation: `Anchor authorization nonce ${authorization.nonce} has already been used. Sign a fresh authorization to anchor.`,
+      });
+      return;
+    }
+
+    // Daily facilitator spend cap, read off the chain (wallet proxy).
+    // A proxy read that fails fails closed.
+    const capMicroCcd =
+      dailyCapMicroCcdFromEnv(env, ANCHOR_DAILY_CAP_ENV) ??
+      ANCHOR_DEFAULT_DAILY_CAP_MICRO_CCD;
+    let spent: { spentMicroCcd: bigint; pageFullToday: boolean };
+    try {
+      spent = await fetchSpend(config.facilitatorAddress);
+    } catch (error) {
+      console.error(
+        `[rootline-anchor] facilitator spend read failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      res.status(502).json({
+        error: 'REGISTRY_UNAVAILABLE',
+        explanation:
+          'The facilitator spend today could not be read from the wallet proxy. Failing closed; no anchor was sent.',
+      });
+      return;
+    }
+    if (
+      spent.pageFullToday ||
+      spent.spentMicroCcd + ANCHOR_ESTIMATED_FEE_MICRO_CCD > capMicroCcd
+    ) {
+      res.status(429).json({
+        error: 'SPEND_CAP_REACHED',
+        explanation:
+          `The facilitator has spent ${(Number(spent.spentMicroCcd) / 1e6).toFixed(6)} CCD today against a ${(Number(capMicroCcd) / 1e6).toFixed(2)} CCD daily cap; one more anchor (~${(Number(ANCHOR_ESTIMATED_FEE_MICRO_CCD) / 1e6).toFixed(1)} CCD estimated) would pass it. No anchor was sent.`,
+      });
+      return;
+    }
+
+    // Reserve the nonce before sending so a concurrent retry with the
+    // same authorization cannot double-send; released if the send
+    // fails, so the caller can retry with the same authorization.
+    usedNonces.add(authorization.nonce);
     try {
       const { txHash, feeMicroCcd } = await sender.sendAnchor(input);
       res.status(200).json({
@@ -443,6 +780,7 @@ export function createAnchorHandler(
           'The RegisterData anchor was submitted from the facilitator account. It is NOT finalised yet. Poll GET /api/anchor?txHash=<hash> until finalised is true; only then is the anchor done.',
       });
     } catch (error) {
+      usedNonces.delete(authorization.nonce);
       console.error(
         `[rootline-anchor] anchor send failed: ${error instanceof Error ? error.message : String(error)}`,
       );

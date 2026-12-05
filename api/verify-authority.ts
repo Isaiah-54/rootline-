@@ -156,6 +156,55 @@ export async function verifyChainAgainstRegistry(
   );
 }
 
+/**
+ * Build the merchant verify function for the paid dataset service
+ * (scripts/run-dataset-service.ts): the same real chain verifier as
+ * the public endpoint, wrapped so it fails closed on the two inputs
+ * the merchant cannot vouch for. Passports absent (or an empty chain)
+ * is a DENY, never an ALLOW and never a call into the engine with no
+ * chain to check — verifyChainAgainstRegistry needs the chain to find
+ * the root principal. A registry that cannot be reached is a DENY
+ * with REGISTRY_UNAVAILABLE, never a guessed decision. The service
+ * passes the caller's passports through as the 4th argument of its
+ * injected verify; this wrapper is what the runner injects.
+ */
+export function createRegistryVerify(
+  client: PublicVerifierClient,
+): (
+  agent: TokenAddress,
+  action: string,
+  amountCcd?: number,
+  passports?: Passport[],
+) => Promise<VerifyDecision> {
+  return async (agent, action, amountCcd, passports) => {
+    if (!passports || passports.length === 0) {
+      return {
+        decision: 'DENY',
+        reason: 'CHAIN_BROKEN',
+        explanation:
+          'No passports were supplied, so the authority chain cannot be verified. Failing closed.',
+        chain: [],
+        rootPrincipal: '',
+        revocationDataAsOf: new Date().toISOString(),
+      };
+    }
+    try {
+      return await verifyChainAgainstRegistry(client, agent, action, amountCcd, passports);
+    } catch (error) {
+      return {
+        decision: 'DENY',
+        reason: 'REGISTRY_UNAVAILABLE',
+        explanation: `The registry could not be reached while gathering chain facts: ${
+          error instanceof Error ? error.message : String(error)
+        }. Failing closed.`,
+        chain: [],
+        rootPrincipal: passports[passports.length - 1]!.rootPrincipal,
+        revocationDataAsOf: new Date().toISOString(),
+      };
+    }
+  };
+}
+
 /** Minimal request/response shape of a Vercel serverless function. */
 export interface PublicVerifierRequest {
   method?: string;

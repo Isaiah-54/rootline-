@@ -24,9 +24,15 @@
  *   so the amount is never a silent fallback. The requirements carry
  *   maxTimeoutSeconds 600; the resource description and mimeType live in
  *   the PaymentRequired resource field, as the x402 v2 types require.
- * - GET /dataset/:id returns dataset metadata only for requests recorded
- *   as paid, in an in-memory map. Nothing is ever marked paid without a
- *   successful facilitator settle (see below).
+ * - GET /dataset/:id is pay-per-access. A GET with no x-payment header
+ *   always gets a 402, even when a paid receipt for that dataset exists.
+ *   A GET with a header verifies + settles a FRESH payment through the
+ *   facilitator and serves the metadata in that same response; the
+ *   in-memory receipt log (paidRequests, keyed `${payer}:${datasetId}`)
+ *   is never consulted to serve a response, so one payment can never
+ *   unlock a dataset for anyone else. See the GET handler comment for
+ *   why re-presenting a settled payload cannot identify a returning
+ *   payer (the facilitator's nonce preflight rejects spent payloads).
  *
  * NOT LIVE (no payment can complete yet):
  * - The facilitator. Wiring follows the @x402/concordium README "3.
@@ -58,6 +64,7 @@
  * ---------------------------------------------------------------------------
  */
 import express, { type Express, type Request, type Response } from 'express';
+import { z } from 'zod';
 import {
   CONCORDIUM_TESTNET_CAIP2,
   getConcordiumGrpcUrl,
@@ -67,7 +74,8 @@ import {
 import { ExactConcordiumScheme as ServerScheme } from '@x402/concordium/exact/server';
 import { ExactConcordiumScheme as FacilitatorScheme } from '@x402/concordium/exact/facilitator';
 import type { PaymentPayload, PaymentRequirements } from '@x402/core/types';
-import type { TokenAddress, VerifyDecision } from '../passport/types.js';
+import { passportSchema } from '../verifier/mcp.js';
+import type { Passport, TokenAddress, VerifyDecision } from '../passport/types.js';
 
 /** Price of one dataset request: 1 test CCD, in microCCD (CCD has 6 decimals). */
 export const DATASET_PRICE_CCD = 1;
@@ -75,7 +83,46 @@ export const DATASET_PRICE_MICROCCD = '1000000';
 export const DATASET_NETWORK = CONCORDIUM_TESTNET_CAIP2;
 
 export interface DatasetServiceDeps {
-  verify: (agent: TokenAddress, action: string, amountCcd?: number) => Promise<VerifyDecision>;
+  /**
+   * Authority check for the requesting agent. The 4th parameter carries
+   * the passport chain the caller supplied with POST /dataset/request
+   * (leaf first, root last); it is undefined when the caller supplied
+   * none. Existing injected verify functions that ignore it keep working:
+   * the parameter is optional and the service never requires it — a
+   * verifier that needs passports (the real chain verifier) fails closed
+   * on its own when they are absent.
+   */
+  verify: (
+    agent: TokenAddress,
+    action: string,
+    amountCcd?: number,
+    passports?: Passport[],
+  ) => Promise<VerifyDecision>;
+}
+
+/**
+ * The facilitator surface the dataset service needs: verify + settle.
+ * The real @x402/concordium ExactConcordiumScheme satisfies this
+ * structurally (VerifyResponse/SettleResponse carry isValid/success,
+ * transaction and payer). Tests inject a stub through
+ * DatasetServiceOptions.facilitator; production builds the real one
+ * from the CCD_FACILITATOR_* environment.
+ */
+export interface DatasetFacilitator {
+  verify(
+    payload: PaymentPayload,
+    requirements: PaymentRequirements,
+  ): Promise<{ isValid: boolean; invalidReason?: string; payer?: string }>;
+  settle(
+    payload: PaymentPayload,
+    requirements: PaymentRequirements,
+  ): Promise<{ success: boolean; transaction: string; payer?: string }>;
+  /**
+   * Optional fee-payer metadata for the /supported enrichment (the
+   * real scheme's getExtra). Absent on test stubs; requirements are
+   * still valid without the enrichment.
+   */
+  getExtra?(network: string): Record<string, unknown> | undefined;
 }
 
 export interface DatasetMetadata {
@@ -91,6 +138,13 @@ export interface DatasetServiceOptions {
   payTo?: string;
   /** Demo catalogue. Defaults to two read-only datasets. */
   datasets?: DatasetMetadata[];
+  /**
+   * Facilitator override. Production leaves this unset and the service
+   * builds the real facilitator from CCD_FACILITATOR_* env vars; tests
+   * inject a stub here so the pay-per-access flow can be exercised
+   * without a live chain or a real payment.
+   */
+  facilitator?: DatasetFacilitator;
 }
 
 export interface PaidDatasetRequest {
@@ -100,8 +154,24 @@ export interface PaidDatasetRequest {
 }
 
 export interface DatasetServiceApp extends Express {
-  /** Requests recorded as paid, keyed by dataset id. Only a real facilitator settle adds an entry. */
+  /**
+   * Receipt log of settled dataset payments, keyed by
+   * `${payer}:${datasetId}` (see paidReceiptKey). RECEIPT LOG ONLY: a
+   * GET never serves from this map — every paid response follows a
+   * fresh verify+settle in the same request. Only a real facilitator
+   * settle adds an entry.
+   */
   paidRequests: Map<string, PaidDatasetRequest>;
+}
+
+/**
+ * Receipt key: payer + dataset id. A payment for a dataset is recorded
+ * under the account that paid for it, never under the dataset alone —
+ * keying by dataset id only was the old hole: one payment unlocked the
+ * dataset for every later requester.
+ */
+export function paidReceiptKey(payer: string, datasetId: string): string {
+  return `${payer}:${datasetId}`;
 }
 
 const DEFAULT_DATASETS: DatasetMetadata[] = [
@@ -189,7 +259,9 @@ export function createDatasetService(
   const datasets = options?.datasets ?? DEFAULT_DATASETS;
   const paidRequests = new Map<string, PaidDatasetRequest>();
   const serverScheme = new ServerScheme();
-  const facilitator = buildFacilitator();
+  // An injected facilitator (tests) wins; otherwise build the real one
+  // from the environment, or null when no facilitator account is set.
+  const facilitator: DatasetFacilitator | null = options?.facilitator ?? buildFacilitator();
 
   const app = express() as DatasetServiceApp;
   app.paidRequests = paidRequests;
@@ -216,7 +288,7 @@ export function createDatasetService(
       maxTimeoutSeconds: 600,
       extra: { ...(price.extra ?? {}) },
     };
-    if (facilitator) {
+    if (facilitator?.getExtra) {
       try {
         requirements = await serverScheme.enhancePaymentRequirements(
           requirements,
@@ -257,13 +329,37 @@ export function createDatasetService(
   }
 
   app.post('/dataset/request', async (req: Request, res: Response) => {
-    const body = req.body as { agent?: unknown; action?: unknown; datasetId?: unknown };
+    const body = req.body as {
+      agent?: unknown;
+      action?: unknown;
+      datasetId?: unknown;
+      passports?: unknown;
+    };
     if (!isTokenAddress(body?.agent) || typeof body?.action !== 'string' || body.action.length === 0) {
       res.status(400).json({
         error: 'INVALID_INPUT',
-        explanation: 'Body must be {agent: TokenAddress, action: string, datasetId?: string}.',
+        explanation: 'Body must be {agent: TokenAddress, action: string, datasetId?: string, passports?: Passport[]}.',
       });
       return;
+    }
+    // The passport chain is optional in the body, but when present it
+    // must be a non-empty array of well-formed passports (leaf first,
+    // root last), validated against the canonical passport schema. A
+    // malformed chain is a 400, never something the verifier has to
+    // guess at. The chain is passed through to the injected verify
+    // function as its 4th argument; verifiers that do not need it
+    // ignore it, and the real chain verifier fails closed without it.
+    let passports: Passport[] | undefined;
+    if (body.passports !== undefined) {
+      const parsed = z.array(passportSchema).min(1).safeParse(body.passports);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'INVALID_INPUT',
+          explanation: 'passports, when supplied, must be a non-empty array of well-formed Authority Passports (leaf first, root last).',
+        });
+        return;
+      }
+      passports = parsed.data as Passport[];
     }
     const datasetId = typeof body.datasetId === 'string' ? body.datasetId : DEFAULT_DATASETS[0].id;
     if (!datasets.some((d) => d.id === datasetId)) {
@@ -279,7 +375,7 @@ export function createDatasetService(
       // spend limit is below the price is denied here, before any 402
       // is issued, and a verify call with no amount can no longer slip
       // a purchase past the limit.
-      decision = await deps.verify(body.agent, body.action, DATASET_PRICE_CCD);
+      decision = await deps.verify(body.agent, body.action, DATASET_PRICE_CCD, passports);
     } catch (error) {
       console.error(`[rootline-x402] verify failed: ${error instanceof Error ? error.message : String(error)}`);
       res.status(502).json({ error: 'VERIFIER_UNAVAILABLE', explanation: 'The authority verifier could not be reached.' });
@@ -319,12 +415,35 @@ export function createDatasetService(
       return;
     }
 
-    const paid = paidRequests.get(dataset.id);
-    if (paid) {
-      res.status(200).json({ ...dataset, paid: true, txHash: paid.txHash, paidAt: paid.paidAt });
-      return;
-    }
-
+    // PAY-PER-ACCESS. The receipt log (paidRequests) is NEVER consulted
+    // to serve a response: a GET with no x-payment header always gets a
+    // 402, even when a settled receipt for this dataset exists, and a
+    // GET with a header must verify + settle a FRESH payment in this
+    // same request before anything is served. The old code served paid
+    // content to anyone merely because a receipt existed for the
+    // dataset id — one payment unlocked the dataset for everyone.
+    //
+    // Why not "pay once, re-present the payload to prove you paid"?
+    // The payer IS identifiable at settle time: facilitator.verify()
+    // returns payer = tx.header.sender, and settle() returns it too.
+    // But a RETURNING payer cannot be re-identified through the
+    // facilitator: verify() runs a nonce preflight
+    // (preflightLikelyToSucceed in @x402/concordium's exact
+    // facilitator) requiring tx.header.nonce to equal the sender's
+    // CURRENT on-chain nonce, so re-verifying an already-settled
+    // payload fails with preflight_nonce_mismatch — the SDK's own
+    // verify cannot vouch for a spent payload. The sender address is
+    // also readable unsigned from
+    // payload.payload.signedTransaction.header.sender, but trusting
+    // that field without re-verifying the sender signature would let
+    // anyone forge a payload claiming to be a prior payer — the same
+    // hole in a new shape. Re-verifying the signature by hand would
+    // duplicate half the facilitator's verify (plus a separate chain
+    // read for the sender's account keys) inside the merchant, which
+    // this codebase deliberately avoids: there is no second verifier.
+    // So the honest semantics are pay-per-access: every served GET
+    // follows a fresh settle, each access costs 1 test CCD, and the
+    // receipt log is an audit trail, not an access list.
     const header = req.header('x-payment') ?? req.header('payment-signature');
     if (!header) {
       await paymentRequired(res, dataset.id);
@@ -366,12 +485,17 @@ export function createDatasetService(
         await paymentRequired(res, dataset.id, 'Payment settlement failed: no transaction was finalised.');
         return;
       }
-      paidRequests.set(dataset.id, {
+      // Payer identification: the facilitator's settle response names
+      // the payer (the sender of the settled transaction); fall back
+      // to the verify result, and to 'unknown' only when the
+      // facilitator reports no payer at all.
+      const payer = settleResult.payer ?? verifyResult.payer ?? 'unknown';
+      paidRequests.set(paidReceiptKey(payer, dataset.id), {
         txHash,
         paidAt: new Date().toISOString(),
-        payer: verifyResult.payer,
+        payer,
       });
-      res.status(200).json({ ...dataset, paid: true, txHash });
+      res.status(200).json({ ...dataset, paid: true, txHash, payer });
     } catch (error) {
       console.error(`[rootline-x402] payment failed: ${error instanceof Error ? error.message : String(error)}`);
       await paymentRequired(res, dataset.id, 'Payment verification or settlement failed; nothing was marked paid.');

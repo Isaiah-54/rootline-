@@ -170,6 +170,26 @@ function verifySignature(passport: Passport, expectedPublicKeyHex: string): bool
   }
 }
 
+/**
+ * Verify a single presented passport is genuine: its Ed25519 signature
+ * must verify over the canonical bytes of its body against the key the
+ * passport itself names as its signer (signature.publicKey). Exported
+ * for the anchor endpoint (api/anchor.ts), which must check one
+ * presented passport without running the full chain verification. This
+ * is the engine's step 4c logic, factored out so there is exactly one
+ * implementation: for a delegated passport the engine compares against
+ * the parent passport's agentPublicKey, which is the same key the
+ * passport records here; for a root passport the engine tries the keys
+ * on the root account, and the anchor endpoint additionally requires
+ * the authorization to be signed by this same key.
+ */
+export function verifyPassportSignature(
+  passport: Passport,
+  expectedPublicKeyHex: string,
+): boolean {
+  return verifySignature(passport, expectedPublicKeyHex);
+}
+
 /** What narrowed at this hop relative to the parent, for display. */
 function narrowedVsParent(child: Passport, parent: Passport): string[] {
   const narrowed: string[] = [];

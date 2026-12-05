@@ -35,6 +35,30 @@
  * be reached is 502, a payment that cannot settle is 502. No decision is
  * ever guessed.
  *
+ * Endpoint protection (this file):
+ *   - Kill switch: env ROOTLINE_MERCHANT_DISABLED exactly '1' makes the
+ *     ALLOW path answer 503 MERCHANT_DISABLED and take no payment. A
+ *     DENY never needs the keys and keeps working with the switch on.
+ *   - Idempotency: an `Idempotency-Key` request header (or a body field
+ *     `idempotencyKey`; the header wins) replays the recorded response
+ *     verbatim on repeat, without re-verifying the chain or re-settling
+ *     a payment. The store is in-memory, 1-hour TTL, 1000-entry cap:
+ *     best-effort per warm serverless instance, it does NOT survive
+ *     recycling. The daily caps below are the durable backstop.
+ *   - Daily caps, enforced before settling, read off chain through the
+ *     wallet proxy (api/spend-cap.ts): the payer's spend today plus the
+ *     1 CCD payment against ROOTLINE_MERCHANT_DAILY_CAP_CCD (default
+ *     15 CCD), and the facilitator's spend today plus an estimated
+ *     6 CCD of settlement gas against ROOTLINE_FACILITATOR_DAILY_CAP_CCD
+ *     (default 25 CCD — the SHARED facilitator cap also used by the
+ *     anchor endpoint). The facilitator's own accTransactions listing
+ *     DOES carry its sponsored settles (verified live 2026-12-05: both
+ *     known settles cf07bc90… and 66feea56… appear there as transfers
+ *     whose total is exactly minus the gas cost, ~5.4 CCD each), so its
+ *     spend is summed directly, anchors included. A proxy read failure
+ *     is 502 fail closed; a full page still in today counts as cap
+ *     reached. A cap refusal is 429 SPEND_CAP_REACHED.
+ *
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/merchant-pay, same as api/verify-authority.ts.
  */
@@ -59,6 +83,11 @@ import {
 } from './verify-authority.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
 import type { Passport } from '../src/passport/types.js';
+import {
+  dailyCapMicroCcdFromEnv,
+  fetchTodaysSpendMicroCcd,
+  spendDisabled,
+} from './spend-cap.js';
 
 /** Price of one dataset request: 1 test CCD, in microCCD (CCD has 6 decimals). */
 export const MERCHANT_PRICE_CCD = 1;
@@ -66,6 +95,133 @@ export const MERCHANT_PRICE_MICROCCD = '1000000';
 export const MERCHANT_NETWORK = CONCORDIUM_TESTNET_CAIP2;
 export const MERCHANT_DATASET_ID = 'price-history';
 export const MERCHANT_DATASETS = ['price-history', 'market-overview'] as const;
+
+/** Env var that disables the merchant outright when exactly '1'. */
+export const MERCHANT_DISABLED_ENV = 'ROOTLINE_MERCHANT_DISABLED';
+/** Env var for the payer's daily cap in CCD; default 15. */
+export const MERCHANT_DAILY_CAP_ENV = 'ROOTLINE_MERCHANT_DAILY_CAP_CCD';
+/** Env var for the facilitator's daily cap in CCD; default 25. Shared with the anchor endpoint. */
+export const FACILITATOR_DAILY_CAP_ENV = 'ROOTLINE_FACILITATOR_DAILY_CAP_CCD';
+/** Default daily caps, in microCCD. */
+export const MERCHANT_DEFAULT_DAILY_CAP_MICROCCD = 15_000_000n;
+export const FACILITATOR_DEFAULT_DAILY_CAP_MICROCCD = 25_000_000n;
+/**
+ * Conservative estimate of one sponsored settle's gas, in microCCD.
+ * Both settles observed live (cf07bc90… 5,561,565; 66feea56… 5,375,053)
+ * are below this, so the facilitator cap check reserves headroom.
+ */
+export const ESTIMATED_SETTLE_GAS_MICROCCD = 6_000_000n;
+
+/** One recorded idempotent response: the status and body to replay verbatim. */
+export interface RecordedMerchantPayResponse {
+  status: number;
+  body: unknown;
+}
+
+/** In-memory idempotency store: key → recorded response. */
+export interface MerchantPayIdempotencyStore {
+  get(key: string): RecordedMerchantPayResponse | undefined;
+  set(key: string, response: RecordedMerchantPayResponse): void;
+}
+
+const IDEMPOTENCY_TTL_MS = 60 * 60 * 1000;
+const IDEMPOTENCY_MAX_ENTRIES = 1000;
+
+/**
+ * Create an in-memory idempotency store with a 1-hour TTL and a
+ * 1000-entry cap (oldest evicted first). Honest limit: this is
+ * best-effort dedup per warm serverless instance. It does NOT survive
+ * instance recycling, and two concurrent instances do not share it;
+ * the daily spend caps are the durable backstop against a double
+ * payment, not this map.
+ */
+export function createIdempotencyStore(): MerchantPayIdempotencyStore {
+  const entries = new Map<
+    string,
+    { response: RecordedMerchantPayResponse; recordedAtMs: number }
+  >();
+  return {
+    get(key: string): RecordedMerchantPayResponse | undefined {
+      const entry = entries.get(key);
+      if (!entry) return undefined;
+      if (Date.now() - entry.recordedAtMs > IDEMPOTENCY_TTL_MS) {
+        entries.delete(key);
+        return undefined;
+      }
+      return entry.response;
+    },
+    set(key: string, response: RecordedMerchantPayResponse): void {
+      const now = Date.now();
+      for (const [k, v] of entries) {
+        if (now - v.recordedAtMs > IDEMPOTENCY_TTL_MS) entries.delete(k);
+      }
+      while (entries.size >= IDEMPOTENCY_MAX_ENTRIES) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+      entries.set(key, { response, recordedAtMs: now });
+    },
+  };
+}
+
+/** One warm instance's idempotency store, shared by every request it serves. */
+const defaultIdempotencyStore = createIdempotencyStore();
+
+/** Read an account's spend today, through the wallet proxy (fail closed on throw). */
+export type MerchantPaySpendReader = (accountAddress: string) => Promise<{
+  spentMicroCcd: bigint;
+  pageFullToday: boolean;
+}>;
+
+export interface SpendCapCheck {
+  allowed: boolean;
+  /** HTTP status to answer when not allowed (429 cap reached, 502 read failed). */
+  status?: number;
+  body?: unknown;
+}
+
+/**
+ * Enforce one daily cap before a payment: read the account's spend
+ * today and refuse when the spend plus the upcoming amount exceeds
+ * the cap. A proxy read failure refuses with 502 (fail closed); a
+ * listing page that is full and still in today counts as cap reached.
+ * Pure except for the injected reader, so tests never touch the proxy.
+ */
+export async function checkDailySpendCap(
+  getSpend: MerchantPaySpendReader,
+  accountAddress: string,
+  capMicroCcd: bigint,
+  upcomingMicroCcd: bigint,
+  accountLabel: string,
+): Promise<SpendCapCheck> {
+  let spent: { spentMicroCcd: bigint; pageFullToday: boolean };
+  try {
+    spent = await getSpend(accountAddress);
+  } catch {
+    return {
+      allowed: false,
+      status: 502,
+      body: {
+        error: 'SPEND_READ_FAILED',
+        explanation: `The ${accountLabel} account's spend today could not be read, so the payment is refused rather than risking an over-cap spend.`,
+      },
+    };
+  }
+  if (spent.pageFullToday || spent.spentMicroCcd + upcomingMicroCcd > capMicroCcd) {
+    return {
+      allowed: false,
+      status: 429,
+      body: {
+        error: 'SPEND_CAP_REACHED',
+        explanation: `The ${accountLabel} account's daily cap of ${Number(capMicroCcd) / 1e6} CCD would be exceeded by this payment (spent today: ${Number(spent.spentMicroCcd) / 1e6} CCD). Try again tomorrow.`,
+        spentTodayCcd: Number(spent.spentMicroCcd) / 1e6,
+        capCcd: Number(capMicroCcd) / 1e6,
+      },
+    };
+  }
+  return { allowed: true };
+}
 
 /** What the merchant needs to take a payment. Seeds are 64 hex chars (32 bytes). */
 export interface MerchantPaymentConfig {
@@ -137,6 +293,10 @@ export function paymentConfigFromEnv(
 export interface MerchantPaymentSettler {
   /** Concordium account receiving the 1 test CCD. */
   payTo: string;
+  /** Payer account funding the 1 CCD (its daily spend is capped). */
+  payerAddress: string;
+  /** Facilitator account paying the settlement gas (its daily spend is capped). */
+  facilitatorAddress: string;
   buildRequirements(datasetId: string): Promise<PaymentRequirements>;
   settle(requirements: PaymentRequirements): Promise<{ txHash: string; payer: string }>;
 }
@@ -229,7 +389,13 @@ export function createPaymentSettler(
     };
   }
 
-  return { payTo: config.payTo, buildRequirements, settle };
+  return {
+    payTo: config.payTo,
+    payerAddress: config.payerAddress,
+    facilitatorAddress: config.facilitatorAddress,
+    buildRequirements,
+    settle,
+  };
 }
 
 const merchantPayBody = z.object({
@@ -237,7 +403,14 @@ const merchantPayBody = z.object({
   action: z.string().min(1),
   datasetId: z.string().optional(),
   passports: z.array(passportSchema).min(1),
+  /** Optional idempotency key in the body; the Idempotency-Key header wins. */
+  idempotencyKey: z.string().min(1).max(256).optional(),
 });
+
+/** The verifier request shape plus the headers a serverless runtime supplies. */
+export interface MerchantPayRequest extends PublicVerifierRequest {
+  headers?: Record<string, string | string[] | undefined>;
+}
 
 export interface MerchantPayDeps {
   client: PublicVerifierClient;
@@ -247,11 +420,37 @@ export interface MerchantPayDeps {
    * on the ALLOW path so a missing config never breaks a DENY.
    */
   getSettler?: () => MerchantPaymentSettler | null;
+  /**
+   * Spend reader for the daily caps. Defaults to the live wallet-proxy
+   * read (api/spend-cap.ts); tests inject a mock so they never touch
+   * the proxy or the chain.
+   */
+  getSpend?: MerchantPaySpendReader;
+  /**
+   * Idempotency store. Defaults to the module-level in-memory store
+   * (one per warm instance); tests inject a fresh store per handler.
+   */
+  idempotencyStore?: MerchantPayIdempotencyStore;
+}
+
+/** The idempotency key for a request: the Idempotency-Key header wins over the body field. */
+export function readIdempotencyKey(
+  req: MerchantPayRequest,
+  bodyKey?: string,
+): string | undefined {
+  const headers = req.headers ?? {};
+  const raw = headers['idempotency-key'] ?? headers['Idempotency-Key'];
+  const fromHeader = Array.isArray(raw) ? raw[0] : raw;
+  const key =
+    typeof fromHeader === 'string' && fromHeader.trim() !== ''
+      ? fromHeader.trim()
+      : bodyKey?.trim();
+  return key !== undefined && key !== '' ? key : undefined;
 }
 
 export function createMerchantPayHandler(
   deps: MerchantPayDeps,
-): (req: PublicVerifierRequest, res: PublicVerifierResponse) => Promise<void> {
+): (req: MerchantPayRequest, res: PublicVerifierResponse) => Promise<void> {
   const getSettler =
     deps.getSettler ??
     ((): MerchantPaymentSettler | null => {
@@ -266,10 +465,13 @@ export function createMerchantPayHandler(
         return null;
       }
     });
+  const getSpend: MerchantPaySpendReader =
+    deps.getSpend ?? ((address: string) => fetchTodaysSpendMicroCcd(address));
+  const idempotencyStore = deps.idempotencyStore ?? defaultIdempotencyStore;
   return async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, idempotency-key');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -284,6 +486,7 @@ export function createMerchantPayHandler(
         dataset: MERCHANT_DATASET_ID,
         priceCcd: MERCHANT_PRICE_CCD,
         paymentConfigured: paymentConfigFromEnv(process.env, true) !== null,
+        disabled: spendDisabled(process.env, MERCHANT_DISABLED_ENV),
         pay: 'POST /api/merchant-pay with {agent, action, datasetId?, passports} (passports leaf first, root last). ALLOW takes a real 1 test CCD payment on testnet and returns its finalised transaction hash. DENY takes no payment.',
       });
       return;
@@ -307,10 +510,32 @@ export function createMerchantPayHandler(
       return;
     }
 
-    const { agent, action, datasetId, passports } = parsed.data;
+    const { agent, action, datasetId, passports, idempotencyKey: bodyKey } = parsed.data;
+
+    // Idempotency: a repeated key replays the recorded response verbatim,
+    // without re-verifying the chain or re-settling a payment. Only
+    // requests that supplied a key are recorded; a request without a
+    // key behaves exactly as before.
+    const idempotencyKey = readIdempotencyKey(req, bodyKey);
+    if (idempotencyKey !== undefined) {
+      const recorded = idempotencyStore.get(idempotencyKey);
+      if (recorded !== undefined) {
+        res.status(recorded.status).json(recorded.body);
+        return;
+      }
+    }
+    // Every response from here on is sent through `respond`, which
+    // records it under the key (when one was supplied) before sending.
+    const respond = (status: number, body: unknown): void => {
+      if (idempotencyKey !== undefined) {
+        idempotencyStore.set(idempotencyKey, { status, body });
+      }
+      res.status(status).json(body);
+    };
+
     const dataset = datasetId ?? MERCHANT_DATASET_ID;
     if (!(MERCHANT_DATASETS as readonly string[]).includes(dataset)) {
-      res.status(400).json({
+      respond(400, {
         error: 'DATASET_NOT_FOUND',
         explanation: `No dataset ${dataset}.`,
       });
@@ -331,7 +556,7 @@ export function createMerchantPayHandler(
       console.error(
         `[rootline-merchant-pay] registry read failed: ${error instanceof Error ? error.message : String(error)}`,
       );
-      res.status(502).json({
+      respond(502, {
         error: 'REGISTRY_UNAVAILABLE',
         explanation: 'The registry could not be reached while gathering chain facts. Failing closed.',
       });
@@ -340,7 +565,7 @@ export function createMerchantPayHandler(
 
     // Step 2: DENY takes no payment and issues no 402.
     if (decision.decision === 'DENY') {
-      res.status(200).json({
+      respond(200, {
         decision: 'DENY',
         reason: decision.reason,
         explanation: decision.explanation,
@@ -348,20 +573,67 @@ export function createMerchantPayHandler(
       return;
     }
 
-    // Step 3: ALLOW takes a real payment. Unconfigured merchant refuses.
+    // Step 3: kill switch. An ALLOW is refused outright; a DENY above
+    // already answered and never reaches this point.
+    if (spendDisabled(process.env, MERCHANT_DISABLED_ENV)) {
+      respond(503, {
+        error: 'MERCHANT_DISABLED',
+        explanation:
+          'The merchant is disabled by the operator (ROOTLINE_MERCHANT_DISABLED=1), so no payment was taken and the dataset was not served.',
+      });
+      return;
+    }
+
+    // Step 4: ALLOW takes a real payment. Unconfigured merchant refuses.
     const settler = getSettler();
     if (!settler) {
-      res.status(503).json({
+      respond(503, {
         error: 'MERCHANT_NOT_CONFIGURED',
         explanation:
           'The merchant verified the chain and allowed the request, but no payment account is configured on this host, so no payment was taken and the dataset was not served.',
       });
       return;
     }
+
+    // Step 5: daily caps, enforced before settling. The payer's spend
+    // today plus this 1 CCD payment against its cap; the facilitator's
+    // spend today (its own listing carries its sponsored settlement
+    // gas directly, anchors included) plus the estimated gas of this
+    // settle against the shared facilitator cap. A proxy read failure
+    // is 502 fail closed; a cap refusal is 429.
+    const payerCap =
+      dailyCapMicroCcdFromEnv(process.env, MERCHANT_DAILY_CAP_ENV) ??
+      MERCHANT_DEFAULT_DAILY_CAP_MICROCCD;
+    const payerCheck = await checkDailySpendCap(
+      getSpend,
+      settler.payerAddress,
+      payerCap,
+      BigInt(MERCHANT_PRICE_MICROCCD),
+      'payer',
+    );
+    if (!payerCheck.allowed) {
+      respond(payerCheck.status ?? 429, payerCheck.body);
+      return;
+    }
+    const facilitatorCap =
+      dailyCapMicroCcdFromEnv(process.env, FACILITATOR_DAILY_CAP_ENV) ??
+      FACILITATOR_DEFAULT_DAILY_CAP_MICROCCD;
+    const facilitatorCheck = await checkDailySpendCap(
+      getSpend,
+      settler.facilitatorAddress,
+      facilitatorCap,
+      ESTIMATED_SETTLE_GAS_MICROCCD,
+      'facilitator',
+    );
+    if (!facilitatorCheck.allowed) {
+      respond(facilitatorCheck.status ?? 429, facilitatorCheck.body);
+      return;
+    }
+
     try {
       const requirements = await settler.buildRequirements(dataset);
       const { txHash, payer } = await settler.settle(requirements);
-      res.status(200).json({
+      respond(200, {
         decision: 'ALLOW',
         reason: decision.reason,
         explanation: decision.explanation,
@@ -376,7 +648,7 @@ export function createMerchantPayHandler(
       console.error(
         `[rootline-merchant-pay] payment failed: ${error instanceof Error ? error.message : String(error)}`,
       );
-      res.status(502).json({
+      respond(502, {
         error: 'PAYMENT_FAILED',
         explanation: 'The payment could not be verified and settled on testnet. Nothing was marked paid.',
       });
