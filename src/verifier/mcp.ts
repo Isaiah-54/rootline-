@@ -29,6 +29,7 @@ import { revokeDelegationCore } from './revoke.js';
 import { simulateRevocation } from '../graph/simulator.js';
 import { RegistryClient } from '../registry/client.js';
 import type {
+  BadgeFact,
   ChainHop,
   Passport,
   Permission,
@@ -301,10 +302,11 @@ function denyDecision(
 
 /**
  * verify_authority: run verifyChain end to end. Registry lookup, chain
- * walk, anchors, signatures, attenuation, revocations, freshness and the
- * action check are all inside the engine; this wrapper only fetches the
- * facts the engine needs. A per-action spend amount is passed through in
- * VerifyOptions.amountCcd and checked by the engine (step 7).
+ * walk, anchors, signatures, attenuation, revocations, freshness, the
+ * CIS-8 badge check, and the action check are all inside the engine;
+ * this wrapper only fetches the facts the engine needs. A per-action
+ * spend amount is passed through in VerifyOptions.amountCcd and checked
+ * by the engine (step 7).
  */
 export async function verifyAuthority(
   deps: VerifierDeps,
@@ -405,11 +407,13 @@ export async function verifyAuthority(
     );
   }
 
+  const badges = new Map<string, BadgeFact>();
   const facts: ChainFacts = {
     chain,
     anchors: new Map<string, boolean>(),
     revocations: new Map<string, { revokedBy: string; revokedAt: string }>(),
     registryStatus: new Map<string, 'active' | 'revoked'>(),
+    badges,
     rootAccountKeys: [],
     revocationDataAsOf: snapshot.blockTime,
     revocationSnapshot: snapshot,
@@ -437,6 +441,13 @@ export async function verifyAuthority(
       }
       const record = await client.getAgent(passport.agent);
       facts.registryStatus.set(passport.agent.tokenId, record.status);
+      // CIS-8 badge (step 4f): the hosted badge check runs for every
+      // hop. A 'none' fact (no Agent Card) is recorded as such and the
+      // engine leaves that hop to the passport chain alone; an
+      // 'invalid' fact denies BADGE_INVALID. A badge check that cannot
+      // be read throws into the catch below and denies
+      // REGISTRY_UNAVAILABLE, never a decision on unproven badge data.
+      badges.set(passport.agent.tokenId, await client.getBadgeFact(passport.agent));
       // P0 fix (authority-root ownership): the registry owner of the
       // root agent is a fact independent of the passport's own claims,
       // and the engine requires it to be the root principal.

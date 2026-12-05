@@ -113,6 +113,33 @@ export interface RevocationRecord {
   reason: string;
 }
 
+/**
+ * CIS-8 badge fact for one agent, from the hosted Agent Registry MCP
+ * badge check (GET /v1/check-badge/<badge>?network=testnet). See
+ * ARCHITECTURE.md section 6.2 step 4f.
+ *
+ * - 'valid': the badge check says badge_valid true. The agent's card
+ *   is fetched, its SHA-256 equals the on chain metadata hash, the
+ *   owner and contracts match, and the token is Active.
+ * - 'invalid': a badge is presented (an Agent Card is set) but the
+ *   badge check fails: the token is not Active, the card cannot be
+ *   fetched, or the card hash does not match the chain. The verifier
+ *   denies with BADGE_INVALID.
+ * - 'none': the agent has no Agent Card set on chain, so there is no
+ *   badge to check. The passport chain decides alone. This is the
+ *   revocation experiment branch (tokens 1780-1782) and the orphan
+ *   registrations (1778, 1779): the MCP answers badge_valid false
+ *   with the single issue "no agent_uri set on chain", which is a
+ *   missing badge, not a failed one.
+ */
+export interface BadgeFact {
+  /** Base58Check badge token address for the agent. */
+  badge: string;
+  status: 'valid' | 'invalid' | 'none';
+  /** Issue messages from the badge check, empty when valid. */
+  issues: string[];
+}
+
 /** Every decision the verifier can return. See ARCHITECTURE.md section 6.3. */
 export type ReasonCode =
   | 'ALLOW'
@@ -138,6 +165,7 @@ export type ReasonCode =
   | 'FINGERPRINT_MISMATCH'
   | 'ANCHOR_NOT_FOUND'
   | 'AGENT_REVOKED'
+  | 'BADGE_INVALID'
   | 'REVOKED'
   | 'REVOKED_ANCESTOR'
   | 'EXPIRED'

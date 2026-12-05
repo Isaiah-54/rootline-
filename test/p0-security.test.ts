@@ -383,6 +383,11 @@ describe('P0-5 public verifier endpoint', () => {
     return {
       client: {
         getAgent: async () => ({ owner, status: 'active' as const }),
+        getBadgeFact: async () => ({
+          badge: 'JyP9TestBadgeStub',
+          status: 'valid' as const,
+          issues: [],
+        }),
         hasAnchor: async () => anchors,
         getRevocation: async () => null,
         getAccountKeys: async () => [hex(c.human.publicKey)],
@@ -478,6 +483,9 @@ describe('P0-5 public verifier endpoint', () => {
 
     const deadHandler = createPublicVerifyHandler({
       getAgent: async () => {
+        throw new Error('node unreachable');
+      },
+      getBadgeFact: async () => {
         throw new Error('node unreachable');
       },
       hasAnchor: async () => true,

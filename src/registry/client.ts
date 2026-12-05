@@ -71,7 +71,7 @@ import type { Buffer as SdkBuffer } from 'buffer/';
 function sdkBuffer(bytes: Buffer): SdkBuffer {
   return bytes as unknown as SdkBuffer;
 }
-import type { Passport, RevocationRecord, TokenAddress } from '../passport/types.js';
+import type { BadgeFact, Passport, RevocationRecord, TokenAddress } from '../passport/types.js';
 import { fingerprint } from '../passport/canonical.js';
 import { passportBody } from '../passport/canonical.js';
 
@@ -123,6 +123,23 @@ export interface AnchorResult {
   fingerprint: string;
   /** Transaction hash of the finalised RegisterData transaction. */
   transactionHash: string;
+}
+
+/**
+ * Raw response of the hosted badge check (Agent Registry MCP,
+ * GET /v1/check-badge/<badge>?network=testnet). Only the fields
+ * ROOTLINE reads are typed; the MCP returns more (the full checks
+ * object, on_chain, expected contracts). badge_valid false with
+ * agent_uri null means the agent has no card, not a failed badge:
+ * see getBadgeFact.
+ */
+export interface BadgeCheckResult {
+  token_id: number;
+  token_address: string;
+  agent_uri: string | null;
+  badge_valid: boolean;
+  checks: Record<string, unknown>;
+  issues: { severity: string; field: string; message: string; expected?: string }[];
 }
 
 export interface RegisterAgentResult {
@@ -879,6 +896,66 @@ export class RegistryClient {
       },
       tokenId,
     });
+  }
+
+  /**
+   * Check one badge against the hosted Agent Registry MCP
+   * (GET /v1/check-badge/<badge>?network=testnet). This is the
+   * Concordium-provided verification procedure for the Verified by
+   * Concordium badge (A2A extension v1,
+   * https://docs.concordium.com/a2a-extensions/concordium-badge/v1):
+   * the MCP resolves the badge token address in the CIS-8004 registry,
+   * requires status Active, and requires the card SHA-256 to equal the
+   * on-chain metadata hash. The same endpoint already backs the
+   * Evidence page badge check and the getAgentViaHttp fallback.
+   * Throws when the MCP cannot be reached or answers non-2xx: the
+   * caller fails closed, never a guessed badge verdict.
+   */
+  async checkBadge(badge: string): Promise<BadgeCheckResult> {
+    return this.httpGet<BadgeCheckResult>(
+      `${this.mcpUrl}/v1/check-badge/${encodeURIComponent(badge)}?network=testnet`,
+    );
+  }
+
+  /**
+   * Badge fact for one agent token: derive the badge from the token id
+   * (Base58Check, encodeTokenAddress, verified against live badges)
+   * and check it live. Classification, from the MCP response:
+   * - agent_uri null: the agent has no Agent Card set on chain, so
+   *   there is no badge to check ('none'). This is the revocation
+   *   experiment branch (tokens 1780-1782) and the orphan registrations
+   *   (1778, 1779): the MCP answers badge_valid false with the single
+   *   issue "no agent_uri set on chain", which is a missing badge,
+   *   not a failed one.
+   * - badge_valid true: 'valid'.
+   * - badge_valid false with a card set: 'invalid', carrying the MCP
+   *   issues (for example a revoked agent, token 182, whose badge
+   *   check fails status_active). An MCP error throws and the caller
+   *   fails closed.
+   */
+  async getBadgeFact(token: TokenAddress): Promise<BadgeFact> {
+    const tokenNumber = tokenIdFromHex(token.tokenId);
+    const badge = encodeTokenAddress(
+      token.registryContract.index,
+      token.registryContract.subindex,
+      tokenNumber,
+    );
+    const result = await this.checkBadge(badge);
+    if (result.agent_uri === null) {
+      return {
+        badge,
+        status: 'none',
+        issues: ['no agent_uri set on chain, the agent has no card to check'],
+      };
+    }
+    if (result.badge_valid === true) {
+      return { badge, status: 'valid', issues: [] };
+    }
+    return {
+      badge,
+      status: 'invalid',
+      issues: result.issues.map((issue) => `${issue.field}: ${issue.message}`),
+    };
   }
 
   /** All agent token ids owned by an account, via the indexer. */

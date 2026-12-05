@@ -83,6 +83,10 @@ function mockClient(owner?: string, anchors = true) {
         count();
         return { owner: owner ?? '3testRootPrincipalAddress', status: 'active' as const };
       },
+      getBadgeFact: async () => {
+        count();
+        return { badge: 'JyP9TestBadgeStub', status: 'valid' as const, issues: [] };
+      },
       hasAnchor: async () => {
         count();
         return anchors;
@@ -379,6 +383,9 @@ describe('merchant-pay endpoint', () => {
     const handler = createMerchantPayHandler({
       client: {
         getAgent: async () => {
+          throw new Error('node unreachable');
+        },
+        getBadgeFact: async () => {
           throw new Error('node unreachable');
         },
         hasAnchor: async () => true,

@@ -42,6 +42,7 @@ const PAGES: PageDef[] = [
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
+  { href: '../index.html', label: 'Live demo', page: 'live-demo' },
   { href: './index.html', label: 'Dashboard', page: 'dashboard' },
   { href: './graph.html', label: 'Authority graph', page: 'graph' },
   { href: './delegation.html', label: 'Delegation', page: 'delegate' },

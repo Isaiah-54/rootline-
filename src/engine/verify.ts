@@ -6,7 +6,7 @@
  *
  * Steps run in section 6.2 order, literally: leaf resolution, chain walk,
  * leaf agent match, per-passport checks (fingerprint, anchor, signature,
- * revocation, expiry), attenuation at every hop, root check, action check,
+ * revocation, expiry, badge), attenuation at every hop, root check, action check,
  * freshness check, then ALLOW.
  */
 import nacl from 'tweetnacl';
@@ -16,6 +16,7 @@ import { parseStrictIso8601Utc } from '../passport/dates.js';
 import { ccdToMicroCcd, isValidSpendLimit, SPENDING_ACTIONS } from './money.js';
 import { checkAttenuation } from './attenuation.js';
 import type {
+  BadgeFact,
   ChainHop,
   Passport,
   Permission,
@@ -48,6 +49,18 @@ export interface ChainFacts {
   revocations: Map<string, { revokedBy: string; revokedAt: string }>;
   /** Token id -> registry status for every agent in the chain. */
   registryStatus: Map<string, 'active' | 'revoked'>;
+  /**
+   * Token id -> CIS-8 badge fact for every agent in the chain, when
+   * the caller read the hosted badge check (server paths: the REST
+   * endpoint and the MCP tool). Optional for back compatibility:
+   * callers that cannot read the badge check (the frontend saved
+   * chain, which builds its facts locally with no network) omit the
+   * map and step 4f is skipped. A caller that supplies the map
+   * enforces it: a hop whose badge is presented but invalid denies
+   * with BADGE_INVALID, and a hop with no card (status 'none') is
+   * reported as such and decided by the passport chain alone.
+   */
+  badges?: Map<string, BadgeFact>;
   /** Public keys listed on the root principal Concordium account. */
   rootAccountKeys: string[];
   /** ISO 8601 UTC timestamp of the revocation data used. */
@@ -504,6 +517,29 @@ export function verifyChain(
       return deny(
         'EXPIRED',
         `Passport ${passport.passportId} expired at ${passport.expiry}.`,
+        passport.fingerprint,
+      );
+    }
+
+    // 4f. Check the Concordium badge (CIS-8, ARCHITECTURE.md section
+    // 6.2 step 4f): when the caller supplied badge facts, a hop whose
+    // badge is presented but fails the hosted badge check denies
+    // BADGE_INVALID. A hop with no Agent Card has no badge to check
+    // (status 'none') and the passport chain decides alone: the
+    // revocation experiment branch (tokens 1780-1782) has no cards,
+    // and its ALLOW-then-DENY proof must keep working. The check runs
+    // after revocation (4d), so a revoked passport still denies with
+    // REVOKED or REVOKED_ANCESTOR, not BADGE_INVALID. When the caller
+    // supplied no badge facts at all, the step is skipped.
+    const badgeFact = facts.badges?.get(passport.agent.tokenId);
+    if (badgeFact !== undefined && badgeFact.status === 'invalid') {
+      return deny(
+        'BADGE_INVALID',
+        `Agent ${passport.agent.tokenId} badge ${badgeFact.badge} is invalid: ${
+          badgeFact.issues.length > 0
+            ? badgeFact.issues.join('; ')
+            : 'the hosted badge check failed'
+        }.`,
         passport.fingerprint,
       );
     }

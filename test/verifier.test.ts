@@ -157,7 +157,14 @@ interface MockSetup {
   anchorRevocationCalls: RevocationRecord[];
 }
 
-function buildMockDeps(rootOwner: string = ROOT_PRINCIPAL): MockSetup {
+function buildMockDeps(
+  rootOwner: string = ROOT_PRINCIPAL,
+  badgeFor: (token: TokenAddress) => { badge: string; status: 'valid' | 'invalid' | 'none'; issues: string[] } = (token) => ({
+    badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+    status: 'valid',
+    issues: [],
+  }),
+): MockSetup {
   const { root, research, price } = buildChain();
   const byFingerprint = new Map([root, research, price].map((p) => [p.fingerprint, p]));
   const passports: PassportSource = {
@@ -173,6 +180,7 @@ function buildMockDeps(rootOwner: string = ROOT_PRINCIPAL): MockSetup {
       owner: rootOwner,
       status: 'active' as const,
     }),
+    getBadgeFact: async (token: TokenAddress) => badgeFor(token),
     getAccountKeys: async (_account: string) => [human.publicKey],
     getConsensusStatus: async () => ({
       lastFinalizedBlockHeight: 51701868n,
@@ -301,6 +309,71 @@ describe('verify_authority (MCP)', () => {
   });
 });
 
+describe('verify_authority CIS-8 badge enforcement (MCP)', () => {
+  const invalidBadge = (token: TokenAddress) => ({
+    badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+    status: 'invalid' as const,
+    issues: ['status: agent is not Active on chain'],
+  });
+  const noCardBadge = (token: TokenAddress) => ({
+    badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+    status: 'none' as const,
+    issues: ['no agent_uri set on chain, the agent has no card to check'],
+  });
+
+  test('DENY BADGE_INVALID when the leaf badge fails the hosted check', async () => {
+    const { deps } = buildMockDeps(ROOT_PRINCIPAL, (token) =>
+      token.tokenId === PRICE.tokenId ? invalidBadge(token) : {
+        badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+        status: 'valid' as const,
+        issues: [],
+      },
+    );
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('DENY');
+    expect(result.reason).toBe('BADGE_INVALID');
+    expect(result.explanation).toContain('agent is not Active on chain');
+  });
+
+  test('DENY BADGE_INVALID when a parent badge fails, on the parent hop', async () => {
+    const { deps } = buildMockDeps(ROOT_PRINCIPAL, (token) =>
+      token.tokenId === RESEARCH.tokenId ? invalidBadge(token) : {
+        badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+        status: 'valid' as const,
+        issues: [],
+      },
+    );
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('DENY');
+    expect(result.reason).toBe('BADGE_INVALID');
+  });
+
+  test('ALLOW when every hop has no card (badge none)', async () => {
+    const { deps } = buildMockDeps(ROOT_PRINCIPAL, noCardBadge);
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('ALLOW');
+    expect(result.reason).toBe('ALLOW');
+  });
+
+  test('a revoked ancestor still denies REVOKED_ANCESTOR, not BADGE_INVALID', async () => {
+    // The badge step runs after revocation in the per-passport loop,
+    // so the revocation proof keeps its reason when both apply: the
+    // parent hop is revoked AND has no card.
+    const { deps, revocations } = buildMockDeps(ROOT_PRINCIPAL, noCardBadge);
+    const { root } = buildChain();
+    revocations.set(root.fingerprint, {
+      type: 'rootline/revoke/1',
+      passportFingerprint: root.fingerprint,
+      revokedBy: ROOT_PRINCIPAL,
+      revokedAt: '2026-12-05T10:00:00Z',
+      reason: 'test revocation',
+    });
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('DENY');
+    expect(result.reason).toBe('REVOKED_ANCESTOR');
+  });
+});
+
 describe('verify_authority anchor and revocation sender scan (MCP)', () => {
   /**
    * A client that only answers when the caller names a sender, and
@@ -322,6 +395,11 @@ describe('verify_authority anchor and revocation sender scan (MCP)', () => {
         token,
         owner: ROOT_PRINCIPAL,
         status: 'active' as const,
+      }),
+      getBadgeFact: async (token: TokenAddress) => ({
+        badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+        status: 'valid' as const,
+        issues: [] as string[],
       }),
       getAccountKeys: async (_account: string) => [human.publicKey],
       getConsensusStatus: async () => ({

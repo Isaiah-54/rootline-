@@ -461,6 +461,10 @@ describe('createRegistryVerify (real-verifier wiring)', () => {
         if (opts.throwOnRead) throw new Error('node unreachable');
         return { owner: ROOT_PRINCIPAL, status: 'active' as const };
       },
+      getBadgeFact: async () => {
+        if (opts.throwOnRead) throw new Error('node unreachable');
+        return { badge: 'JyP9TestBadgeStub', status: 'valid' as const, issues: [] };
+      },
       hasAnchor: async () => {
         if (opts.throwOnRead) throw new Error('node unreachable');
         return true;

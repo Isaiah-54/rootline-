@@ -408,6 +408,127 @@ describe('anchor scan (wallet proxy, stubbed fetch)', () => {
   });
 });
 
+describe('badge check classification (stubbed fetch)', () => {
+  // Response shapes copied from the live MCP badge check on 2026-12-05:
+  // token 1703 valid, token 1780 no card, token 182 revoked with a card.
+  function badgePage(overrides: Record<string, unknown>) {
+    return {
+      token_id: 1703,
+      token_address: 'JyP9X3D6timub2z8EBXhg',
+      agent_uri: 'https://isaiah-54.github.io/rootline-/agent-cards/1703.json',
+      http_status: 200,
+      card_sha256: '1e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a',
+      on_chain: {
+        owner_account: '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+        status: 'Active',
+        agent_uri: 'https://isaiah-54.github.io/rootline-/agent-cards/1703.json',
+        metadata_hash_hex: '1e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a',
+      },
+      checks: { on_chain_agent_found: true, status_active: true, has_agent_uri: true },
+      badge_valid: true,
+      issues: [],
+      network: 'testnet',
+      ...overrides,
+    };
+  }
+
+  function stubFetch(page: unknown, ok = true, status = 200) {
+    vi.stubGlobal(
+      'fetch',
+      async () => ({ ok, status, json: async () => page }) as never,
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('derives the real badge for token 1703 and reports valid', async () => {
+    stubFetch(badgePage({}));
+    const client = new RegistryClient();
+    const fact = await client.getBadgeFact({
+      registryContract: { index: 12802, subindex: 0 },
+      tokenId: 'a706000000000000',
+    });
+    expect(fact.badge).toBe('JyP9X3D6timub2z8EBXhg');
+    expect(fact.status).toBe('valid');
+    expect(fact.issues).toEqual([]);
+  });
+
+  it('reports none when the agent has no card (token 1780)', async () => {
+    stubFetch(
+      badgePage({
+        token_id: 1780,
+        token_address: 'JyP9YVVBciBNUeHJ1d21z',
+        agent_uri: null,
+        http_status: null,
+        card_sha256: null,
+        on_chain: {
+          owner_account: '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+          status: 'Active',
+          agent_uri: null,
+          metadata_hash_hex: null,
+        },
+        checks: { on_chain_agent_found: true, status_active: true, has_agent_uri: false },
+        badge_valid: false,
+        issues: [
+          {
+            severity: 'error',
+            field: 'agent_uri',
+            message: 'no agent_uri set on chain \u2014 the agent has no card to check',
+            expected: 'an https URL to the agent card',
+          },
+        ],
+      }),
+    );
+    const client = new RegistryClient();
+    const fact = await client.getBadgeFact({
+      registryContract: { index: 12802, subindex: 0 },
+      tokenId: 'f406000000000000',
+    });
+    expect(fact.badge).toBe('JyP9YVVBciBNUeHJ1d21z');
+    expect(fact.status).toBe('none');
+  });
+
+  it('reports invalid with the MCP issues when a carded agent fails (token 182)', async () => {
+    stubFetch(
+      badgePage({
+        token_id: 182,
+        token_address: 'JyP9XKbqZyyHsAne9GgbT',
+        agent_uri: 'https://registry.modern-miracle.com/agents/b600000000000000/card/v1',
+        on_chain: {
+          owner_account: '3TestOwnerAddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+          status: 'Revoked',
+          agent_uri: 'https://registry.modern-miracle.com/agents/b600000000000000/card/v1',
+          metadata_hash_hex: null,
+        },
+        checks: { on_chain_agent_found: true, status_active: false, has_agent_uri: true },
+        badge_valid: false,
+        issues: [{ severity: 'error', field: 'status', message: 'agent is not Active on chain' }],
+      }),
+    );
+    const client = new RegistryClient();
+    const fact = await client.getBadgeFact({
+      registryContract: { index: 12802, subindex: 0 },
+      tokenId: 'b600000000000000',
+    });
+    expect(fact.badge).toBe('JyP9XKbqZyyHsAne9GgbT');
+    expect(fact.status).toBe('invalid');
+    expect(fact.issues).toEqual(['status: agent is not Active on chain']);
+  });
+
+  it('throws when the MCP cannot be reached, so the caller fails closed', async () => {
+    stubFetch({ error: 'bad_request' }, false, 500);
+    const client = new RegistryClient();
+    await expect(
+      client.getBadgeFact({
+        registryContract: { index: 12802, subindex: 0 },
+        tokenId: 'a706000000000000',
+      }),
+    ).rejects.toThrow('HTTP 500');
+  });
+});
+
 describe('live HTTP reads (testnet, GET only)', () => {
   const client = new RegistryClient();
   const TIPPING_ACCOUNT = '3dt3UMPzRASZndjmKpSWgCP2HhmoxZrgs8FDPtZjNHZzj13hhB';

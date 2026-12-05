@@ -13,6 +13,7 @@ import {
   FACILITATOR_ADDRESS,
   type PublicVerifierClient,
 } from '../api/verify-authority.js';
+import type { BadgeFact } from '../src/passport/types.js';
 import { makeChain, hex, ROOT_PRINCIPAL } from './helpers.js';
 
 interface SenderCalls {
@@ -23,13 +24,22 @@ interface SenderCalls {
 function senderClient(opts: {
   anchorSenders?: Set<string>;
   revocationSenders?: Set<string>;
+  /** Badge status every hop reports. Defaults to 'valid'. */
+  badgeStatus?: BadgeFact['status'];
   calls?: SenderCalls;
 }): { client: PublicVerifierClient; chain: ReturnType<typeof makeChain> } {
   const chain = makeChain();
   const anchorSenders = opts.anchorSenders ?? new Set<string>();
   const revocationSenders = opts.revocationSenders ?? new Set<string>();
+  const badgeStatus = opts.badgeStatus ?? 'valid';
   const client: PublicVerifierClient = {
     getAgent: async () => ({ owner: ROOT_PRINCIPAL, status: 'active' as const }),
+    getBadgeFact: async (token) => ({
+      badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
+      status: badgeStatus,
+      issues:
+        badgeStatus === 'invalid' ? ['status: agent is not Active on chain'] : [],
+    }),
     hasAnchor: async (_fingerprint, sender) => {
       opts.calls?.hasAnchor.push(sender ?? '');
       return anchorSenders.has(sender ?? '');
@@ -127,5 +137,57 @@ describe('verifyChainAgainstRegistry anchor senders', () => {
     );
     expect(decision.decision).toBe('DENY');
     expect(decision.reason).toBe('REVOKED');
+  });
+});
+
+describe('verifyChainAgainstRegistry CIS-8 badge enforcement', () => {
+  test('valid badges on every hop allow the read', async () => {
+    const { client, chain } = senderClient({
+      anchorSenders: new Set([ROOT_PRINCIPAL, FACILITATOR_ADDRESS]),
+      badgeStatus: 'valid',
+    });
+    const decision = await verifyChainAgainstRegistry(
+      client,
+      chain.priceAgent,
+      'READ_DATA',
+      undefined,
+      [chain.price, chain.research, chain.root],
+    );
+    expect(decision.decision).toBe('ALLOW');
+    expect(decision.reason).toBe('ALLOW');
+  });
+
+  test('an invalid badge denies BADGE_INVALID on the failing hop', async () => {
+    const { client, chain } = senderClient({
+      anchorSenders: new Set([ROOT_PRINCIPAL, FACILITATOR_ADDRESS]),
+      badgeStatus: 'invalid',
+    });
+    const decision = await verifyChainAgainstRegistry(
+      client,
+      chain.priceAgent,
+      'READ_DATA',
+      undefined,
+      [chain.price, chain.research, chain.root],
+    );
+    expect(decision.decision).toBe('DENY');
+    expect(decision.reason).toBe('BADGE_INVALID');
+    expect(decision.failedOn).toBe(chain.price.fingerprint);
+    expect(decision.explanation).toContain('agent is not Active on chain');
+  });
+
+  test('a hop with no card (badge none) is decided by the passport chain alone', async () => {
+    const { client, chain } = senderClient({
+      anchorSenders: new Set([ROOT_PRINCIPAL, FACILITATOR_ADDRESS]),
+      badgeStatus: 'none',
+    });
+    const decision = await verifyChainAgainstRegistry(
+      client,
+      chain.priceAgent,
+      'READ_DATA',
+      undefined,
+      [chain.price, chain.research, chain.root],
+    );
+    expect(decision.decision).toBe('ALLOW');
+    expect(decision.reason).toBe('ALLOW');
   });
 });

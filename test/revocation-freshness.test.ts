@@ -196,6 +196,11 @@ describe('REST path carries a finalized snapshot', () => {
     const calls: string[] = [];
     const client: PublicVerifierClient = {
       getAgent: async () => ({ owner: ROOT_PRINCIPAL, status: 'active' as const }),
+      getBadgeFact: async () => ({
+        badge: 'JyP9TestBadgeStub',
+        status: 'valid' as const,
+        issues: [],
+      }),
       hasAnchor: async () => {
         calls.push('hasAnchor');
         return true;
@@ -271,6 +276,11 @@ describe('MCP path carries a finalized snapshot', () => {
     };
     const client = {
       getAgent: async () => ({ owner: ROOT_PRINCIPAL, status: 'active' as const }),
+      getBadgeFact: async () => ({
+        badge: 'JyP9TestBadgeStub',
+        status: 'valid' as const,
+        issues: [],
+      }),
       getAccountKeys: async () => [chain.root.signature.publicKey],
       hasAnchor: async () => true,
       getRevocation: async () => null,
