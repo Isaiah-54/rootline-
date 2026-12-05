@@ -45,6 +45,7 @@ import {
   liveNameFor,
   parsePublicPassports,
   parseSavedLiveChain,
+  passportsWithTokenNumbers,
   verifySavedLiveChain,
   type SavedChainLoad,
   type SavedLiveChain,
@@ -1330,11 +1331,9 @@ export async function fetchPublicPassports(): Promise<PublicPassportsLoad> {
     return { status: 'failed', reason: loaded.reason };
   }
   const chain = loaded.chain;
-  const all = [...chain.passports, ...chain.children];
-  const tokenNumbers = [...chain.tokenNumbers, ...chain.childTokenNumbers];
-  for (let i = 0; i < all.length; i++) {
-    const passport = all[i]!;
-    const tokenNumber = tokenNumbers[i]!;
+  // Passports are leaf first and token numbers are root to leaf, so
+  // pair each passport with its own token number, never by position.
+  for (const { passport, tokenNumber } of passportsWithTokenNumbers(chain)) {
     let history: unknown;
     let agent: unknown;
     try {

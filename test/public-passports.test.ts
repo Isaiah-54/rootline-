@@ -23,6 +23,7 @@ import {
   liveNameFor,
   parsePublicPassports,
   parseSavedLiveChain,
+  passportsWithTokenNumbers,
   verifySavedLiveChain,
 } from '../src/frontend/live-chain.js';
 
@@ -251,6 +252,32 @@ describe('public passports export', () => {
     expect(loaded.chain.children[0]!.passportId).toBe(chain.child.passportId);
     expect(loaded.chain.childTokenNumbers).toEqual([1754]);
     expect(loaded.chain.tokenNumbers).toEqual([1703, 1704, 1705]);
+  });
+
+  test('each passport pairs with its own token number, never by position', () => {
+    const { state, chain } = makeSavedState();
+    const built = buildPublicPassportsJson(state);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const loaded = parsePublicPassports(built.json);
+    expect(loaded.status).toBe('ok');
+    if (loaded.status !== 'ok') return;
+    // Passports are leaf first, token numbers are root to leaf: a
+    // positional zip pairs the price passport with the procurement
+    // token, and the on chain check then compares the wrong
+    // fingerprint. Regression: the graph and verification pages
+    // rejected the public passports for token 1703 on that mismatch.
+    const pairs = passportsWithTokenNumbers(loaded.chain);
+    expect(pairs.map((p) => p.tokenNumber)).toEqual([1705, 1704, 1703, 1754]);
+    expect(pairs.map((p) => p.passport.passportId)).toEqual([
+      chain.price.passportId,
+      chain.research.passportId,
+      chain.root.passportId,
+      chain.child.passportId,
+    ]);
+    for (const { passport, tokenNumber } of pairs) {
+      expect(passport.agent.tokenId).toBe(tokenIdHex(tokenNumber));
+    }
   });
 
   test('public file parser rejects the wrong format, account and shape', () => {

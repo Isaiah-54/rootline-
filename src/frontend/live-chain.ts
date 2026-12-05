@@ -621,3 +621,25 @@ export function parsePublicPassports(raw: string | null): SavedChainLoad {
     }),
   );
 }
+
+/**
+ * Pair each passport in a saved chain with its own token number.
+ * Passports are leaf first and token numbers are root to leaf, so a
+ * positional zip pairs the price passport with the procurement token
+ * and the on chain check then compares the wrong fingerprint. Children
+ * are in saved order in both lists, so they pair directly.
+ */
+export function passportsWithTokenNumbers(
+  chain: SavedLiveChain,
+): Array<{ passport: Passport; tokenNumber: number }> {
+  return [
+    ...chain.passports.map((passport, i) => ({
+      passport,
+      tokenNumber: chain.tokenNumbers[2 - i]!,
+    })),
+    ...chain.children.map((passport, i) => ({
+      passport,
+      tokenNumber: chain.childTokenNumbers[i]!,
+    })),
+  ];
+}
