@@ -643,3 +643,18 @@ export function passportsWithTokenNumbers(
     })),
   ];
 }
+
+/**
+ * Delegation parents for a saved chain: every passport with its own
+ * token number, the three base agents root first, then the delegated
+ * children in saved order. The Delegation page lists these as the
+ * parents a child can be issued from. A positional zip would pair the
+ * price passport with the procurement token, so the pairing goes
+ * through passportsWithTokenNumbers, never by position.
+ */
+export function delegationParents(
+  chain: SavedLiveChain,
+): Array<{ passport: Passport; tokenNumber: number }> {
+  const pairs = passportsWithTokenNumbers(chain);
+  return [...pairs.slice(0, 3).reverse(), ...pairs.slice(3)];
+}

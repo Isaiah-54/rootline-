@@ -37,7 +37,8 @@
   <div class="panel">
     <h2>Issue a delegation</h2>
     <p>Create a child passport from a parent. The engine enforces attenuation: a child can only receive what its parent holds. If the child asks for more, the issue is refused with the exact reason.</p>
-    <p class="small">Demo chain, built in this browser and kept in this tab. The child is signed with the parent agent key held here, exactly as the protocol requires. A passport issued here shows in the authority graph and in verification when you navigate there.</p>
+    <p class="small" id="delModeLine">Checking the chain this browser can use…</p>
+    <p class="small" id="delIssueNote"></p>
 
     <label for="delParent">Parent agent</label>
     <select id="delParent"></select>
@@ -64,7 +65,7 @@
       <button class="btn-primary" id="delIssueBtn" type="button">Issue the delegation</button>
       <button class="btn-quiet" id="delEscalateBtn" type="button">Try an escalation instead</button>
     </div>
-    <p class="small">The escalation preset asks the price comparison agent for MAKE_PURCHASE, which its parent never held. Expect PERMISSION_EXCEEDS_PARENT.</p>
+    <p class="small" id="delEscalateNote">The escalation preset asks the price comparison agent for MAKE_PURCHASE, which its parent never held. Expect PERMISSION_EXCEEDS_PARENT.</p>
   </div>
   <div id="delResult"></div>
     </main>
