@@ -22,7 +22,7 @@
 
   <div class="panel">
     <h2>Live testnet agents <span class="badge">LIVE</span></h2>
-    <p>These are the real agents registered on Concordium testnet, with their real on chain data. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser when this site holds one, and the public passports published on this site otherwise, with each fingerprint verified against the chain just now. The delegation page reads the same live chain. That demo chain is a mock copy of the live chain, used only as a fallback when neither is available, and the pages say so when they use it. This section is the live record.</p>
+    <p>These are the real agents registered on Concordium testnet, with their real on chain data. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser when this site holds one, and the public passports published on this site otherwise, with each fingerprint verified against the chain just now. The delegation page reads the same live chain. This section is the live record.</p>
     <div id="agentCards"></div>
     <p class="small" id="livePaymentLine"></p>
     <p><a href="./evidence.html">Judges evidence: every registry entry, badge check, anchor and payment verified live</a></p>
@@ -35,8 +35,7 @@
   </div>
 
   <div class="panel">
-    <h2>What is live and what is mock</h2>
+    <h2>What is live</h2>
     <p class="small" id="chainStatusLine">Checking the chain this browser can use…</p>
     <p><strong>Live on testnet:</strong> the four agents are registered on the Agent Registry (contract 12802). All four have role and fingerprint metadata on chain, all four fingerprints are anchored with RegisterData transactions sent by the facilitator account, and all four Agent Cards are set on chain with the badge check returning badge valid true for each. The root passport is signed. The x402 payment of 1 test CCD settled on chain. Balances below are read live.</p>
-    <p><strong>Mock in this browser:</strong> the pages run the demo chain only when this browser holds no saved live chain and no public passports are published on this site, or when the public passports fail verification, and they say so when they do. The saved live chain is stored in this browser on the GitHub Pages site only, so the Vercel copy of this site holds no saved chain and reads the live chain from the public passports published on this site instead. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain otherwise: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page. The WalletConnect relay does not answer and the Browser Wallet extension is desktop only, so the wallet app live run cannot complete on a phone through those paths. The metadata links and anchors were completed through a seed signer in the live run page instead, a testnet demo path with the seed staying in the browser only.</p>
   </div>

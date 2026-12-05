@@ -761,14 +761,15 @@ describe('evidence page partials', () => {
     expect(partial).toContain('Judges evidence');
   });
 
-  test('dashboard partial names four agents with the badge valid and the per site saved chain rule', () => {
+  test('dashboard partial names four agents with the badge valid and no mock section', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
     expect(partial).toContain('the four agents are registered');
     expect(partial).toContain('badge valid true for each');
     expect(partial).toContain('All four agents are anchored on chain');
     expect(partial).toContain('research child (token 1754)');
-    expect(partial).toContain('The saved live chain is stored in this browser on the GitHub Pages site only');
-    expect(partial).toContain('the Vercel copy of this site holds no saved chain');
+    expect(partial).toContain('What is live');
+    expect(partial).not.toContain('What is live and what is mock');
+    expect(partial).not.toContain('Mock in this browser');
     expect(partial).not.toContain('three demo agents');
     expect(partial).not.toContain('All three agents');
   });

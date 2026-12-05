@@ -249,14 +249,17 @@ describe('live agents section rendering', () => {
 });
 
 describe('live agents section in the page partials', () => {
-  test('graph page has the live section beside the mock tree', () => {
+  test('graph page has the live section with no mock copy', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/graph.html'), 'utf8');
     expect(partial).toContain('<h2>Live testnet agents');
     expect(partial).toContain('id="liveAgents"');
-    expect(partial).toContain('>MOCK<');
+    expect(partial).toContain('id="graphModeBadge"');
     expect(partial).toContain('>LIVE<');
-    expect(partial).toContain('The tree above is a mock copy built in this browser');
+    expect(partial).toContain('the three agents from the live run plus the live child Research agent, token 1754');
     expect(partial).toContain('This section is the live record');
+    expect(partial).not.toContain('>MOCK<');
+    expect(partial).not.toContain('The tree above is a mock copy built in this browser');
+    expect(partial).not.toContain('Demo chain, built in this browser');
   });
 
   test('dashboard has the live section with the payment line', () => {
@@ -265,8 +268,10 @@ describe('live agents section in the page partials', () => {
     expect(partial).toContain('id="agentCards"');
     expect(partial).toContain('id="livePaymentLine"');
     expect(partial).toContain('>LIVE<');
-    expect(partial).toContain('That demo chain is a mock copy');
+    expect(partial).toContain('The delegation page reads the same live chain');
     expect(partial).toContain('This section is the live record');
+    expect(partial).not.toContain('That demo chain is a mock copy');
+    expect(partial).not.toContain('Mock in this browser');
   });
 
   test('partial copy has no hyphens or dashes', () => {

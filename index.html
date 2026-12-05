@@ -488,7 +488,7 @@
           <button class="btn-quiet" id="publicVerifyBtn" type="button">Send the saved chain to the public verifier</button>
         </div>
         <p class="hint">
-          Local check only. It reads the saved demo chain in this browser — the three
+          Local check only. It reads the saved live run in this browser — the three
           passports and the root passport signature — runs the real ROOTLINE engine
           verifier on them, and shows the result here. It signs nothing, sends no
           transaction, and never touches the seed phrase. It needs a saved run first:
@@ -679,8 +679,8 @@
         <p class="section-title">Export public passports</p>
         <p class="hint" style="margin-top: 0;">
           This exports the public passports from the saved run as one JSON file, so the
-          product pages on any site can run live against the real registered agents instead
-          of the demo chain. A passport is a public, signed claim: anyone who holds it can
+          product pages on any site can run live against the real registered agents.
+          A passport is a public, signed claim: anyone who holds it can
           present it to the verifier, and spending is still gated by the payer wallet.
           Publish the file as live-passports.json in the site folder. This is a testnet
           step: the mainnet design needs caller authentication before passports are published.

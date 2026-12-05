@@ -602,7 +602,7 @@ async function refreshLiveState(): Promise<void> {
 }
 
 /**
- * Live chain status for the Dashboard "What is live and what is mock"
+ * Live chain status for the Dashboard "What is live"
  * panel: the saved live run in this browser, the public passports on
  * this site, the demo chain, or a failed saved chain. The bridged
  * pages all resolve the same chain, so this line states what they run
