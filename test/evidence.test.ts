@@ -773,12 +773,15 @@ describe('evidence page partials', () => {
     expect(partial).not.toContain('All three agents');
   });
 
-  test('frontend footer names four agents with the badge valid and the per site saved chain rule', () => {
+  test('frontend footer names four agents with the badge valid and the public passports live chain', () => {
     const footer = readFileSync(join(ROOT, 'scripts/build-frontend-pages.ts'), 'utf8');
     expect(footer).toContain('the four agents are registered');
     expect(footer).toContain('badge valid true for all four');
-    expect(footer).toContain('The saved live chain is stored in this browser on the GitHub Pages site only');
+    expect(footer).toContain('the public passports published on this site with each fingerprint verified against the chain just now');
+    expect(footer).toContain('issuing a real child needs the parent agent private key, which is never published');
     expect(footer).not.toContain('three demo agents');
+    expect(footer).not.toContain('runs on a demo chain built in this browser');
+    expect(footer).not.toContain('its pages run the demo chain');
   });
 
   test('evidence and dashboard partial copy has no hyphens or dashes', () => {
