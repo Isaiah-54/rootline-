@@ -2569,7 +2569,7 @@
             var state = loadRunState();
             var resumed = !!state;
             if (!resumed && scan.linked.length >= DEMO_AGENTS.length) {
-              log('All three demo agents are already registered and linked.');
+              log('All three demo agents are already registered and linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain.');
               return { alreadyDone: true, linked: scan.linked.slice(0, DEMO_AGENTS.length) };
             }
             if (!state) {
@@ -2960,10 +2960,10 @@
           }).then(function (result) {
             runBtn.textContent = 'Run the live demo';
             if (result.alreadyDone) {
-              showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. Nothing new was sent.');
+              showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All four anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
+              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All four anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
               log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. All four anchors sent afterwards by the facilitator.');
               renderResults(result);
             }
@@ -3545,7 +3545,7 @@
         // passport in the saved run state, and anchor its fingerprint
         // through the facilitator endpoint. Nothing is labelled done
         // before its on chain proof exists. Children are kept in
-        // state.children, apart from the three demo agents, so the
+        // state.children, apart from the three demo agents registered by the live run, so the
         // saved run still loads exactly as before.
         var DELEGATE_ANCHOR_URL = 'https://rootline-fawn.vercel.app/api/anchor';
         var DELEGATE_FACILITATOR = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';

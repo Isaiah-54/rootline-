@@ -4,11 +4,11 @@ ROOTLINE is the permission layer other agents call before money moves. Any merch
 
 The chain starts from a human root. On testnet that root is a seed-derived testnet account: the human holds the account key, registered agents on the CIS 8004 registry, and signs the root passport with the account key. Testnet identity is mock; there is no Concordium ID verification on testnet. On mainnet the root completes Concordium ID verification once, and the verifier accepts a zero-knowledge proof of verified identity behind the root account. Every delegation descends from that human root, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
 
+Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. Every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain. See also [Going live](#going-live) for the mainnet path.
+
 Demo video (2:56, 1280x720): https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
-
-Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. Every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain.
 
 ## Live versus mock
 
@@ -100,7 +100,7 @@ The product UI lives in `app/` and is served from GitHub Pages at https://isaiah
 6. **Rogue Subagent Test** (`app/rogue-test.html`). The full demo runs end to end in the browser with the real engine. Runs live against the live chain, the saved live run when the browser holds it or the public passports published on this site, labelled LIVE, and falls back to the labelled mock demo chain only when neither verifies. A saved chain that does not verify fails closed.
 7. **Attack Lab** (`app/attack-lab.html`). Five attack scenarios, all blocked, run with the real engine. Runs live against the live chain, the saved live run when the browser holds it or the public passports published on this site, labelled LIVE, and falls back to the labelled mock demo chain only when neither verifies. A saved chain that does not verify fails closed.
 8. **Merchant Playground** (`app/merchants.html`). Merchant A allowed the procurement agent dataset read and took a real 1 test CCD payment, finalised on testnet on 2026-12-04, transaction `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`, with the facilitator sponsoring 5.375053 CCD gas. Merchant B denied the price comparison agent purchase with ACTION_NOT_PERMITTED and took no payment.
-9. **Judges evidence** (`app/evidence.html`). Every registry entry, badge check, RegisterData anchor and payment verified live, with no wallet and no saved chain. Each check shows LIVE or FAILED with the real values; a failed fetch shows the failure plainly, never a stale snapshot as live. The badge row shows `badge_valid:true` for all four agents, with the on chain URI and hash matching the hosted cards.
+9. **Judges evidence** (`app/evidence.html`). Every registry entry, badge check, RegisterData anchor and payment verified live, with no wallet and no saved chain. Each check shows LIVE or FAILED with the real values; a failed fetch shows the failure plainly, never a stale snapshot as live. The badge row shows `badge_valid:true` for all four agents, with the on chain URI and hash matching the hosted cards. The badge row also shows the raw badge check response behind a "Raw badge check response" block, with the endpoint link, so the check can be reproduced.
 
 The mock demo chain is shared across the pages in one browser tab through `sessionStorage`, so a passport issued on the Delegation page shows in the authority graph and in verification when the user navigates there. The keys are throwaway demo keys. Pages that run live read the live chain, the saved live run when the browser holds one or the public passports published on this site, and never present the mock chain as live.
 
@@ -215,7 +215,7 @@ The full hash list, blocks, fees, payloads, and CCDScan links for all four agent
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 792 tests, all passing, 54 files. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
+11. `test/`: 966 tests, all passing, 64 files (483 unique tests; each source test runs again as a compiled copy under `dist/`). The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
 12. `docs/on-chain-evidence.md`: the full on chain evidence list for all four agents, the x402 payment, and the live merchant payment.
 13. `docs/submission-pack.md`: the Encode final submission pack.
 
