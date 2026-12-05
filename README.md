@@ -1,12 +1,14 @@
 # ROOTLINE
 
-ROOTLINE is the authority graph for AI agents on Concordium. The chain starts from a verified human. That human proved their identity in the Concordium Wallet app, then registered an agent on the CIS 8004 registry. Every delegation descends from that verified human, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+ROOTLINE is the permission layer other agents call before money moves. Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason, after walking the delegation chain from that agent back to a verified human. The dashboard, the Rogue Subagent Test, and the Attack Lab are the evidence that the layer works. They are not the product itself.
 
-Demo video (2:58) — YouTube link to be added once uploaded
+The chain starts from a verified human. That human proved their identity in the Concordium Wallet app, then registered an agent on the CIS 8004 registry. Every delegation descends from that verified human, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
+
+Demo video (2:58). YouTube link to be added once uploaded
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
-Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html — every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain.
+Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. Every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain.
 
 ## Live versus mock
 
@@ -17,7 +19,8 @@ Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html �
 | RegisterData anchors | LIVE | All four fingerprints anchored with RegisterData transactions, finalised on testnet, sent by the facilitator account |
 | Root passport signature | LIVE | The root passport is signed and verified against the human account keys |
 | x402 payment | LIVE | A real 1 test CCD payment settled on chain, transaction `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`. Settlement gas is paid by the facilitator, not the user: about 5.56 CCD gas on that settle |
-| Public verifier | LIVE | Observed on a phone on 2026-12-04: READ_DATA ALLOW and MAKE_PURCHASE DENY ACTION_NOT_PERMITTED for token 1705, with the endpoint reading the registry live |
+| Public verifier | LIVE | Observed on a phone on 2026-12-04: READ_DATA ALLOW and MAKE_PURCHASE DENY ACTION_NOT_PERMITTED for token 1705, with the endpoint reading the registry live. First outside caller: Christian (Blessed) ran the same check from his own phone on 2026-12-05 and got the same two decisions for token 1705 |
+| Endpoint protection | LIVE | The anchor endpoint requires a signed issuer authorization and refuses replays and already anchored fingerprints, with a daily facilitator spend cap and a kill switch. Merchant pay has idempotency and spend caps with its own kill switch. See the Endpoint protection section |
 | Merchant | LIVE | Merchant A allowed the procurement agent dataset read and took a real 1 test CCD payment, transaction `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`, with the facilitator sponsoring 5.375053 CCD gas. Merchant B denied the price comparison agent purchase with ACTION_NOT_PERMITTED and took no payment |
 | Rogue Subagent Test | LIVE from the saved live chain or the public passports, MOCK labelled only when neither verifies | Runs against the live chain, the saved live run or the public passports published on this site, with the real engine, labelled LIVE; falls back to the labelled mock demo chain only when neither verifies; a saved chain that does not verify fails closed |
 | Attack Lab | LIVE from the saved live chain or the public passports, MOCK labelled only when neither verifies | All five attack scenarios blocked; same live bridge and fail closed rule as the Rogue Test |
@@ -35,6 +38,8 @@ Full transaction hashes, blocks, fees, and payloads: [docs/on-chain-evidence.md]
 ## Going live
 
 Verification stays free to call. The money comes from the payment flow, not from charging for checks. On mainnet, ROOTLINE earns either a small facilitator fee when it settles an x402 payment, or a fee for the hosted verifier endpoint (per call or subscription). The verifier is a public endpoint any platform can call. ROOTLINE is the delegation layer on top of the registry: the registry holds the agent identities, ROOTLINE holds the delegation chain above them. The mainnet steps are: deploy against the mainnet Agent Registry (contract 10082), move the facilitator to mainnet with real CCD, point the verifier at mainnet, record revocations on chain, and set the Agent Card URI for the live agents. See `docs/submission-pack.md` field 6 for the full path.
+
+First outside user: Christian (Blessed), who runs PAC, called the public verifier from his own phone on 2026-12-05 and got READ_DATA ALLOW and MAKE_PURCHASE DENY ACTION_NOT_PERMITTED for the price agent, token 1705. That is a pilot call by an outside caller, not adoption: one person checking one agent through the public endpoint, with no integration yet. It is the first real user evidence that the verifier answers an outside caller the same way it answers us.
 
 ## Why Concordium
 
@@ -172,6 +177,10 @@ The verifier exposes five MCP tools: `verify_authority`, `trace_authority`, `che
 
 `api/verify-authority.ts` is a Vercel serverless function: `GET /api/verify-authority` is a health check, `POST /api/verify-authority` with `{agent, action, amountCcd?, passports}` (passports leaf first, root last) returns the same verify decision the MCP tools return. Fingerprints and signatures are recomputed by the verifier; registry status, root agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal account transactions. It is live at https://rootline-fawn.vercel.app/api/verify-authority (health check returns HTTP 200).
 
+### Endpoint protection
+
+The public endpoints do not trust the caller. The anchor endpoint requires a signed issuer authorization: the passport issuer signs the anchor request and the endpoint verifies that signature against the passport issuer key before sending anything. Replayed authorizations are refused, already anchored fingerprints answer 409, and a duplicate check that cannot be read fails closed with no anchor sent. A daily facilitator spend cap (default 25 CCD) answers 429 when reached, and the kill switch `ROOTLINE_ANCHOR_DISABLED=1` answers 503 with no anchor sent. Merchant pay is idempotent: a repeated request returns the first result verbatim without re verifying the chain or re settling a payment, and it enforces per agent and per merchant spend caps plus the kill switch `ROOTLINE_MERCHANT_DISABLED=1`, which answers 503 and takes no payment. The dataset service uses the real verifier, not a stub.
+
 ## The five non negotiables
 
 The submission is not shippable unless all five are true on a live testnet run, witnessed end to end:
@@ -198,7 +207,7 @@ The full hash list, blocks, fees, payloads, and CCDScan links for all four agent
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 636 tests, all passing, 50 files. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
+11. `test/`: 792 tests, all passing, 54 files. The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
 12. `docs/on-chain-evidence.md`: the full on chain evidence list for all four agents, the x402 payment, and the live merchant payment.
 13. `docs/submission-pack.md`: the Encode final submission pack.
 
