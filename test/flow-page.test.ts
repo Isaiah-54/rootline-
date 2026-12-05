@@ -7,7 +7,7 @@
  * What is covered:
  * - The partial carries all six steps in order, the four anchor
  *   transactions with their fees, the Christian outside caller note,
- *   and the preview only revocation label.
+ *   and the live revocation evidence for the disposable branch.
  * - The page builder lists flow.html with page 'flow' and the
  *   navigation carries a Live flow link.
  * - The footer names the Live flow page.
@@ -88,11 +88,26 @@ describe('Live flow page', () => {
     expect(app).toContain('record.anchorTx');
   });
 
-  test('revocation step is labelled preview only, not a live result', () => {
+  test('revocation step is live, not preview only', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/flow.html'), 'utf8');
-    expect(partial).toContain('Preview only for now');
-    expect(partial).toContain('No revocation transaction exists on chain yet');
-    expect(partial).toContain('DENY REVOKED_ANCESTOR');
+    expect(partial).not.toContain('Preview only for now');
+    expect(partial).not.toContain('No revocation transaction exists on chain yet');
+    expect(partial).toContain('Live. A disposable branch was revoked on chain on 5 Dec 2026');
+    expect(partial).toContain('parent token 1780');
+    expect(partial).toContain('research child 1781');
+    expect(partial).toContain('price child 1782');
+    expect(partial).toContain('ALLOW on READ_DATA before the revocation');
+    expect(partial).toContain('DENY REVOKED_ANCESTOR after it');
+    expect(partial).toContain('The four demo agents were never touched');
+    expect(partial).toContain('id="flowRevocation"');
+    expect(partial).toContain('Reading the revocation transaction live.');
+    // The live read is wired in the bundle: it fetches the revocation
+    // transaction status and checks the sender and the parent fingerprint.
+    const app = readFileSync(join(ROOT, 'src/frontend/app.ts'), 'utf8');
+    expect(app).toContain('renderFlowRevocation');
+    expect(app).toContain('59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f');
+    expect(app).toContain('8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944');
+    expect(app).toContain('v0/submissionStatus');
   });
 
   test('page builder lists flow.html and the navigation links it', () => {
@@ -116,5 +131,6 @@ describe('Live flow page', () => {
     expect(partial).toContain('Reading the anchor transactions live.');
     expect(partial).toContain('Calling the public verifier.');
     expect(partial).toContain('Reading the merchant budget.');
+    expect(partial).toContain('Reading the revocation transaction live.');
   });
 });

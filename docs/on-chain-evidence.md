@@ -81,3 +81,46 @@ All four transactions were sent by the owner from the root wallet on 2026-12-05 
 22. Token 1754, Research child of 1703: `d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60
 
 Total: 72,958,673 microCCD (72.96 CCD). The hosted badge check now returns `badge_valid:true` for all four tokens, with no issues and all 14 checks true, and `verify-agent-card` returns the on chain URI and hash matching the hosted cards.
+
+## Revocation experiment
+
+On 5 Dec 2026 a disposable branch was revoked live on testnet to prove that revoking an ancestor invalidates the whole branch. The branch is three agents owned by the same human root: parent token 1780, research child 1781, price child 1782. The four demo agents (1703, 1704, 1705, 1754) were never touched. The experiment was run from the revocation panel in the live run dApp, and the revocation itself was anchored by the facilitator through the `api/revoke.ts` endpoint, which this experiment proves live.
+
+### Revocation parent, token 1780, passport `rl_8c060ba2ba6ded33`
+
+Fingerprint `8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944`.
+
+23. Agent registration: `460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b
+24. Role metadata: `a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989
+25. Fingerprint metadata: `304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249
+26. RegisterData anchor: `01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_8c060ba2ba6ded33","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5
+
+### Revocation research child, token 1781, passport `rl_cac09bf74f80e5c4`
+
+Fingerprint `cac09bf74f80e5c4730b81394857816759817ff726c389ab5c219d883e6bc9e2`.
+
+27. Agent registration: `92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853
+28. Role metadata: `a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2
+29. Fingerprint metadata: `220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf
+30. RegisterData anchor: `4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_cac09bf74f80e5c4","passportFingerprint":"cac09bf74f80e5c4730b81394857816759817ff726c389ab5c219d883e6bc9e2"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed
+
+### Revocation price child, token 1782, passport `rl_2d3705e285f24b33`
+
+Fingerprint `2d3705e285f24b33594770d79bdeee02630ae42e584100601e6f2da478e5cc64`.
+
+31. Agent registration: `975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb
+32. Role metadata: `e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222
+33. Fingerprint metadata: `a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79
+34. RegisterData anchor: `2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_2d3705e285f24b33","passportFingerprint":"2d3705e285f24b33594770d79bdeee02630ae42e584100601e6f2da478e5cc64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196
+
+### The revocation
+
+35. Revocation of the parent, RegisterData: `59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f`, fee 7.481236 CCD, sent by the facilitator account, payload 234 bytes: `{"type":"rootline/revoke/1","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944","revokedBy":"2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8","reason":"Revocation experiment: disposable branch"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f
+
+The payload carries no revocation time: the anchor transaction block time is the revocation time, and the verifier reads revocation freshness from a finalised block snapshot, not from a timestamp in the payload. The first revoke attempt failed with a 502 because the payload was 273 bytes, over the 256 byte RegisterData limit; the fix (commit `5536cfc3`) dropped the timestamp from the payload and capped the reason at 62 characters, and the retry landed at 234 bytes.
+
+Both children verified ALLOW on READ_DATA before the revocation, and both verified DENY REVOKED_ANCESTOR on READ_DATA after it, checked by the revocation panel against the public verifier on 5 Dec 2026. Revoking the parent invalidated the whole branch: neither child can be used afterwards, even though neither child was revoked itself.
+
+The facilitator spent 33.51 of 40 CCD on 5 Dec 2026. The daily cap was raised to 40 CCD for the experiment, from 25 CCD.
+
+Footnote: an earlier run of the experiment registered tokens 1778 and 1779, about 23.14 CCD each, then abandoned them with no metadata or passports when the run started fresh. They are orphan registrations with no passports and no anchors, and they play no part in the experiment above.

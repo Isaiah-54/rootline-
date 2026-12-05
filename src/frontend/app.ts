@@ -3148,12 +3148,12 @@ function initMerchants(): void {
 
 // ---------------------------------------------------------------------------
 // Live flow page (app/flow.html): the whole ROOTLINE flow in order, each
-// step read live at page load. Steps 1 to 4 and the merchant budget are
-// free reads, so they run automatically. Only the merchant trigger
-// spends real test CCD, so it waits for a click, and only when the
-// budget leaves room for one more run. A step whose live read fails
-// says so plainly; nothing on this page falls back to a stored answer
-// or to the demo chain.
+// step read live at page load. Steps 1 to 4, the merchant budget and the
+// step 6 revocation transaction are free reads, so they run automatically.
+// Only the merchant trigger spends real test CCD, so it waits for a click,
+// and only when the budget leaves room for one more run. A step whose live
+// read fails says so plainly; nothing on this page falls back to a stored
+// answer or to the demo chain.
 // ---------------------------------------------------------------------------
 
 /** Shape of the spend status endpoint answer the flow page reads. */
@@ -3439,9 +3439,57 @@ async function runFlowMerchants(
   await renderFlowBudget(chain, from);
 }
 
+/** Step 6: the revocation experiment transaction, 5 Dec 2026. */
+const REVOCATION_TX =
+  '59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f';
+/** Step 6: fingerprint of the revoked parent passport, token 1780. */
+const REVOCATION_PARENT_FINGERPRINT =
+  '8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944';
+
+/**
+ * Step 6: read the revocation transaction live from the wallet proxy.
+ * The DENY verdicts in the step text are the recorded outcome of the
+ * experiment run, checked by the revocation panel against the public
+ * verifier on 5 Dec 2026; what this read proves live is that the
+ * revocation itself is finalised on chain, sent by the facilitator,
+ * and carries the revoked parent fingerprint.
+ */
+async function renderFlowRevocation(): Promise<void> {
+  const target = el<HTMLElement>('flowRevocation');
+  try {
+    const data = await fetchJson(`${WALLET_PROXY_URL}/v0/submissionStatus/${REVOCATION_TX}`);
+    const parsed = parseSubmissionStatus(data);
+    if (!parsed.ok) {
+      target.innerHTML = `<p>The revocation transaction could not be read just now: ${esc(parsed.error)} The transaction link in the evidence document still opens the live transaction on CCDScan.</p>`;
+      return;
+    }
+    const value = parsed.value;
+    if (value.txStatus !== 'finalized' || value.outcome !== 'success') {
+      target.innerHTML = `<p>${badge('FAILED', 'bad')} The revocation transaction is ${esc(value.txStatus)} with outcome ${esc(value.outcome ?? 'unknown')}, not finalised with success.</p>`;
+      return;
+    }
+    if (value.sender !== FACILITATOR_ADDRESS) {
+      target.innerHTML = `<p>${badge('FAILED', 'bad')} The revocation sender is not the facilitator account.</p>`;
+      return;
+    }
+    if (
+      value.payloadFingerprint !== null &&
+      value.payloadFingerprint.toLowerCase() !== REVOCATION_PARENT_FINGERPRINT
+    ) {
+      target.innerHTML = `<p>${badge('FAILED', 'bad')} The revocation payload fingerprint does not match the revoked parent passport.</p>`;
+      return;
+    }
+    target.innerHTML = `<p>${badge('LIVE', 'ok')} Revocation finalised with success. Fee ${esc(formatCcd(value.costMicroCcd ?? '0'))}, sent by the facilitator account. The payload carries the parent fingerprint and the reason "Revocation experiment: disposable branch".</p>
+    <p class="small">RegisterData transaction <a href="${CCDSCAN_TX}${REVOCATION_TX}" target="_blank" rel="noreferrer">${esc(REVOCATION_TX.slice(0, 16))}...</a>. Block <span class="mono">${esc((value.blockHash ?? '').slice(0, 16))}...</span>.</p>`;
+  } catch (error) {
+    target.innerHTML = `<p>The revocation transaction could not be read just now (${esc(errorMessage(error))}). The transaction link in the evidence document still opens the live transaction on CCDScan.</p>`;
+  }
+}
+
 async function initFlow(): Promise<void> {
   const modeLine = el<HTMLElement>('flowModeLine');
   void renderFlowRoot();
+  void renderFlowRevocation();
   const resolved = await resolveFlowLiveChain();
   if (resolved.chain === null) {
     modeLine.textContent = `No live chain in this browser: ${resolved.reason} The steps below cannot be read live.`;

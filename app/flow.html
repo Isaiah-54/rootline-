@@ -80,13 +80,14 @@
 
   <div class="panel">
     <h2>Step 6: Revocation kills the branch</h2>
-    <p>Preview only for now. No revocation transaction exists on chain yet, so this step shows what the live revocation experiment will prove, not a live result. The next build step revokes a disposable branch on chain and asks the verifier again from a fresh call. When it lands, this step links the live revocation transaction and the fresh DENY REVOKED_ANCESTOR answer.</p>
-    <p>The Attack Lab already shows the same expectation as a preview: revoke the root and the whole branch is denied. <a href="./attack-lab.html">Open the Attack Lab</a>.</p>
+    <p>Live. A disposable branch was revoked on chain on 5 Dec 2026: parent token 1780 with research child 1781 and price child 1782, all owned by the same human root. Both children verified ALLOW on READ_DATA before the revocation, and both verified DENY REVOKED_ANCESTOR after it. The four demo agents were never touched.</p>
+    <div id="flowRevocation"><p class="small">Reading the revocation transaction live.</p></div>
+    <p class="small">The revocation is a RegisterData transaction from the facilitator account, and the full experiment, with every transaction, is in <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/on-chain-evidence.md" target="_blank" rel="noreferrer">the on chain evidence document</a>.</p>
   </div>
 
   <div class="panel">
     <h2>What this proves</h2>
-    <p>One chain, one verifier, one flow: a human verified once, agents registered and anchored on chain, the verifier answering allow and deny from live reads, and a merchant that pays only when the verifier allows. Revocation is the last step still to be proven live, and it is labelled as such above.</p>
+    <p>One chain, one verifier, one flow: a human verified once, agents registered and anchored on chain, the verifier answering allow and deny from live reads, a merchant that pays only when the verifier allows, and a revocation that kills the whole branch, proven live on a disposable branch.</p>
   </div>
     </main>
     <footer class="site-footer">
