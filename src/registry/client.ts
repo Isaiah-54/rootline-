@@ -501,13 +501,23 @@ export function anchorPayload(passport: Passport): Buffer {
   return bytes;
 }
 
-/** RegisterData payload anchoring a revocation record. */
+/**
+ * RegisterData payload anchoring a revocation record.
+ *
+ * The on chain JSON carries no revokedAt: the anchor transaction's
+ * block time is the revocation time. Dropping the timestamp is what
+ * keeps the payload inside the 256 byte RegisterData limit: the
+ * fixed part is 194 bytes (type, 64 hex fingerprint, 50 char
+ * revoker, JSON punctuation), so the reason may be at most 62
+ * characters. The revoke endpoint refuses longer reasons with 400
+ * before anything is sent; this builder still throws if a payload
+ * ever exceeds the limit.
+ */
 export function revocationPayload(record: RevocationRecord): Buffer {
   const payload = JSON.stringify({
     type: 'rootline/revoke/1',
     passportFingerprint: record.passportFingerprint,
     revokedBy: record.revokedBy,
-    revokedAt: record.revokedAt,
     reason: record.reason,
   });
   const bytes = Buffer.from(payload, 'utf8');
@@ -1287,7 +1297,9 @@ export class RegistryClient {
       type: 'rootline/revoke/1',
       passportFingerprint: String(parsed.passportFingerprint),
       revokedBy: String(parsed.revokedBy),
-      revokedAt: String(parsed.revokedAt),
+      // On chain records carry no revokedAt: the anchor block time is
+      // the revocation time. A missing field reads as ''.
+      revokedAt: String(parsed.revokedAt ?? ''),
       reason: String(parsed.reason ?? ''),
     };
   }

@@ -287,11 +287,12 @@ Revoking an agent token is a native registry lifecycle operation. The registry d
 A delegation is revoked by anchoring a revocation record with a RegisterData transaction:
 
 ```json
-{"type": "rootline/revoke/1", "passportFingerprint": "<hex>", "revokedBy": "<account address or token id>", "revokedAt": "<ISO 8601 UTC>", "reason": "<short string>"}
+{"type": "rootline/revoke/1", "passportFingerprint": "<hex>", "revokedBy": "<account address or token id>", "reason": "<short string>"}
 ```
 
 Rules:
 
+- The on chain record carries no `revokedAt`: the anchor transaction block time is the revocation time. The payload must stay within the 256 byte RegisterData limit, so the reason is at most 62 characters (the fixed part is 194 bytes) and the revoke endpoint refuses longer reasons with 400 before anything is sent. The verifier checks only that a revocation exists; freshness comes from the finalized block snapshot, not from a timestamp in the record.
 - Only the granter of the passport, or the root human, may revoke it. The ROOTLINE service enforces this before anchoring: the revoker must be the account that granted the passport, or the root principal named in it.
 - The transaction sender is the revoker in the v1 design, and the chain authenticates the sender, so the record needs no separate signature. When a different account submits the transaction on the revoker behalf, as the facilitator does for anchors (§3.5), the `revokedBy` field names the authorising revoker and the service authorisation check above is what makes the record trustworthy, not the sender address alone.
 - Revocation is permanent in v1. There is no un-revoke. A new delegation needs a new passport.

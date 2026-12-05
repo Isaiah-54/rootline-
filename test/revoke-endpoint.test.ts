@@ -167,6 +167,51 @@ describe('validateRevokeInput', () => {
       }),
     ).toThrow(/does not match its contents/);
   });
+
+  test('a reason longer than 62 characters answers 400', () => {
+    const chain = makeChain();
+    const longReason = 'r'.repeat(63);
+    const authorization = signRevocationAuthorization(
+      {
+        passportFingerprint: chain.root.fingerprint,
+        reason: longReason,
+        nonce: 'nonce-1',
+        expiry: futureExpiry(),
+      },
+      chain.human.secretKey,
+    );
+    expect(() =>
+      validateRevokeInput({
+        passports: [chain.root],
+        passportFingerprint: chain.root.fingerprint,
+        reason: longReason,
+        revoker: ROOT_PRINCIPAL,
+        authorization,
+      }),
+    ).toThrow(/at most 62 characters/);
+  });
+
+  test('a 62 character reason passes validation', () => {
+    const chain = makeChain();
+    const maxReason = 'r'.repeat(62);
+    const authorization = signRevocationAuthorization(
+      {
+        passportFingerprint: chain.root.fingerprint,
+        reason: maxReason,
+        nonce: 'nonce-1',
+        expiry: futureExpiry(),
+      },
+      chain.human.secretKey,
+    );
+    const input = validateRevokeInput({
+      passports: [chain.root],
+      passportFingerprint: chain.root.fingerprint,
+      reason: maxReason,
+      revoker: ROOT_PRINCIPAL,
+      authorization,
+    });
+    expect(input.reason).toBe(maxReason);
+  });
 });
 
 describe('createRevokeHandler', () => {
@@ -344,6 +389,24 @@ describe('createRevokeHandler', () => {
     await handler({ method: 'POST', body: revokeBody(chain) }, res as never);
     expect(res.statusCode).toBe(409);
     expect((res.body as any).error).toBe('ALREADY_REVOKED');
+    expect(anchored).toHaveLength(0);
+  });
+
+  test('a reason longer than 62 characters answers 400 with no send', async () => {
+    const { chain, client, anchored } = stubClient();
+    const handler = createRevokeHandler({
+      env: baseEnv(),
+      getRegistryClient: () => client as any,
+      fetchSpend: async () => ({ spentMicroCcd: 0n, pageFullToday: false }),
+    });
+    const res = fakeRes();
+    await handler(
+      { method: 'POST', body: revokeBody(chain, { reason: 'r'.repeat(63) }) },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as any).error).toBe('INVALID_INPUT');
+    expect((res.body as any).explanation).toMatch(/at most 62 characters/);
     expect(anchored).toHaveLength(0);
   });
 

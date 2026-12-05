@@ -237,6 +237,42 @@ describe('anchor payloads', () => {
     const parsed = JSON.parse(payload.toString('utf8')) as Record<string, string>;
     expect(parsed.type).toBe('rootline/revoke/1');
     expect(parsed.reason).toBe('rogue subagent');
+    // The on chain record carries no revokedAt: the anchor block time
+    // is the revocation time.
+    expect(parsed.revokedAt).toBeUndefined();
+  });
+
+  it('revocation payload fits 256 bytes for the live experiment record', () => {
+    const payload = revocationPayload({
+      type: 'rootline/revoke/1',
+      passportFingerprint:
+        '8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb942',
+      revokedBy: '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+      revokedAt: '2026-12-05T16:00:00.000Z',
+      reason: 'Revocation experiment: disposable branch',
+    });
+    expect(payload.length).toBe(234);
+    const parsed = JSON.parse(payload.toString('utf8')) as Record<string, string>;
+    expect(parsed.type).toBe('rootline/revoke/1');
+    expect(parsed.passportFingerprint).toBe(
+      '8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb942',
+    );
+    expect(parsed.revokedBy).toBe('2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8');
+    expect(parsed.reason).toBe('Revocation experiment: disposable branch');
+    expect(parsed.revokedAt).toBeUndefined();
+  });
+
+  it('a 62 character reason fits exactly at 256 bytes; 63 does not', () => {
+    const base = {
+      type: 'rootline/revoke/1' as const,
+      passportFingerprint: 'd7'.repeat(32),
+      revokedBy: '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8',
+      revokedAt: '2026-12-03T12:00:00Z',
+    };
+    expect(revocationPayload({ ...base, reason: 'r'.repeat(62) }).length).toBe(256);
+    expect(() => revocationPayload({ ...base, reason: 'r'.repeat(63) })).toThrow(
+      'exceeds 256',
+    );
   });
 });
 
@@ -324,12 +360,33 @@ describe('anchor scan (wallet proxy, stubbed fetch)', () => {
           type: 'rootline/revoke/1',
           passportFingerprint: FINGERPRINT,
           revokedBy: '3TestRevoker',
-          revokedAt: '2026-12-04T10:00:00Z',
           reason: 'rogue',
         }),
       ]),
     );
     const client = new RegistryClient();
+    // The on chain record carries no revokedAt: the anchor block time
+    // is the revocation time, so a missing field reads as ''.
+    expect(await client.getRevocation(FINGERPRINT, SENDER)).toEqual({
+      type: 'rootline/revoke/1',
+      passportFingerprint: FINGERPRINT,
+      revokedBy: '3TestRevoker',
+      revokedAt: '',
+      reason: 'rogue',
+    });
+
+    // A record that still carries revokedAt (pre-fix shape) parses too.
+    stubFetch(
+      proxyPage([
+        registerDataTx('d6'.repeat(32), {
+          type: 'rootline/revoke/1',
+          passportFingerprint: FINGERPRINT,
+          revokedBy: '3TestRevoker',
+          revokedAt: '2026-12-04T10:00:00Z',
+          reason: 'rogue',
+        }),
+      ]),
+    );
     expect(await client.getRevocation(FINGERPRINT, SENDER)).toEqual({
       type: 'rootline/revoke/1',
       passportFingerprint: FINGERPRINT,

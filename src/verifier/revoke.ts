@@ -87,6 +87,11 @@ export type RevokeError = {
 export interface RevokeSuccess {
   passportFingerprint: string;
   revokedBy: string;
+  /**
+   * Submission time, when the core built the record. The on chain
+   * revocation time is the anchor transaction's block time: the
+   * payload carries no revokedAt.
+   */
   revokedAt: string;
   reason: string;
   transactionHash: string;
@@ -173,6 +178,8 @@ export async function revokeDelegationCore(
     };
   }
 
+  // Submission time, not the on chain revocation time: the payload
+  // carries no revokedAt, and the anchor block time is the time.
   const revokedAt = new Date().toISOString();
   const record: RevocationRecord = {
     type: 'rootline/revoke/1',

@@ -96,7 +96,15 @@ export interface PassportAnchor {
   passportId: string;
 }
 
-/** RegisterData revocation record. See ARCHITECTURE.md section 8. */
+/**
+ * RegisterData revocation record. See ARCHITECTURE.md section 8.
+ *
+ * The on chain JSON omits revokedAt: the anchor transaction's block
+ * time is the revocation time. revokedAt is the submission time for
+ * records built by revokeDelegationCore, and '' for records read
+ * back from the chain. The verifier only checks that a revocation
+ * exists; it never reads revokedAt for a decision.
+ */
 export interface RevocationRecord {
   type: 'rootline/revoke/1';
   passportFingerprint: string;

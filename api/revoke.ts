@@ -18,6 +18,10 @@
  *   - Kill switch: ROOTLINE_REVOKE_DISABLED=1 answers 503.
  *   - Duplicate check: a fingerprint that already carries a
  *     revocation answers 409 ALREADY_REVOKED, never a second send.
+ *   - Reason at most 62 characters: the on chain revocation
+ *     payload carries no revokedAt and must stay within the 256
+ *     byte RegisterData limit (fixed part 194 bytes), so a longer
+ *     reason is refused with 400 before anything is sent.
  *   - Daily facilitator spend cap (same env var and default as the
  *     anchor endpoint, 25 CCD): the facilitator's spend today plus a
  *     conservative 6 CCD estimate for one revocation anchor, refused
@@ -166,11 +170,16 @@ export function validateRevokeInput(body: unknown): ValidatedRevokeInput {
       'passportFingerprint must be 64 hex characters.',
     );
   }
-  if (typeof raw.reason !== 'string' || raw.reason.length === 0 || raw.reason.length > 200) {
+  if (
+    typeof raw.reason !== 'string' ||
+    raw.reason.length === 0 ||
+    raw.reason.length > 62 ||
+    Buffer.byteLength(raw.reason, 'utf8') > 62
+  ) {
     throw new RevokeRequestError(
       400,
       'INVALID_INPUT',
-      'reason must be a non-empty string of at most 200 characters.',
+      'reason must be a non-empty string of at most 62 characters, so the revocation payload stays within 256 bytes.',
     );
   }
   if (typeof raw.revoker !== 'string' || raw.revoker.length === 0) {
@@ -336,7 +345,7 @@ export function createRevokeHandler(
         sender: 'facilitator',
         revokeConfigured: anchorConfigFromEnv(env, true) !== null,
         disabled: spendDisabled(env, REVOKE_DISABLED_ENV),
-        post: 'POST /api/revoke with {passports, passportFingerprint, reason, revoker, authorization} to anchor one signed revocation from the facilitator account. The authorization must be the revoker key signature over the canonical rootline/revoke-auth/1 message (passportFingerprint, reason, nonce, expiry inside 600s). An already revoked fingerprint answers 409 ALREADY_REVOKED; the facilitator daily spend cap (ROOTLINE_FACILITATOR_DAILY_CAP_CCD, default 25 CCD) answers 429 SPEND_CAP_REACHED when reached; ROOTLINE_REVOKE_DISABLED=1 answers 503 REVOKE_DISABLED. The answer carries the real transaction hash and the descendants the revocation invalidates.',
+        post: 'POST /api/revoke with {passports, passportFingerprint, reason, revoker, authorization} to anchor one signed revocation from the facilitator account. The reason is at most 62 characters, so the on chain payload stays within 256 bytes. The authorization must be the revoker key signature over the canonical rootline/revoke-auth/1 message (passportFingerprint, reason, nonce, expiry inside 600s). An already revoked fingerprint answers 409 ALREADY_REVOKED; the facilitator daily spend cap (ROOTLINE_FACILITATOR_DAILY_CAP_CCD, default 25 CCD) answers 429 SPEND_CAP_REACHED when reached; ROOTLINE_REVOKE_DISABLED=1 answers 503 REVOKE_DISABLED. The answer carries the real transaction hash and the descendants the revocation invalidates.',
       });
       return;
     }
@@ -471,6 +480,9 @@ export function createRevokeHandler(
     res.status(200).json({
       passportFingerprint: result.passportFingerprint,
       revokedBy: result.revokedBy,
+      // Submission time, when the revocation was built, not the on
+      // chain revocation time: the on chain record carries no
+      // revokedAt, and the anchor transaction block time is the time.
       revokedAt: result.revokedAt,
       reason: result.reason,
       transactionHash: result.transactionHash,
