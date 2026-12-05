@@ -4,7 +4,7 @@ ROOTLINE is the permission layer other agents call before money moves. Any merch
 
 The chain starts from a human root. On testnet that root is a seed-derived testnet account: the human holds the account key, registered agents on the CIS 8004 registry, and signs the root passport with the account key. Testnet identity is mock; there is no Concordium ID verification on testnet. On mainnet the root completes Concordium ID verification once, and the verifier accepts a zero-knowledge proof of verified identity behind the root account. Every delegation descends from that human root, and the verifier checks the chain back to that human root before it allows any action. A child agent can never receive more authority than its parent holds, and revoking an ancestor invalidates every descendant at the next verification.
 
-Demo video (2:58). YouTube link to be added once uploaded
+Demo video (2:56, 1280x720): https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 

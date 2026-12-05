@@ -30,7 +30,7 @@ https://github.com/Isaiah-54/rootline-
 
 ## 3. Demo video
 
-[VIDEO LINK — Isaiah uploads rootline-demo-video-v3.mp4 (2:58, 1280x720) to YouTube and pastes the link here; the YouTube link is still to be added by Isaiah]
+https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa (rootline-demo-video-v4.mp4, 2:56, 1280x720)
 
 ## 4. Testnet link
 
