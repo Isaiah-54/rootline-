@@ -30,6 +30,7 @@ import type {
 import type { RegistryClient } from '../src/registry/client.js';
 import {
   createVerifierServer,
+  MCP_FACILITATOR_ADDRESS,
   type PassportSource,
   type VerifierDeps,
 } from '../src/verifier/mcp.js';
@@ -173,6 +174,11 @@ function buildMockDeps(rootOwner: string = ROOT_PRINCIPAL): MockSetup {
       status: 'active' as const,
     }),
     getAccountKeys: async (_account: string) => [human.publicKey],
+    getConsensusStatus: async () => ({
+      lastFinalizedBlockHeight: 51701868n,
+      lastFinalizedTime: new Date(),
+      lastFinalizedBlock: '635610c38aa9f2240dcfaf76deb4aa5c072c6d8749145045d136333f5f2c4db1',
+    }),
     anchorPassport: async (passport: Passport) => {
       anchors.add(passport.fingerprint);
       return {
@@ -292,6 +298,65 @@ describe('verify_authority (MCP)', () => {
     const result = await mcpCall(deps, 'verify_authority', { agent: UNKNOWN_AGENT, action: 'READ_DATA' });
     expect(result.decision).toBe('DENY');
     expect(result.reason).toBe('UNKNOWN_AGENT');
+  });
+});
+
+describe('verify_authority anchor and revocation sender scan (MCP)', () => {
+  /**
+   * A client that only answers when the caller names a sender, and
+   * only for the facilitator: the real RegistryClient behaves this
+   * way (a call with no sender scans nothing). Before the sender
+   * scan fix, verify_authority called hasAnchor and getRevocation
+   * with no sender, so it denied every chain for a missing anchor
+   * and never saw a revocation.
+   */
+  function buildSenderAwareDeps(revokedRoot: boolean): VerifierDeps {
+    const { root, research, price } = buildChain();
+    const byFingerprint = new Map([root, research, price].map((p) => [p.fingerprint, p]));
+    const passports: PassportSource = {
+      get: (fingerprint) => byFingerprint.get(fingerprint),
+      all: () => [root, research, price],
+    };
+    const client = {
+      getAgent: async (token: TokenAddress) => ({
+        token,
+        owner: ROOT_PRINCIPAL,
+        status: 'active' as const,
+      }),
+      getAccountKeys: async (_account: string) => [human.publicKey],
+      getConsensusStatus: async () => ({
+        lastFinalizedBlockHeight: 51701868n,
+        lastFinalizedTime: new Date(),
+        lastFinalizedBlock: '635610c38aa9f2240dcfaf76deb4aa5c072c6d8749145045d136333f5f2c4db1',
+      }),
+      hasAnchor: async (_fingerprint: string, sender?: string) =>
+        sender === MCP_FACILITATOR_ADDRESS,
+      getRevocation: async (fingerprint: string, sender?: string) => {
+        if (
+          revokedRoot &&
+          fingerprint === root.fingerprint &&
+          sender === MCP_FACILITATOR_ADDRESS
+        ) {
+          return { revokedBy: ROOT_PRINCIPAL, revokedAt: '2026-12-05T10:00:00Z' };
+        }
+        return null;
+      },
+    };
+    return { client: client as unknown as RegistryClient, passports };
+  }
+
+  test('ALLOW when the anchor is found only through the facilitator sender', async () => {
+    const deps = buildSenderAwareDeps(false);
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('ALLOW');
+    expect(result.reason).toBe('ALLOW');
+  });
+
+  test('DENY REVOKED_ANCESTOR when the revocation is found only through the facilitator sender', async () => {
+    const deps = buildSenderAwareDeps(true);
+    const result = await mcpCall(deps, 'verify_authority', { agent: PRICE, action: 'READ_DATA' });
+    expect(result.decision).toBe('DENY');
+    expect(result.reason).toBe('REVOKED_ANCESTOR');
   });
 });
 

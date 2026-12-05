@@ -25,9 +25,12 @@
  *   fingerprint (the facilitator sends the anchors on the root's
  *   behalf — see FACILITATOR_ADDRESS below).
  * - Root account keys: live read through RegistryClient.getAccountKeys.
- * - Freshness: revocationDataAsOf is the verifier's own clock at
- *   request time, so the engine's 600s freshness window always holds
- *   for data fetched in this request.
+ * - Freshness: the revocation data's as-of timestamp is the time of
+ *   a finalized block taken before the fact reads (item 3), and the
+ *   decision carries that block (height, hash, time) so anyone can
+ *   check it on CCDScan. The engine's 600s window measures chain
+ *   time against the verifier clock, so a stale chain tip fails the
+ *   check instead of passing on a self-asserted timestamp.
  *
  * The passport chain is supplied by the caller (leaf first, root last):
  * there is no hosted passport store, and the endpoint never trusts a
@@ -46,6 +49,7 @@
 import { z } from 'zod';
 import { RegistryClient } from '../src/registry/client.js';
 import { verifyChain } from '../src/engine/verify.js';
+import { fetchRevocationSnapshot } from '../src/verifier/snapshot.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
 import type { Passport, TokenAddress, VerifyDecision } from '../src/passport/types.js';
 
@@ -61,6 +65,18 @@ export interface PublicVerifierClient {
     sender?: string,
   ): Promise<{ revokedBy: string; revokedAt: string } | null>;
   getAccountKeys(accountAddress: string): Promise<string[]>;
+  /**
+   * Current finalized block (height, hash, time). Required, not
+   * optional: every decision on this path carries a finalized-block
+   * snapshot (item 3), so a client that cannot report the chain tip
+   * cannot verify. The real RegistryClient implements it (node first,
+   * wallet-proxy fallback).
+   */
+  getConsensusStatus(): Promise<{
+    lastFinalizedBlockHeight: bigint;
+    lastFinalizedTime: Date;
+    lastFinalizedBlock: string;
+  }>;
 }
 
 const verifyAuthorityBody = z.object({
@@ -106,6 +122,13 @@ export async function verifyChainAgainstRegistry(
   const chain = passports as Passport[];
   const root = chain[chain.length - 1]!;
   const nowIso = new Date().toISOString();
+  // Item 3: take the finalized-block snapshot BEFORE the fact reads,
+  // so the reads can only be fresher than it claims. The snapshot's
+  // block time is the revocation data's as-of timestamp: the engine's
+  // freshness window then measures chain time against the verifier
+  // clock, which is meaningful. A snapshot fetch failure throws and
+  // the caller fails closed (502), never a decision on unproven data.
+  const snapshot = await fetchRevocationSnapshot(client);
   const anchors = new Map<string, boolean>();
   const revocations = new Map<string, { revokedBy: string; revokedAt: string }>();
   const registryStatus = new Map<string, 'active' | 'revoked'>();
@@ -149,7 +172,8 @@ export async function verifyChainAgainstRegistry(
       revocations,
       registryStatus,
       rootAccountKeys,
-      revocationDataAsOf: nowIso,
+      revocationDataAsOf: snapshot.blockTime,
+      revocationSnapshot: snapshot,
       ...(rootAgentOwner !== undefined ? { rootAgentOwner } : {}),
     },
     { now: nowIso, ...(amountCcd !== undefined ? { amountCcd } : {}) },

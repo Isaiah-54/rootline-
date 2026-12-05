@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Live flow · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="flow">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html">Evidence</a>
+        <a href="./flow.html" aria-current="page">Live flow</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Live flow</h2>
+    <p>The whole ROOTLINE flow in order, each step read live from the chain and the verifier when this page loads. Nothing here is a static claim: every status below comes from a fresh read, and a read that fails says so plainly.</p>
+    <p class="small" id="flowModeLine">Reading the live chain and the verifier.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Step 1: Human verified</h2>
+    <p>The human root is the Concordium testnet account <code>2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8</code>. <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=account&amp;daddress=2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8" target="_blank" rel="noreferrer">Open this account on CCDScan</a>. Identity verified in the Concordium Wallet app.</p>
+    <div id="flowRootStatus"><p class="small">Reading the account balance live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 2: Agents registered</h2>
+    <p>Four agents registered on the Agent Registry, contract 12802: procurement token 1703, research token 1704, price comparison token 1705, and research child token 1754, delegated live from procurement.</p>
+    <div id="flowAgents"><p class="small">Reading the registry live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 3: Passports anchored</h2>
+    <p>Each passport fingerprint is anchored on chain with a RegisterData transaction sent by the facilitator account, not the human wallet. An anchor proves the fingerprint is on chain, not that the human root sent it.</p>
+    <div id="flowAnchors"><p class="small">Reading the anchor transactions live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 4: Verify allow and deny</h2>
+    <p>The public verifier reads the registry live and answers ALLOW or DENY with the exact reason. Two calls, both for the price comparison agent, token 1705: a dataset read is allowed, a purchase is denied because the agent was never granted MAKE_PURCHASE.</p>
+    <p class="small">First outside caller: Christian (Blessed), who runs PAC, called the same endpoint from his own phone on 5 Dec 2026 and got the same two decisions for token 1705.</p>
+    <div id="flowVerifyResults"><p class="small">Calling the public verifier.</p></div>
+    <div class="stack">
+      <button class="btn-primary" id="flowVerifyBtn" type="button">Run the live verification check again</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 5: Merchant pays</h2>
+    <p>Merchant A serves the procurement agent dataset read and takes a real 1 test CCD payment. Merchant B denies the price comparison agent purchase and takes no payment. The trigger below runs both checks against the live merchant endpoint.</p>
+    <div id="flowBudget"><p class="small">Reading the merchant budget.</p></div>
+    <div class="stack" id="flowMerchantTrigger"><p class="small">Waiting for the budget before the trigger is shown.</p></div>
+    <div id="flowMerchantA"><p class="small">Not run yet.</p></div>
+    <div id="flowMerchantB"><p class="small">Not run yet.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 6: Revocation kills the branch</h2>
+    <p>Preview only for now. No revocation transaction exists on chain yet, so this step shows what the live revocation experiment will prove, not a live result. The next build step revokes a disposable branch on chain and asks the verifier again from a fresh call. When it lands, this step links the live revocation transaction and the fresh DENY REVOKED_ANCESTOR answer.</p>
+    <p>The Attack Lab already shows the same expectation as a preview: revoke the root and the whole branch is denied. <a href="./attack-lab.html">Open the Attack Lab</a>.</p>
+  </div>
+
+  <div class="panel">
+    <h2>What this proves</h2>
+    <p>One chain, one verifier, one flow: a human verified once, agents registered and anchored on chain, the verifier answering allow and deny from live reads, and a merchant that pays only when the verifier allows. Revocation is the last step still to be proven live, and it is labelled as such above.</p>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

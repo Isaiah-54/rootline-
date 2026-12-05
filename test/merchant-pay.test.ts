@@ -95,6 +95,14 @@ function mockClient(owner?: string, anchors = true) {
         count();
         return [hex(c.human.publicKey)];
       },
+      getConsensusStatus: async () => {
+        count();
+        return {
+          lastFinalizedBlockHeight: 51701868n,
+          lastFinalizedTime: new Date(),
+          lastFinalizedBlock: '635610c38aa9f2240dcfaf76deb4aa5c072c6d8749145045d136333f5f2c4db1',
+        };
+      },
     },
     chain: c,
     verifyCalls: () => verifyCalls,
@@ -376,6 +384,9 @@ describe('merchant-pay endpoint', () => {
         hasAnchor: async () => true,
         getRevocation: async () => null,
         getAccountKeys: async () => [],
+        getConsensusStatus: async () => {
+          throw new Error('node unreachable');
+        },
       },
       getSettler: () => settler,
     });

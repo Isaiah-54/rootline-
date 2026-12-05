@@ -158,4 +158,28 @@ export interface VerifyDecision {
   rootPrincipal: string;
   /** Timestamp of the revocation data used, for the freshness policy. */
   revocationDataAsOf: string;
+  /**
+   * Finalized-block snapshot the revocation data is current as of,
+   * when the caller took one (server paths). Lets anyone check the
+   * freshness claim independently: the block hash is on chain, its
+   * time is the chain's time, not the verifier's clock. Absent on
+   * paths that build facts locally (frontend saved chain).
+   */
+  revocationSnapshot?: RevocationSnapshot;
+}
+
+/**
+ * A finalized Concordium block the revocation reads are current as of.
+ * The snapshot is taken BEFORE the fact reads, so the reads can only
+ * be fresher than it claims; the freshness check then measures the
+ * age of this chain time against the verifier clock, which is what
+ * makes the window meaningful (a server clock alone can never fail
+ * its own check). blockHeight is a decimal string because heights
+ * exceed the safe integer range in JSON; blockHash is 64 lowercase
+ * hex characters; blockTime is ISO 8601 UTC.
+ */
+export interface RevocationSnapshot {
+  blockHeight: string;
+  blockHash: string;
+  blockTime: string;
 }

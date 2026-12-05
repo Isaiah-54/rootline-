@@ -20,6 +20,7 @@ import type {
   Passport,
   Permission,
   ReasonCode,
+  RevocationSnapshot,
   TokenAddress,
   VerifyDecision,
 } from '../passport/types.js';
@@ -51,6 +52,15 @@ export interface ChainFacts {
   rootAccountKeys: string[];
   /** ISO 8601 UTC timestamp of the revocation data used. */
   revocationDataAsOf: string;
+  /**
+   * Finalized-block snapshot the revocation reads are current as of,
+   * when the caller took one (server paths). When present, Step 8
+   * measures freshness from the snapshot's block time, not from
+   * revocationDataAsOf: the block time is the chain's time, so the
+   * window is meaningful. When absent (frontend saved chain, older
+   * callers), Step 8 uses revocationDataAsOf exactly as before.
+   */
+  revocationSnapshot?: RevocationSnapshot;
   /**
    * Owner of the root agent token, as the registry reports it (P0 fix:
    * authority-root ownership). When the caller supplies it, the engine
@@ -276,6 +286,17 @@ export function verifyChain(
   const nowMs = parseStrictIso8601Utc(nowIso);
   const maxAgeSec = options?.maxRevocationAgeSec ?? ROOTLINE_MAX_REVOCATION_AGE_SEC;
 
+  // Freshness anchor (item 3): when the caller took a finalized-block
+  // snapshot, the snapshot's block time IS the data's as-of time. A
+  // caller-supplied revocationDataAsOf is ignored in that case, so a
+  // server clock can never make stale data look fresh by asserting a
+  // recent timestamp. Without a snapshot the old behaviour stands.
+  const effectiveAsOf = facts.revocationSnapshot?.blockTime ?? facts.revocationDataAsOf;
+  const snapshotOut =
+    facts.revocationSnapshot !== undefined
+      ? { revocationSnapshot: facts.revocationSnapshot }
+      : {};
+
   // The trace follows the chain as walked (step 2); before the walk
   // succeeds it follows the chain as presented.
   let displayChain: Passport[] = facts.chain;
@@ -294,7 +315,8 @@ export function verifyChain(
     ...(failedOn !== undefined ? { failedOn } : {}),
     chain: buildTrace(displayChain, nowIso, facts),
     rootPrincipal: rootPrincipalOf(displayChain),
-    revocationDataAsOf: facts.revocationDataAsOf,
+    revocationDataAsOf: effectiveAsOf,
+    ...snapshotOut,
   });
 
   // Step 0: the verifier clock itself must parse. P0 fix: an
@@ -633,25 +655,28 @@ export function verifyChain(
   // snapshot dated in the future was accepted without question. Both
   // now deny; a future-dated snapshot is tolerated only inside the
   // REVOCATION_CLOCK_SKEW_SEC allowance for honest clock differences.
-  const asOfMs = parseStrictIso8601Utc(facts.revocationDataAsOf);
+  // Item 3: the timestamp measured here is the finalized-block time
+  // when the caller took a snapshot, never a server clock asserting
+  // its own freshness.
+  const asOfMs = parseStrictIso8601Utc(effectiveAsOf);
   if (asOfMs === null) {
     return deny(
       'STALE_REVOCATION_DATA',
-      `Revocation data timestamp ${facts.revocationDataAsOf} is not a valid ISO-8601 UTC timestamp; failing closed.`,
+      `Revocation data timestamp ${effectiveAsOf} is not a valid ISO-8601 UTC timestamp; failing closed.`,
       leaf.fingerprint,
     );
   }
   if (asOfMs - nowMs > REVOCATION_CLOCK_SKEW_SEC * 1000) {
     return deny(
       'STALE_REVOCATION_DATA',
-      `Revocation data as of ${facts.revocationDataAsOf} is dated ${Math.round((asOfMs - nowMs) / 1000)}s in the future, beyond the ${REVOCATION_CLOCK_SKEW_SEC}s clock-skew allowance; failing closed.`,
+      `Revocation data as of ${effectiveAsOf} is dated ${Math.round((asOfMs - nowMs) / 1000)}s in the future, beyond the ${REVOCATION_CLOCK_SKEW_SEC}s clock-skew allowance; failing closed.`,
       leaf.fingerprint,
     );
   }
   if ((nowMs - asOfMs) / 1000 > maxAgeSec) {
     return deny(
       'STALE_REVOCATION_DATA',
-      `Revocation data as of ${facts.revocationDataAsOf} is older than the ${maxAgeSec}s freshness window; failing closed.`,
+      `Revocation data as of ${effectiveAsOf}${facts.revocationSnapshot !== undefined ? ` (finalized block ${facts.revocationSnapshot.blockHeight})` : ''} is older than the ${maxAgeSec}s freshness window; failing closed.`,
       leaf.fingerprint,
     );
   }
@@ -663,6 +688,7 @@ export function verifyChain(
     explanation: `Agent ${leafAgent.tokenId} may ${action}; chain valid from root principal ${root.rootPrincipal}.`,
     chain: buildTrace(walked, nowIso, facts),
     rootPrincipal: root.rootPrincipal,
-    revocationDataAsOf: facts.revocationDataAsOf,
+    revocationDataAsOf: effectiveAsOf,
+    ...snapshotOut,
   };
 }

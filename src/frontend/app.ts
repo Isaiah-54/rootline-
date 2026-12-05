@@ -37,9 +37,11 @@ import {
   FACILITATOR_ADDRESS,
   KNOWN_ANCHORS,
   MERCHANT_PAY_URL,
+  PUBLIC_VERIFIER_URL,
   ROOT_ACCOUNT_KEY,
   RUN_STATE_KEY,
   ROOT_PRINCIPAL,
+  SPEND_STATUS_URL,
   liveFactsFor,
   liveMerchantChains,
   liveNameFor,
@@ -2076,15 +2078,18 @@ async function runRogueTest(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Delegation Attack Lab: five attacks against the real engine.
-// Every scenario ends in a denial with the exact reason code the engine
-// returns. When this browser holds the saved live chain, the attacks
-// run against the real registered agents; otherwise they run against a
-// fresh demo chain. The attacks themselves are synthetic by nature —
-// a forged, tampered or expired evaluation of a passport — only the
-// passports they attack change. A saved chain that does not verify is
-// never silently swapped for the mock chain: the scenarios run against
-// it and report the denial, the same fail-closed rule as the Rogue Test.
+// Delegation Attack Lab: ten attacks against the real engine.
+// Every scenario ends in a denial or a rejection with the exact reason
+// code the check returns. When this browser holds the saved live chain,
+// the attacks run against the real registered agents; otherwise they
+// run against a fresh demo chain. The attacks themselves are synthetic
+// by nature — a forged, tampered or expired evaluation of a passport —
+// only the passports they attack change. A saved chain that does not
+// verify is never silently swapped for the mock chain: the scenarios
+// run against it and report the denial, the same fail-closed rule as
+// the Rogue Test. Scenarios F and G do not attack a passport: they run
+// the facilitator payment checks in this browser against a tampered
+// payment, and say so on every result.
 // ---------------------------------------------------------------------------
 
 /** Source label shown on every lab result: mock chain or live chain. */
@@ -2108,6 +2113,10 @@ interface LabResult {
   mode: 'live' | 'public' | 'mock';
   /** Source label shown in the evidence line. */
   source: string;
+  /** Big verdict word. Engine and attenuation refusals show DENY; payment rejections show REJECTED. */
+  verdictWord?: 'DENY' | 'REJECTED';
+  /** Full result sentence. Defaults to 'The engine denied the attack with the expected reason.' */
+  resultSentence?: string;
 }
 
 type LabCheckStatus = 'pass' | 'fail' | 'skipped';
@@ -2153,15 +2162,175 @@ const LAB_ATTENUATION_ORDER = [
   'Signature chain',
 ];
 
+/** Scenario ids in display order, A to J. */
+const LAB_SCENARIO_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+
+/** Scenario titles, in the same order. The scorecard reads these. */
+const LAB_SCENARIO_TITLES: Record<string, string> = {
+  a: 'Privilege escalation',
+  b: 'Expired delegation',
+  c: 'Revoked ancestor',
+  d: 'Passport tampering',
+  e: 'Forged delegation',
+  f: 'Changed payment destination',
+  g: 'Changed payment amount',
+  h: 'Stale revocation snapshot',
+  i: 'Wrong human root owner',
+  j: 'Compromised child delegating',
+};
+
+const LAB_PAYMENT_ORDER = [
+  'Expiry within window',
+  'Asset is CCD',
+  'Recipient matches merchant',
+  'Amount matches price',
+];
+
+/** Source label for the payment scenarios: an in browser check, never a live endpoint call. */
+const LAB_PAYMENT_SOURCE =
+  'In this browser facilitator check: the same amount, recipient, asset and expiry checks the facilitator runs before settling, evaluated here against a tampered payment. No live endpoint call, no payment sent.';
+
+/**
+ * Payment validation for scenarios F and G. The real facilitator
+ * verify in @x402/concordium cannot run in this browser: it needs a
+ * sponsor signer and live account reads for the signature check and
+ * the nonce preflight. What runs here are the same four pure field
+ * checks verify performs before any network read, in the same order,
+ * against the same requirements the dataset service builds in
+ * src/x402/service.ts: scheme exact, Concordium testnet, 1000000
+ * microCCD, asset CCD, payTo the facilitator account, 600 second
+ * timeout. The reason strings for the recipient and amount checks
+ * are the facilitator's own: recipient_mismatch and
+ * amount_mismatch: required 1000000, got <actual>. The asset reason
+ * is adapted to the decoded asset field; the facilitator's literal
+ * asset reason names the transfer type instead. Nothing here calls a
+ * live endpoint and no payment is sent.
+ */
+interface LabPaymentRequirements {
+  scheme: 'exact';
+  network: string;
+  amountMicroCcd: string;
+  asset: string;
+  payTo: string;
+  maxTimeoutSeconds: number;
+}
+
+interface LabPaymentAttempt {
+  amountMicroCcd: string;
+  asset: string;
+  payTo: string;
+  /** Transaction expiry as a Unix timestamp in seconds. */
+  expirySeconds: number;
+}
+
+type LabPaymentCheck = { valid: true } | { valid: false; reason: string };
+
+/** Dataset price from src/x402/service.ts: 1 test CCD in microCCD. */
+const LAB_DATASET_PRICE_MICROCCD = '1000000';
+/** Concordium testnet network from src/x402/service.ts. */
+const LAB_DATASET_NETWORK = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';
+
+function labPaymentRequirements(): LabPaymentRequirements {
+  return {
+    scheme: 'exact',
+    network: LAB_DATASET_NETWORK,
+    amountMicroCcd: LAB_DATASET_PRICE_MICROCCD,
+    asset: 'CCD',
+    payTo: FACILITATOR_ADDRESS,
+    maxTimeoutSeconds: 600,
+  };
+}
+
+function checkLabPayment(
+  attempt: LabPaymentAttempt,
+  requirements: LabPaymentRequirements,
+  nowSeconds: number,
+): LabPaymentCheck {
+  if (!Number.isFinite(attempt.expirySeconds)) {
+    return { valid: false, reason: 'invalid_expiry_field' };
+  }
+  if (attempt.expirySeconds <= nowSeconds) {
+    return { valid: false, reason: 'transaction_expired' };
+  }
+  const maxOffset = Math.min(600, Math.max(0, requirements.maxTimeoutSeconds));
+  if (attempt.expirySeconds > nowSeconds + maxOffset) {
+    return { valid: false, reason: `expiry_too_far_in_future: max offset is ${maxOffset}s` };
+  }
+  if (attempt.asset !== requirements.asset) {
+    return {
+      valid: false,
+      reason: `asset_type_mismatch: expected ${requirements.asset}, got ${attempt.asset}`,
+    };
+  }
+  if (attempt.payTo !== requirements.payTo) {
+    return { valid: false, reason: 'recipient_mismatch' };
+  }
+  if (!/^\d+$/.test(attempt.amountMicroCcd)) {
+    return { valid: false, reason: 'invalid_amount_format' };
+  }
+  const amount = BigInt(attempt.amountMicroCcd);
+  const required = BigInt(requirements.amountMicroCcd);
+  if (amount !== required) {
+    return {
+      valid: false,
+      reason: `amount_mismatch: required ${requirements.amountMicroCcd}, got ${amount.toString()}`,
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Build a delegation candidate like buildCandidate, with depth and
+ * remaining depth overrides for scenario J. The candidate is
+ * fingerprinted and signed with the given key, so the attenuation
+ * check sees a well formed passport that only breaks the remaining
+ * depth rule.
+ */
+function buildLabCandidate(
+  parent: Passport,
+  agent: TokenAddress,
+  agentPublicKey: string,
+  permitted: Permission[],
+  prohibited: Permission[],
+  signerSecretKey: Uint8Array,
+  overrides?: { maxDepth?: number; depth?: number },
+): Passport {
+  const body = {
+    version: 'rootline/1' as const,
+    agent,
+    agentPublicKey,
+    parentPassportHash: parent.fingerprint,
+    rootPrincipal: ROOT_PRINCIPAL,
+    grantedBy: { kind: 'agent', tokenId: parent.agent.tokenId } as const,
+    permitted: [...permitted],
+    prohibited: [...prohibited],
+    expiry: DEMO_EXPIRY,
+    issuedAt: new Date().toISOString(),
+    depth: overrides?.depth ?? parent.depth + 1,
+    maxDepth: overrides?.maxDepth ?? parent.maxDepth - 1,
+    constraints: { maxSpendCcd: 0 },
+  };
+  const fp = fingerprint(body);
+  const signature = signBody(body, signerSecretKey);
+  return {
+    ...body,
+    passportId: passportId(fp),
+    signature,
+    fingerprint: fp,
+  };
+}
+
 /**
  * What an Attack Lab run attacks: either the saved live chain from
  * the live run (LIVE) or a fresh mock chain built in this browser
  * (MOCK). Both use the real engine. The live chain is read only: no
  * scenario writes the saved state, asks for a seed, signs anything
  * with a held key, or sends a transaction. Scenario C (revoked
- * ancestor) is a preview only in both modes: the revocation record is
- * built in this browser and evaluated by the real engine, never
- * anchored on chain.
+ * ancestor), scenario H (stale revocation snapshot) and scenario I
+ * (wrong human root owner) are previews only in both modes: the
+ * revocation record, the old snapshot and the wrong owner are built
+ * in this browser and evaluated by the real engine, never anchored
+ * on chain and never written to the registry.
  */
 interface LabChain {
   mode: 'live' | 'public' | 'mock';
@@ -2171,7 +2340,7 @@ interface LabChain {
   /** Chain facts for verifyChain from a leaf passport. */
   factsFor: (
     leaf: Passport,
-    options?: { revokeRoot?: boolean; extraAnchors?: string[] },
+    options?: { revokeRoot?: boolean; extraAnchors?: string[]; stale?: boolean },
   ) => ChainFacts;
   /**
    * Key to sign scenario A candidates with. checkAttenuation is pure
@@ -2198,7 +2367,7 @@ function mockLabChain(): LabChain {
       if (options?.extraAnchors) {
         for (const fp of options.extraAnchors) tc.anchors.add(fp);
       }
-      return factsFor(tc, leaf, { revokeRoot: options?.revokeRoot });
+      return factsFor(tc, leaf, { revokeRoot: options?.revokeRoot, stale: options?.stale });
     },
     candidateSigner: tc.keys.research.secretKey,
     source: LAB_MOCK_SOURCE,
@@ -2216,6 +2385,7 @@ function liveLabChain(saved: SavedLiveChain): LabChain {
       liveFactsFor(saved, leaf, {
         revokeRoot: options?.revokeRoot,
         extraAnchors: options?.extraAnchors,
+        stale: options?.stale,
       }),
     candidateSigner: throwaway.secretKey,
     source: LAB_LIVE_SOURCE,
@@ -2234,6 +2404,7 @@ function publicLabChain(saved: SavedLiveChain): LabChain {
       liveFactsFor(saved, leaf, {
         revokeRoot: options?.revokeRoot,
         extraAnchors: options?.extraAnchors,
+        stale: options?.stale,
       }),
     candidateSigner: throwaway.secretKey,
     source: LAB_PUBLIC_SOURCE,
@@ -2359,6 +2530,161 @@ function runLabScenario(id: string, lab: LabChain): LabResult {
     };
   }
 
+  if (id === 'f') {
+    const requirements = labPaymentRequirements();
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const attempt: LabPaymentAttempt = {
+      amountMicroCcd: requirements.amountMicroCcd,
+      asset: requirements.asset,
+      payTo: ROOT_PRINCIPAL,
+      expirySeconds: nowSeconds + 300,
+    };
+    const check = checkLabPayment(attempt, requirements, nowSeconds);
+    const reason = check.valid ? 'ALLOW' : check.reason;
+    return {
+      id,
+      title: 'Changed payment destination',
+      attempted:
+        'A payment arrives naming a different recipient than the merchant expects. The merchant expects 1 test CCD paid to the facilitator account.',
+      passportLines: [
+        `Payment presented: ${attempt.amountMicroCcd} microCCD to ${ROOT_PRINCIPAL.slice(0, 12)}... (the human root account).`,
+        `Merchant expects: ${requirements.amountMicroCcd} microCCD to ${requirements.payTo.slice(0, 12)}... (the facilitator account).`,
+        'Check run: in this browser, the same amount, recipient, asset and expiry checks the facilitator runs before settling, against a tampered payment. No live endpoint call, no payment sent.',
+      ],
+      checks: labChecks(LAB_PAYMENT_ORDER, 'Recipient matches merchant'),
+      expected: 'recipient_mismatch',
+      reason,
+      explanation: check.valid
+        ? 'The payment passed the facilitator checks.'
+        : 'The payment recipient does not match the merchant payee, so the facilitator refuses the payment before anything settles.',
+      pass: reason === 'recipient_mismatch',
+      mode: lab.mode,
+      source: LAB_PAYMENT_SOURCE,
+      verdictWord: 'REJECTED',
+      resultSentence: 'The facilitator check rejected the payment with the expected reason.',
+    };
+  }
+
+  if (id === 'g') {
+    const requirements = labPaymentRequirements();
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const attempt: LabPaymentAttempt = {
+      amountMicroCcd: '500000',
+      asset: requirements.asset,
+      payTo: requirements.payTo,
+      expirySeconds: nowSeconds + 300,
+    };
+    const check = checkLabPayment(attempt, requirements, nowSeconds);
+    const reason = check.valid ? 'ALLOW' : check.reason;
+    return {
+      id,
+      title: 'Changed payment amount',
+      attempted:
+        'A payment arrives for 0.5 test CCD instead of the 1 test CCD the dataset costs. The amount must match the price exactly.',
+      passportLines: [
+        `Payment presented: ${attempt.amountMicroCcd} microCCD (0.5 test CCD).`,
+        `Merchant expects: ${requirements.amountMicroCcd} microCCD (1 test CCD).`,
+        'Check run: in this browser, the same amount, recipient, asset and expiry checks the facilitator runs before settling, against a tampered payment. No live endpoint call, no payment sent.',
+      ],
+      checks: labChecks(LAB_PAYMENT_ORDER, 'Amount matches price'),
+      expected: 'amount_mismatch: required 1000000, got 500000',
+      reason,
+      explanation: check.valid
+        ? 'The payment passed the facilitator checks.'
+        : 'The payment amount does not match the price, so the facilitator refuses the payment before anything settles.',
+      pass: reason === 'amount_mismatch: required 1000000, got 500000',
+      mode: lab.mode,
+      source: LAB_PAYMENT_SOURCE,
+      verdictWord: 'REJECTED',
+      resultSentence: 'The facilitator check rejected the payment with the expected reason.',
+    };
+  }
+
+  if (id === 'h') {
+    const decision = verifyChain(
+      lab.price.agent,
+      'READ_DATA',
+      lab.factsFor(lab.price, { stale: true }),
+    );
+    return {
+      id,
+      title: 'Stale revocation snapshot',
+      attempted:
+        'The price comparison agent requests a read, but the revocation data the verifier holds is one hour old.',
+      passportLines: [
+        `Passport ${lab.price.passportId}, fingerprint ${shortFp(lab.price.fingerprint)}.`,
+        'Revocation data as of one hour ago. The freshness window is 600 seconds.',
+        'Preview only: the old snapshot is built in this browser and evaluated by the real engine. No revocation is recorded and nothing on chain changes.',
+      ],
+      checks: labChecks(LAB_VERIFY_ORDER, 'Revocation data fresh'),
+      expected: 'STALE_REVOCATION_DATA',
+      reason: decision.reason,
+      explanation: decision.explanation,
+      pass: decision.reason === 'STALE_REVOCATION_DATA',
+      mode: lab.mode,
+      source: lab.source,
+    };
+  }
+
+  if (id === 'i') {
+    const facts = lab.factsFor(lab.price);
+    facts.rootAgentOwner = FACILITATOR_ADDRESS;
+    const decision = verifyChain(lab.price.agent, 'READ_DATA', facts);
+    return {
+      id,
+      title: 'Wrong human root owner',
+      attempted:
+        'The chain is real, but the root agent token is owned by a different account than the human root named in the passport.',
+      passportLines: [
+        `Root passport ${lab.root.passportId} names root principal ${lab.root.rootPrincipal.slice(0, 12)}...`,
+        'Registry owner in these facts: the facilitator account, not the human root.',
+        'Preview only: the owner is replaced in this browser so the engine ownership check is the one that fails. No registry record changes.',
+      ],
+      checks: labChecks(LAB_VERIFY_ORDER, 'Root grant valid'),
+      expected: 'ROOT_OWNER_MISMATCH',
+      reason: decision.reason,
+      explanation: decision.explanation,
+      pass: decision.reason === 'ROOT_OWNER_MISMATCH',
+      mode: lab.mode,
+      source: lab.source,
+    };
+  }
+
+  if (id === 'j') {
+    const candidate = buildLabCandidate(
+      lab.research,
+      lab.price.agent,
+      lab.price.agentPublicKey,
+      ['READ_DATA', 'QUERY_PRICE_API'],
+      ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
+      lab.candidateSigner,
+      { maxDepth: lab.research.maxDepth },
+    );
+    const failure = checkAttenuation(lab.research, candidate);
+    const reason = failure ? failure.reason : 'ALLOW';
+    return {
+      id,
+      title: 'Compromised child delegating',
+      attempted:
+        'A compromised research agent tries to delegate the full remaining depth to its child, so the chain could grow past the depth the human allowed.',
+      passportLines: [
+        `Candidate passport ${candidate.passportId}, fingerprint ${shortFp(candidate.fingerprint)}.`,
+        `Parent: Research agent (${lab.research.passportId}), remaining depth ${lab.research.maxDepth}. Candidate remaining depth ${candidate.maxDepth}.`,
+        'Refused at delegation time by the attenuation check, before any passport is issued.',
+      ],
+      checks: labChecks(LAB_ATTENUATION_ORDER, 'Remaining depth'),
+      expected: 'DEPTH_EXCEEDED',
+      reason,
+      explanation: failure
+        ? failure.detail
+        : 'No attenuation failure was reported.',
+      pass: reason === 'DEPTH_EXCEEDED',
+      mode: lab.mode,
+      source: lab.source,
+      resultSentence: 'The attenuation check refused the delegation with the expected reason.',
+    };
+  }
+
   // Scenario E: forged delegation. The attacker signs with a key the
   // parent never held. The forged fingerprint is anchored in memory so
   // the anchor check passes and the signature check is the one that
@@ -2414,14 +2740,14 @@ function labResultHtml(result: LabResult, runLabel?: string): string {
       return `<li><span>${esc(check.label)}</span>${mark}</li>`;
     })
     .join('');
-  return `<div class="verdict"><span class="big">DENY</span>${verdict}<code>${esc(result.reason)}</code></div>
+  return `<div class="verdict"><span class="big">${esc(result.verdictWord ?? 'DENY')}</span>${verdict}<code>${esc(result.reason)}</code></div>
     <p><strong>Attempted action:</strong> ${esc(result.attempted)}</p>
     ${result.passportLines.map((line) => `<p class="small">${esc(line)}</p>`).join('')}
     <h3>Checks performed</h3>
     <ul class="check-list">${checksHtml}</ul>
     <p><strong>Exact reason for rejection:</strong> <code>${esc(result.reason)}</code></p>
     <p>${esc(result.explanation)}</p>
-    <p class="small">Expected ${esc(result.expected)}. ${result.pass ? 'The engine denied the attack with the expected reason.' : 'The result did not match the expected reason.'}</p>
+    <p class="small">Expected ${esc(result.expected)}. ${result.pass ? esc(result.resultSentence ?? 'The engine denied the attack with the expected reason.') : 'The result did not match the expected reason.'}</p>
     <p class="small">Evidence: expected <code>${esc(result.expected)}</code>, actual <code>${esc(result.reason)}</code>. Source: ${esc(result.source)}</p>
     ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}`;
 }
@@ -2458,17 +2784,28 @@ function renderLabScore(): void {
     score.textContent = 'Not run yet. Tap Run all scenarios.';
     return;
   }
+  const total = LAB_SCENARIO_IDS.length;
   const blocked = run.filter((r) => r.pass).length;
-  const pending = 5 - run.length;
+  const pending = total - run.length;
+  const rows = LAB_SCENARIO_IDS.map((id) => {
+    const result = labResults.get(id);
+    const title = LAB_SCENARIO_TITLES[id] ?? id.toUpperCase();
+    if (!result) {
+      return `<li><span>${esc(id.toUpperCase())} ${esc(title)}</span>${badge('Not run yet', 'info')}</li>`;
+    }
+    const verdict = result.pass ? badge('Blocked', 'ok') : badge('Not blocked', 'bad');
+    return `<li><span>${esc(id.toUpperCase())} ${esc(title)}</span>${verdict}<code>${esc(result.reason)}</code></li>`;
+  }).join('');
   score.innerHTML =
-    `Attack attempts blocked: <strong>${blocked} of 5</strong>. ` +
-    `Tests passed: <strong>${blocked} of 5</strong>. ` +
+    `<p>Attack attempts blocked: <strong>${blocked} of ${total}</strong>. ` +
     (pending > 0
       ? `${pending} scenario${pending === 1 ? '' : 's'} not run yet.`
-      : blocked === 5
+      : blocked === total
         ? 'Every attack was denied with its expected reason code.'
         : 'One or more scenarios did not end in the expected denial.') +
-    (labLastRunAt ? ` Last run ${esc(labLastRunAt)}.` : '');
+    (labLastRunAt ? ` Last run ${esc(labLastRunAt)}.` : '') +
+    `</p><ul class="check-list">${rows}</ul>` +
+    `<p class="small">This lists what ran and what each check returned. It is not a security verdict.</p>`;
 }
 
 function initAttackLab(): void {
@@ -2495,7 +2832,7 @@ function initAttackLab(): void {
     });
   }
 
-  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const ids = LAB_SCENARIO_IDS;
   const runOne = async (id: string): Promise<void> => {
     const button = el<HTMLButtonElement>(`labRun${id.toUpperCase()}`);
     const box = el<HTMLElement>(`labResult${id.toUpperCase()}`);
@@ -2574,6 +2911,7 @@ function merchantDecisionHtml(
   outcome: string,
   runLabel?: string,
   extra?: string,
+  agentLabel = 'price comparison agent, token 1705',
 ): string {
   const verdictBadge =
     decision.decision === 'ALLOW' ? badge('ALLOW', 'ok') : badge('DENY', 'bad');
@@ -2582,7 +2920,7 @@ function merchantDecisionHtml(
     <p>${esc(outcome)}</p>
     ${extra ?? ''}
     ${runLabel ? `<p class="small">${esc(runLabel)}</p>` : ''}
-    <p class="small">Verifier: verifyChain, the same engine function the Verification page uses. Agent: price comparison agent, token 1705. Action requested: <code>${esc(action)}</code>.</p>`;
+    <p class="small">Verifier: verifyChain, the same engine function the Verification page uses. Agent: ${esc(agentLabel)}. Action requested: <code>${esc(action)}</code>.</p>`;
 }
 
 /** Shape of the live merchant endpoint answer. */
@@ -2663,6 +3001,7 @@ function renderLiveMerchant(
         'Merchant A accepts. The agent holds READ_DATA, so the merchant took the real payment of 1 test CCD on Concordium testnet.',
         runLabel,
         paymentLine,
+        merchant === 'Northlight Data' ? 'procurement agent, token 1703' : 'price comparison agent, token 1705',
       );
       return;
     }
@@ -2672,6 +3011,8 @@ function renderLiveMerchant(
       decision,
       'No payment was taken. The merchant refused before any payment.',
       runLabel,
+      undefined,
+      merchant === 'Northlight Data' ? 'procurement agent, token 1703' : 'price comparison agent, token 1705',
     );
     return;
   }
@@ -2806,6 +3147,327 @@ function initMerchants(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Live flow page (app/flow.html): the whole ROOTLINE flow in order, each
+// step read live at page load. Steps 1 to 4 and the merchant budget are
+// free reads, so they run automatically. Only the merchant trigger
+// spends real test CCD, so it waits for a click, and only when the
+// budget leaves room for one more run. A step whose live read fails
+// says so plainly; nothing on this page falls back to a stored answer
+// or to the demo chain.
+// ---------------------------------------------------------------------------
+
+/** Shape of the spend status endpoint answer the flow page reads. */
+interface FlowSpendStatus {
+  merchantDisabled: boolean;
+  facilitator: {
+    address: string;
+    spentTodayCcd: string;
+    capCcd: string;
+    remainingCcd: string;
+    balanceCcd: string;
+  };
+  payer: {
+    address: string;
+    spentTodayCcd: string;
+    capCcd: string;
+    remainingCcd: string;
+    balanceCcd: string;
+  };
+  runCostCcd: { payer: string; facilitatorGasEstimate: string };
+  canRunMerchantA: boolean;
+  unavailableReason: string | null;
+}
+
+let flowMerchRunCount = 0;
+
+/** Resolve the live chain for the flow page: saved run first, then public passports. */
+async function resolveFlowLiveChain(): Promise<
+  | { chain: SavedLiveChain; from: 'saved' | 'public' }
+  | { chain: null; reason: string }
+> {
+  const saved = loadSavedLiveChain();
+  if (saved.status === 'ok') return { chain: saved.chain, from: 'saved' };
+  const pub = await fetchPublicPassports();
+  if (pub.status === 'ok') return { chain: pub.chain, from: 'public' };
+  const reason =
+    pub.status === 'absent'
+      ? 'No public passports file is published on this site yet.'
+      : `The public passports on this site could not be used (${pub.reason}).`;
+  return { chain: null, reason };
+}
+
+/** Step 1: read the human root account balance live from the wallet proxy. */
+async function renderFlowRoot(): Promise<void> {
+  const target = el<HTMLElement>('flowRootStatus');
+  try {
+    const data = (await fetchJson(`${WALLET_PROXY_URL}/v0/accBalance/${ROOT_PRINCIPAL}`)) as {
+      currentBalance?: { accountAmount?: unknown };
+    };
+    const raw = data?.currentBalance?.accountAmount;
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+      target.innerHTML =
+        '<p>The account balance could not be read just now. The account link above still opens the live account on CCDScan.</p>';
+      return;
+    }
+    target.innerHTML = `<p>${badge('LIVE', 'ok')} Live balance read just now: ${esc(formatCcd(raw))}. The account exists on testnet.</p>`;
+  } catch (error) {
+    target.innerHTML = `<p>The account balance could not be read just now (${esc(errorMessage(error))}). The account link above still opens the live account on CCDScan.</p>`;
+  }
+}
+
+/** Step 2: one agent row from its live evidence check. */
+function flowAgentRow(result: EvidenceAgentResult): string {
+  const record = result.record;
+  const reg = result.registry;
+  const bd = result.badge;
+  const live =
+    reg.status === 'live' &&
+    reg.agentStatus === 'Active' &&
+    bd.status === 'live' &&
+    bd.badgeValid === true;
+  const status = live
+    ? `${badge('LIVE', 'ok')} Registered live, owner matches the human root, Active, badge valid.`
+    : `${badge('FAILED', 'bad')} The live check did not pass: ${esc(reg.error ?? bd.error ?? 'the registry or badge check did not answer.')}`;
+  return `<div class="step">
+    <h3>Token ${record.tokenId}: ${esc(record.role)}</h3>
+    <p>${status}</p>
+    <p class="small">Registration transaction <a href="${CCDSCAN_TX}${esc(record.registerTx)}" target="_blank" rel="noreferrer">${esc(record.registerTx.slice(0, 16))}...</a>. Passport <code>${esc(record.passportId)}</code>.</p>
+  </div>`;
+}
+
+/** Step 3: one anchor row from its live evidence check. */
+function flowAnchorRow(result: EvidenceAgentResult): string {
+  const record = result.record;
+  const anchor = result.anchor;
+  if (anchor.status !== 'live') {
+    return `<div class="step">
+    <h3>Token ${record.tokenId}: ${esc(record.role)}</h3>
+    <p>${badge('FAILED', 'bad')} The anchor transaction could not be verified live: ${esc(anchor.error ?? 'the wallet proxy did not answer.')}</p>
+  </div>`;
+  }
+  return `<div class="step">
+    <h3>Token ${record.tokenId}: ${esc(record.role)}</h3>
+    <p>${badge('LIVE', 'ok')} Anchor finalised with success. Fee ${esc(formatCcd(anchor.costMicroCcd ?? '0'))}, sent by the facilitator account.</p>
+    <p class="small">RegisterData transaction <a href="${CCDSCAN_TX}${esc(record.anchorTx)}" target="_blank" rel="noreferrer">${esc(record.anchorTx.slice(0, 16))}...</a>. Block <span class="mono">${esc((anchor.blockHash ?? '').slice(0, 16))}...</span>.</p>
+  </div>`;
+}
+
+/** Shape of one public verifier answer, as the flow page reads it. */
+interface FlowVerifyCall {
+  status: number;
+  body: {
+    decision?: string;
+    reason?: string;
+    explanation?: string;
+    revocationSnapshot?: { blockHeight: string; blockHash: string; blockTime: string };
+    error?: string;
+  } | null;
+  raw: string;
+}
+
+/** Step 4: POST one action to the public verifier endpoint. */
+async function postPublicVerify(
+  agent: TokenAddress,
+  action: string,
+  passports: Passport[],
+): Promise<FlowVerifyCall> {
+  const res = await fetch(PUBLIC_VERIFIER_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent, action, passports }),
+  });
+  const raw = await res.text();
+  let body: FlowVerifyCall['body'] = null;
+  try {
+    body = JSON.parse(raw) as FlowVerifyCall['body'];
+  } catch {
+    body = null;
+  }
+  return { status: res.status, body, raw };
+}
+
+/** Step 4: render one verifier answer with the actual response. */
+function flowVerifyResultHtml(
+  action: string,
+  expectedDecision: string,
+  expectedReason: string | null,
+  call: FlowVerifyCall,
+): string {
+  const body = call.body;
+  if (body !== null && typeof body.decision === 'string') {
+    const ok =
+      body.decision === expectedDecision &&
+      (expectedReason === null || body.reason === expectedReason);
+    const snapshot = body.revocationSnapshot;
+    return `<div class="step">
+    <h3>${esc(action)}</h3>
+    <p><span class="big">${esc(body.decision)}</span>${badge(ok ? 'Pass' : 'Fail', ok ? 'ok' : 'bad')}<code>${esc(body.reason ?? '')}</code></p>
+    <p>${esc(body.explanation ?? '')}</p>
+    ${snapshot ? `<p class="small">Revocation snapshot: block ${esc(snapshot.blockHeight)}, hash <span class="mono">${esc(snapshot.blockHash.slice(0, 16))}...</span>, time ${esc(snapshot.blockTime)}.</p>` : ''}
+    <details><summary>Raw verifier response</summary><pre>${esc(JSON.stringify(body, null, 2))}</pre></details>
+  </div>`;
+  }
+  const detail =
+    body !== null && typeof body.error === 'string' ? body.error : call.raw.slice(0, 200);
+  return `<div class="step">
+    <h3>${esc(action)}</h3>
+    <p>${badge('FAILED', 'bad')} The public verifier did not return a decision (HTTP ${call.status}): ${esc(detail)}</p>
+  </div>`;
+}
+
+/** Step 4: run both verifier calls for the price comparison agent. */
+async function runFlowVerify(chain: SavedLiveChain): Promise<void> {
+  const target = el<HTMLElement>('flowVerifyResults');
+  const button = el<HTMLButtonElement>('flowVerifyBtn');
+  button.disabled = true;
+  target.innerHTML = '<p class="small">Calling the public verifier.</p>';
+  const chains = liveMerchantChains(chain);
+  try {
+    const [readCall, buyCall] = await Promise.all([
+      postPublicVerify(chains.merchantB.agent, 'READ_DATA', chains.merchantB.passports),
+      postPublicVerify(chains.merchantB.agent, 'MAKE_PURCHASE', chains.merchantB.passports),
+    ]);
+    target.innerHTML =
+      flowVerifyResultHtml('READ_DATA', 'ALLOW', null, readCall) +
+      flowVerifyResultHtml('MAKE_PURCHASE', 'DENY', 'ACTION_NOT_PERMITTED', buyCall) +
+      '<p class="small">These answers came from the public verifier endpoint, reading the registry live, not from this page.</p>';
+  } catch (error) {
+    target.innerHTML = `<p>The public verifier could not be reached: ${esc(errorMessage(error))}. Nothing here falls back to a stored answer.</p>`;
+  }
+  button.disabled = false;
+}
+
+/** Step 5: read the spend status endpoint, or null when it cannot be read. */
+async function fetchSpendStatus(): Promise<FlowSpendStatus | null> {
+  try {
+    const data = (await fetchJson(SPEND_STATUS_URL, 15000)) as Partial<FlowSpendStatus> | null;
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      typeof data.canRunMerchantA !== 'boolean' ||
+      typeof data.facilitator !== 'object' ||
+      typeof data.payer !== 'object'
+    ) {
+      return null;
+    }
+    return data as FlowSpendStatus;
+  } catch {
+    return null;
+  }
+}
+
+/** Step 5: render the budget panel from a spend status answer. */
+function flowBudgetHtml(status: FlowSpendStatus): string {
+  return `<p>Facilitator: spent ${esc(status.facilitator.spentTodayCcd)} of ${esc(status.facilitator.capCcd)} CCD today, ${esc(status.facilitator.remainingCcd)} CCD left. Balance ${esc(status.facilitator.balanceCcd)} CCD.</p>
+  <p>Payer: spent ${esc(status.payer.spentTodayCcd)} of ${esc(status.payer.capCcd)} CCD today, ${esc(status.payer.remainingCcd)} CCD left. Balance ${esc(status.payer.balanceCcd)} CCD.</p>
+  <p class="small">One run costs 1 test CCD from the payer plus about 5.4 CCD facilitator gas on the runs so far. The cap check reserves ${esc(status.runCostCcd.facilitatorGasEstimate)} CCD of facilitator gas per run.</p>`;
+}
+
+/**
+ * Step 5: read the budget and show the merchant trigger only when one
+ * more run fits. When the budget is unreadable or the cap is hit, the
+ * trigger is not shown at all: a plain statement says why, instead
+ * of a dead button. The chain is null when no live chain resolved in
+ * this browser; the budget is still shown, but the trigger is not.
+ */
+async function renderFlowBudget(
+  chain: SavedLiveChain | null,
+  from: 'saved' | 'public' | null,
+): Promise<void> {
+  const budget = el<HTMLElement>('flowBudget');
+  const trigger = el<HTMLElement>('flowMerchantTrigger');
+  const status = await fetchSpendStatus();
+  if (status === null) {
+    budget.innerHTML =
+      '<p>The merchant budget could not be read just now, so the trigger is not shown. Try reloading the page.</p>';
+    trigger.innerHTML = '';
+    return;
+  }
+  budget.innerHTML = flowBudgetHtml(status);
+  if (chain === null) {
+    trigger.innerHTML =
+      '<p>The budget leaves room for a run, but the live chain could not be resolved in this browser, so the trigger is not shown.</p>';
+    return;
+  }
+  if (!status.canRunMerchantA) {
+    trigger.innerHTML = `<p>${esc(status.unavailableReason ?? 'The merchant trigger is unavailable right now.')}</p><p class="small">The trigger is not shown until the budget leaves room for one more run. The daily spend resets at the start of the next UTC day.</p>`;
+    return;
+  }
+  trigger.innerHTML =
+    '<button class="btn-primary" id="flowMerchantBtn" type="button">Run the merchant check</button>';
+  el<HTMLButtonElement>('flowMerchantBtn').addEventListener('click', () => {
+    void runFlowMerchants(chain, from ?? 'saved');
+  });
+}
+
+/** Step 5: run both merchant checks live, then re-read the budget. */
+async function runFlowMerchants(
+  chain: SavedLiveChain,
+  from: 'saved' | 'public',
+): Promise<void> {
+  const button = document.getElementById('flowMerchantBtn') as HTMLButtonElement | null;
+  if (button !== null) button.disabled = true;
+  const time = new Date().toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'Africa/Lagos',
+  });
+  flowMerchRunCount += 1;
+  const runLabel =
+    `Run #${flowMerchRunCount} · ${time} WAT · LIVE${from === 'public' ? ' (public passports)' : ''} on Concordium testnet via rootline-fawn.vercel.app/api/merchant-pay.`;
+  el<HTMLElement>('flowMerchantA').innerHTML =
+    '<p class="small">Live mode: asking the merchant endpoint to verify and pay on testnet.</p>';
+  el<HTMLElement>('flowMerchantB').innerHTML =
+    '<p class="small">Live mode: asking the merchant endpoint to verify on testnet.</p>';
+  try {
+    const chains = liveMerchantChains(chain);
+    const [readCall, buyCall] = await Promise.all([
+      postMerchantPay(chains.merchantA.agent, 'READ_DATA', chains.merchantA.passports),
+      postMerchantPay(chains.merchantB.agent, 'MAKE_PURCHASE', chains.merchantB.passports),
+    ]);
+    renderLiveMerchant('flowMerchantA', 'Northlight Data', 'READ_DATA', readCall, runLabel);
+    renderLiveMerchant('flowMerchantB', 'Meridian Intel', 'MAKE_PURCHASE', buyCall, runLabel);
+  } catch (error) {
+    const message =
+      `The merchant endpoint could not be reached: ${error instanceof Error ? error.message : String(error)}. No payment was taken. This run did not fall back to the demo chain.`;
+    el<HTMLElement>('flowMerchantA').innerHTML = `<p>${esc(message)}</p><p class="small">${esc(runLabel)}</p>`;
+    el<HTMLElement>('flowMerchantB').innerHTML = `<p>${esc(message)}</p><p class="small">${esc(runLabel)}</p>`;
+  }
+  // The run spent real test CCD, so the budget shown above is stale:
+  // read it again, which also re-renders the trigger.
+  await renderFlowBudget(chain, from);
+}
+
+async function initFlow(): Promise<void> {
+  const modeLine = el<HTMLElement>('flowModeLine');
+  void renderFlowRoot();
+  const resolved = await resolveFlowLiveChain();
+  if (resolved.chain === null) {
+    modeLine.textContent = `No live chain in this browser: ${resolved.reason} The steps below cannot be read live.`;
+    el<HTMLElement>('flowAgents').innerHTML = `<p>The live chain could not be resolved: ${esc(resolved.reason)}</p>`;
+    el<HTMLElement>('flowAnchors').innerHTML = `<p>The live chain could not be resolved: ${esc(resolved.reason)}</p>`;
+    el<HTMLElement>('flowVerifyResults').innerHTML = `<p>The live chain could not be resolved: ${esc(resolved.reason)}</p>`;
+    await renderFlowBudget(null, null);
+    return;
+  }
+  modeLine.innerHTML =
+    resolved.from === 'public'
+      ? `${badge('LIVE (public passports)', 'ok')} Live chain from public passports on this site: each fingerprint verified against the chain just now.`
+      : `${badge('LIVE', 'ok')} Live chain from the saved live run in this browser.`;
+  const agentResults = await Promise.all(EVIDENCE_AGENTS.map(fetchEvidenceAgent));
+  el<HTMLElement>('flowAgents').innerHTML = agentResults.map(flowAgentRow).join('');
+  el<HTMLElement>('flowAnchors').innerHTML = agentResults.map(flowAnchorRow).join('');
+  const chain = resolved.chain;
+  const from = resolved.from;
+  void runFlowVerify(chain);
+  el<HTMLButtonElement>('flowVerifyBtn').addEventListener('click', () => {
+    void runFlowVerify(chain);
+  });
+  await renderFlowBudget(chain, from);
+}
+
+// ---------------------------------------------------------------------------
 // Header (mobile menu)
 // ---------------------------------------------------------------------------
 
@@ -2878,6 +3540,7 @@ function boot(): void {
     if (page === 'attack-lab') initAttackLab();
     if (page === 'merchants') initMerchants();
     if (page === 'evidence') initEvidence();
+    if (page === 'flow') void initFlow();
   } catch (error) {
     const banner = el<HTMLElement>('bootError');
     banner.classList.add('show');

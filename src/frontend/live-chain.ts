@@ -40,6 +40,24 @@ export const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkC
 export const MERCHANT_PAY_URL = 'https://rootline-fawn.vercel.app/api/merchant-pay';
 
 /**
+ * The hosted public verifier endpoint. Same absolute URL pattern as
+ * the merchant endpoint: the product frontend is served from both
+ * GitHub Pages and Vercel, so a relative /api path only works on
+ * Vercel. The live run dApp at the repo root defines the same URL
+ * as PUBLIC_VERIFIER_URL in index.html.
+ */
+export const PUBLIC_VERIFIER_URL = 'https://rootline-fawn.vercel.app/api/verify-authority';
+
+/**
+ * The hosted spend status endpoint. Read only: today's spend and the
+ * daily caps for the facilitator and the payer, both balances, and
+ * whether one more Merchant A run fits. The Live flow page reads it
+ * before showing the merchant trigger, so a visitor sees the real
+ * remaining budget instead of a dead button.
+ */
+export const SPEND_STATUS_URL = 'https://rootline-fawn.vercel.app/api/spend-status';
+
+/**
  * RegisterData anchor state, verified live on 2026-12-03 (procurement)
  * and 2026-12-04 (research and price comparison); see
  * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json

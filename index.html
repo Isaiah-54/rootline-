@@ -675,6 +675,37 @@
         <div id="delegateChildren"></div>
       </section>
 
+      <section class="panel" id="revokeExperimentPanel">
+        <p class="section-title">Revocation experiment (disposable branch)</p>
+        <p class="hint" style="margin-top: 0;">
+          This proves revocation kills a branch, on chain, with agents that are
+          thrown away afterwards. It registers a disposable parent agent and two
+          disposable children with different permissions, anchors their passports,
+          verifies both children ALLOW, then revokes the parent with a signed
+          revocation anchored on chain, and verifies both children DENY
+          REVOKED_ANCESTOR from a fresh call to the public verifier. The four demo
+          agents (1703, 1704, 1705, 1754) are never touched: the experiment uses
+          its own keys and its own tokens, kept in this browser under a separate
+          saved state, so the saved live run is left exactly as it is.
+        </p>
+        <p class="hint">
+          Cost: your wallet pays 3 registrations and 6 metadata updates (a few CCD
+          each). The facilitator pays 3 passport anchors and 1 revocation anchor
+          (about 5.2 CCD each). The seed signer must be connected to the ROOTLINE
+          root account. With the seed signer there are no wallet approvals: each
+          step is signed locally on this page. If a step stops halfway, tap the
+          button again: finished steps are remembered in this browser and skipped.
+        </p>
+        <div class="stack">
+          <button class="btn-primary" id="revokeExperimentBtn" type="button">Run the revocation experiment</button>
+        </div>
+        <div id="revokeExperimentStepsWrap">
+          <p class="field-label">PROGRESS</p>
+          <ol class="run-steps" id="revokeExperimentSteps"></ol>
+        </div>
+        <div id="revokeExperimentResults"></div>
+      </section>
+
       <section class="panel" id="exportPanel">
         <p class="section-title">Export public passports</p>
         <p class="hint" style="margin-top: 0;">
@@ -4223,6 +4254,564 @@
             syncExportPanel();
           });
         }
+
+        // -- revocation experiment (disposable branch) ---------------------
+        // Item 4: prove revocation kills a branch, on chain, with agents
+        // that are thrown away afterwards. A disposable parent agent and
+        // two disposable children with different permissions are
+        // registered from the connected wallet, their passports are
+        // anchored by the facilitator, both children are verified ALLOW,
+        // then the parent is revoked with a signed revocation anchored
+        // on chain, and both children are verified DENY REVOKED_ANCESTOR
+        // from a fresh call to the public verifier. The four demo agents
+        // (1703, 1704, 1705, 1754) are never touched: the experiment
+        // keeps its own keys and tokens under a separate saved state
+        // (rootline-revocation-experiment-v1), so the saved live run is
+        // left exactly as it is. Every finished step is written to that
+        // state as soon as it finalises, so a run that stops halfway
+        // resumes at the step that failed instead of starting over.
+        var REVOKE_EXPERIMENT_URL = 'https://rootline-fawn.vercel.app/api/revoke';
+        var REVOKE_EXPERIMENT_STATE_KEY = 'rootline-revocation-experiment-v1';
+        var EXPERIMENT_AGENTS = [
+          {
+            role: 'revocation parent',
+            permitted: ['READ_DATA', 'SEARCH_WEB', 'QUERY_PRICE_API'],
+            prohibited: ['TRANSFER_FUNDS']
+          },
+          {
+            role: 'revocation research',
+            permitted: ['READ_DATA', 'SEARCH_WEB'],
+            prohibited: ['TRANSFER_FUNDS'],
+            constraints: { maxSpendCcd: 0 }
+          },
+          {
+            role: 'revocation price',
+            permitted: ['READ_DATA', 'QUERY_PRICE_API'],
+            prohibited: ['MAKE_PURCHASE', 'TRANSFER_FUNDS'],
+            constraints: { maxSpendCcd: 0 }
+          }
+        ];
+        var revokeExperimentBtn = document.getElementById('revokeExperimentBtn');
+        var revokeExperimentStepsEl = document.getElementById('revokeExperimentSteps');
+        var revokeExperimentResultsEl = document.getElementById('revokeExperimentResults');
+        var experimentRunning = false;
+        var expStepCounter = 0;
+
+        function emptyExperimentAgent(def) {
+          return {
+            role: def.role,
+            tokenNumber: null,
+            tokenId: null,
+            registerTx: null,
+            body: null,
+            fingerprint: null,
+            passportId: null,
+            signature: null,
+            txs: { role: null, fingerprint: null },
+            anchorTx: null
+          };
+        }
+        function newExperimentState() {
+          return {
+            version: 1,
+            account: EXPECTED_ACCOUNT,
+            createdAt: new Date().toISOString(),
+            seeds: EXPERIMENT_AGENTS.map(function () {
+              return RL.bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+            }),
+            agents: EXPERIMENT_AGENTS.map(emptyExperimentAgent),
+            allowVerified: false,
+            revocationTx: null,
+            denyVerified: false
+          };
+        }
+        function loadExperimentState() {
+          try {
+            var raw = window.localStorage.getItem(REVOKE_EXPERIMENT_STATE_KEY);
+            if (!raw) return null;
+            var s = JSON.parse(raw);
+            if (!s || s.version !== 1 || s.account !== EXPECTED_ACCOUNT) return null;
+            if (!Array.isArray(s.seeds) || s.seeds.length !== EXPERIMENT_AGENTS.length) return null;
+            if (!Array.isArray(s.agents) || s.agents.length !== EXPERIMENT_AGENTS.length) return null;
+            return s;
+          } catch (e) {
+            return null;
+          }
+        }
+        function saveExperimentState(state) {
+          window.localStorage.setItem(REVOKE_EXPERIMENT_STATE_KEY, JSON.stringify(state));
+        }
+        function expStep(label) {
+          expStepCounter += 1;
+          var li = document.createElement('li');
+          var num = document.createElement('span');
+          num.className = 'step-num';
+          num.textContent = expStepCounter + '.';
+          var text = document.createElement('span');
+          text.className = 'step-label';
+          text.textContent = label;
+          var state = document.createElement('span');
+          state.className = 'step-state';
+          state.textContent = 'waiting';
+          li.appendChild(num);
+          li.appendChild(text);
+          li.appendChild(state);
+          revokeExperimentStepsEl.appendChild(li);
+          return {
+            set: function (cls, note) {
+              state.className = 'step-state' + (cls ? ' ' + cls : '');
+              state.textContent = note;
+            },
+            active: function () { this.set('active', 'signing locally…'); },
+            sent: function () { this.set('', 'submitted, finalising…'); },
+            done: function (note) { this.set('done', note || 'done'); },
+            skipped: function (note) { this.set('done', note || 'already on chain'); },
+            failed: function () { this.set('failed', 'failed'); }
+          };
+        }
+        function expLine(text, ok) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          if (ok === true) p.style.color = 'var(--ok-ink)';
+          if (ok === false) p.style.color = 'var(--err-ink)';
+          p.textContent = text;
+          revokeExperimentResultsEl.appendChild(p);
+          return p;
+        }
+        function expTxLine(label, hash) {
+          var p = document.createElement('p');
+          p.className = 'result-line';
+          p.appendChild(document.createTextNode(label + ' '));
+          var a = document.createElement('a');
+          a.href = CCDSCAN_TX + hash;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = hash.slice(0, 16) + '…';
+          p.appendChild(a);
+          revokeExperimentResultsEl.appendChild(p);
+        }
+        function flatExperimentPassport(agentRec) {
+          var passport = {};
+          Object.keys(agentRec.body).forEach(function (k) { passport[k] = agentRec.body[k]; });
+          passport.passportId = agentRec.passportId;
+          passport.fingerprint = agentRec.fingerprint;
+          passport.signature = agentRec.signature;
+          return passport;
+        }
+        function postExperimentVerifier(agent, action, passports) {
+          return fetch(PUBLIC_VERIFIER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent: agent, action: action, passports: passports })
+          }).then(function (res) {
+            return res.text().then(function (text) {
+              var body = null;
+              try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+              return { status: res.status, body: body, text: text };
+            });
+          });
+        }
+        function anchorExperimentPassport(agentRec, signerKeyBytes, signerPublicKey) {
+          var passport = flatExperimentPassport(agentRec);
+          var nonce = RL.bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+          var expiry = new Date(Date.now() + 300000).toISOString();
+          var message = {
+            type: 'rootline/anchor-auth/1',
+            passportFingerprint: agentRec.fingerprint,
+            passportId: agentRec.passportId,
+            nonce: nonce,
+            expiry: expiry
+          };
+          return RL.ed25519Sign(signerKeyBytes, RL.utf8Encode(RL.canonicalText(message))).then(function (sigBytes) {
+            var authorization = {
+              publicKey: signerPublicKey,
+              signature: RL.bytesToHex(sigBytes),
+              nonce: nonce,
+              expiry: expiry
+            };
+            return fetch(DELEGATE_ANCHOR_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ fingerprint: agentRec.fingerprint, passportId: agentRec.passportId, passport: passport, authorization: authorization })
+            });
+          }).then(function (res) {
+            return res.text().then(function (text) {
+              var body = null;
+              try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+              if (res.status !== 200 || !body || typeof body.transactionHash !== 'string') {
+                throw new Error('the anchor endpoint answered HTTP ' + res.status + ': ' + text.slice(0, 200));
+              }
+              return pollAnchorStatus(body.transactionHash).then(function (finalised) {
+                if (!finalised) throw new Error('the anchor transaction did not finalise in time: ' + body.transactionHash);
+                return body.transactionHash;
+              });
+            });
+          });
+        }
+        function experimentSummaryText(state) {
+          var lines = ['ROOTLINE revocation experiment — Concordium testnet', 'Account: ' + state.account, ''];
+          state.agents.forEach(function (a) {
+            lines.push(a.role + ' — token ' + a.tokenNumber + ' (' + a.tokenId + ')');
+            lines.push('  passport: ' + a.passportId);
+            lines.push('  fingerprint: ' + a.fingerprint);
+            if (a.registerTx) lines.push('  register: ' + CCDSCAN_TX + a.registerTx);
+            if (a.txs.role) lines.push('  role metadata: ' + CCDSCAN_TX + a.txs.role);
+            if (a.txs.fingerprint) lines.push('  fingerprint metadata: ' + CCDSCAN_TX + a.txs.fingerprint);
+            if (a.anchorTx) lines.push('  anchor: ' + CCDSCAN_TX + a.anchorTx);
+            lines.push('');
+          });
+          if (state.revocationTx) lines.push('Revocation of the parent: ' + CCDSCAN_TX + state.revocationTx);
+          lines.push('Both children verified ALLOW on READ_DATA before the revocation: ' + (state.allowVerified ? 'yes' : 'no'));
+          lines.push('Both children verified DENY REVOKED_ANCESTOR on READ_DATA after the revocation: ' + (state.denyVerified ? 'yes' : 'no'));
+          return lines.join('\n');
+        }
+        function renderExperimentSummary(state) {
+          var title = document.createElement('p');
+          title.className = 'field-label';
+          title.textContent = 'EXPERIMENT SUMMARY';
+          revokeExperimentResultsEl.appendChild(title);
+          state.agents.forEach(function (a) {
+            expLine(a.role + ': token ' + a.tokenNumber + ', passport ' + a.passportId + '.');
+            if (a.registerTx) expTxLine('Register tx', a.registerTx);
+            if (a.txs.role) expTxLine('Role metadata tx', a.txs.role);
+            if (a.txs.fingerprint) expTxLine('Fingerprint metadata tx', a.txs.fingerprint);
+            if (a.anchorTx) expTxLine('Anchor tx', a.anchorTx);
+          });
+          if (state.revocationTx) expTxLine('Revocation tx', state.revocationTx);
+          var stack = document.createElement('div');
+          stack.className = 'stack';
+          var copyBtn = document.createElement('button');
+          copyBtn.className = 'btn-quiet';
+          copyBtn.type = 'button';
+          copyBtn.textContent = 'Copy the experiment summary';
+          copyBtn.addEventListener('click', function () {
+            copyText(experimentSummaryText(state), copyBtn, 'Copied');
+          });
+          stack.appendChild(copyBtn);
+          revokeExperimentResultsEl.appendChild(stack);
+        }
+
+        function runExperimentSteps(account) {
+          var state = loadExperimentState();
+          if (!state) {
+            state = newExperimentState();
+            saveExperimentState(state);
+          } else {
+            log('Revocation experiment: saved state found in this browser, resuming.');
+          }
+          var seeds = state.seeds.map(function (hex) { return hexToBytes(hex); });
+          return Promise.all(seeds.map(function (seed) { return RL.ed25519PublicKey(seed); }))
+            .then(function (pubKeys) {
+              var pubHex = pubKeys.map(function (pk) { return RL.bytesToHex(pk); });
+              return fetchAccountBalance(account).then(function (balance) {
+                if (balance !== null && balance < MIN_BALANCE_MICRO_CCD) {
+                  throw new Error('The account balance is below the 100 CCD the experiment needs. Request test CCD in the wallet app first.');
+                }
+                return fetchOwnedTokenNumbers(account);
+              }).then(function (owned) {
+                var knownBefore = new Set(owned);
+                var assigned = new Set();
+                state.agents.forEach(function (a) {
+                  if (a.tokenNumber !== null && a.tokenNumber !== undefined) assigned.add(a.tokenNumber);
+                });
+                // Pass 1: register the three disposable agents.
+                var pass1 = Promise.resolve();
+                EXPERIMENT_AGENTS.forEach(function (def, i) {
+                  pass1 = pass1.then(function () {
+                    var savedAgent = state.agents[i];
+                    if (savedAgent.tokenNumber !== null && savedAgent.tokenNumber !== undefined) {
+                      var savedStep = expStep('Register the ' + def.role + ' agent');
+                      savedStep.skipped('saved token ' + savedAgent.tokenNumber);
+                      return null;
+                    }
+                    var step = expStep('Register the ' + def.role + ' agent');
+                    var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
+                    return sendTxStep(step, params).then(function (hash) {
+                      return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                        knownBefore.add(tokenNum);
+                        assigned.add(tokenNum);
+                        savedAgent.tokenNumber = tokenNum;
+                        savedAgent.tokenId = RL.tokenIdToHex(tokenNum);
+                        savedAgent.registerTx = hash;
+                        saveExperimentState(state);
+                        step.done('token ' + tokenNum);
+                        log(def.role + ': token ' + tokenNum + '.');
+                      });
+                    });
+                  });
+                });
+                return pass1.then(function () {
+                  // Pass 2: passports and metadata links.
+                  var parent = null;
+                  var pass2 = Promise.resolve();
+                  EXPERIMENT_AGENTS.forEach(function (def, i) {
+                    pass2 = pass2.then(function () {
+                      var savedAgent = state.agents[i];
+                      function recordedStep(label, key, makeParams) {
+                        var step = expStep(label);
+                        if (savedAgent.txs[key]) {
+                          step.skipped('done in an earlier run');
+                          return Promise.resolve(savedAgent.txs[key]);
+                        }
+                        return sendTxStep(step, makeParams()).then(function (hash) {
+                          savedAgent.txs[key] = hash;
+                          saveExperimentState(state);
+                          return hash;
+                        });
+                      }
+                      function buildPassport() {
+                        if (savedAgent.body && savedAgent.fingerprint && savedAgent.signature) {
+                          log(def.role + ': reusing the saved passport ' + savedAgent.passportId + '.');
+                          return Promise.resolve({
+                            passportId: savedAgent.passportId,
+                            fingerprint: savedAgent.fingerprint,
+                            signature: savedAgent.signature
+                          });
+                        }
+                        var body = {
+                          version: 'rootline/1',
+                          agent: {
+                            registryContract: { index: 12802, subindex: 0 },
+                            tokenId: savedAgent.tokenId
+                          },
+                          agentPublicKey: pubHex[i],
+                          parentPassportHash: parent ? parent.fingerprint : null,
+                          rootPrincipal: account,
+                          grantedBy: parent === null
+                            ? { kind: 'human', account: account }
+                            : { kind: 'agent', tokenId: state.agents[0].tokenId },
+                          permitted: def.permitted.slice(),
+                          prohibited: def.prohibited.slice(),
+                          expiry: DEMO_EXPIRY,
+                          issuedAt: new Date().toISOString(),
+                          depth: i === 0 ? 0 : 1,
+                          maxDepth: i === 0 ? 2 : 1
+                        };
+                        if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
+                        return RL.fingerprintOf(body).then(function (fp) {
+                          var passportId = 'rl_' + fp.slice(0, 16);
+                          var signaturePromise;
+                          if (parent === null) {
+                            var signStep = expStep('Sign the parent passport with the seed signer');
+                            signStep.active();
+                            signaturePromise = walletSignMessage(RL.canonicalText(body)).then(function (sigHex) {
+                              signStep.done('signed');
+                              return { algorithm: 'ed25519', publicKey: seedState.publicKeyHex, signature: sigHex };
+                            }).catch(function (err) {
+                              signStep.failed();
+                              throw friendlyWalletError(err);
+                            });
+                          } else {
+                            signaturePromise = RL.ed25519Sign(
+                              seeds[0],
+                              RL.utf8Encode(RL.canonicalText(body))
+                            ).then(function (sigBytes) {
+                              return {
+                                algorithm: 'ed25519',
+                                publicKey: pubHex[0],
+                                signature: RL.bytesToHex(sigBytes)
+                              };
+                            });
+                          }
+                          return signaturePromise.then(function (signature) {
+                            savedAgent.body = body;
+                            savedAgent.fingerprint = fp;
+                            savedAgent.passportId = passportId;
+                            savedAgent.signature = signature;
+                            saveExperimentState(state);
+                            return { passportId: passportId, fingerprint: fp, signature: signature };
+                          });
+                        });
+                      }
+                      return buildPassport().then(function (pp) {
+                        if (i === 0) parent = pp;
+                        return recordedStep(
+                          'Link the ' + def.role + ' role',
+                          'role',
+                          function () {
+                            return RL.updateParams(account, 'CIS-8004.setMetadata', RL.encodeSetMetadataParamHex(savedAgent.tokenNumber, 'rootline-role', RL.utf8Encode(def.role)));
+                          }
+                        ).then(function () {
+                          return recordedStep(
+                            'Link the ' + def.role + ' fingerprint',
+                            'fingerprint',
+                            function () {
+                              return RL.updateParams(account, 'CIS-8004.setMetadata', RL.encodeSetMetadataParamHex(savedAgent.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(pp.fingerprint)));
+                            }
+                          );
+                        });
+                      });
+                    });
+                  });
+                  return pass2.then(function () {
+                    // Pass 3: anchor all three passports via the facilitator.
+                    var pass3 = Promise.resolve();
+                    EXPERIMENT_AGENTS.forEach(function (def, i) {
+                      pass3 = pass3.then(function () {
+                        var savedAgent = state.agents[i];
+                        if (savedAgent.anchorTx) {
+                          var skipped = expStep('Anchor the ' + def.role + ' passport');
+                          skipped.skipped('done in an earlier run');
+                          return null;
+                        }
+                        var step = expStep('Anchor the ' + def.role + ' passport');
+                        step.active();
+                        var signerKey = i === 0 ? seedState.signingKey : seeds[0];
+                        var signerPub = i === 0 ? seedState.publicKeyHex : pubHex[0];
+                        return anchorExperimentPassport(savedAgent, signerKey, signerPub).then(function (hash) {
+                          savedAgent.anchorTx = hash;
+                          saveExperimentState(state);
+                          step.done('anchor ' + hash.slice(0, 16) + '…');
+                        }).catch(function (err) {
+                          step.failed();
+                          throw err;
+                        });
+                      });
+                    });
+                    return pass3;
+                  }).then(function () {
+                    // Pass 4: verify both children ALLOW on READ_DATA.
+                    var allowStep = expStep('Verify both children ALLOW on READ_DATA');
+                    allowStep.active();
+                    var parentRec = state.agents[0];
+                    var childA = state.agents[1];
+                    var childB = state.agents[2];
+                    var agentA = { registryContract: { index: 12802, subindex: 0 }, tokenId: childA.tokenId };
+                    var agentB = { registryContract: { index: 12802, subindex: 0 }, tokenId: childB.tokenId };
+                    var passportsA = [flatExperimentPassport(childA), flatExperimentPassport(parentRec)];
+                    var passportsB = [flatExperimentPassport(childB), flatExperimentPassport(parentRec)];
+                    return Promise.all([
+                      postExperimentVerifier(agentA, 'READ_DATA', passportsA),
+                      postExperimentVerifier(agentB, 'READ_DATA', passportsB)
+                    ]).then(function (calls) {
+                      var okA = calls[0].status === 200 && calls[0].body && calls[0].body.decision === 'ALLOW';
+                      var okB = calls[1].status === 200 && calls[1].body && calls[1].body.decision === 'ALLOW';
+                      if (!okA || !okB) {
+                        allowStep.failed();
+                        expLine('The children did not both ALLOW before the revocation, so the experiment stops here: no revocation was anchored.', false);
+                        expLine('Child A (research): HTTP ' + calls[0].status + ' ' + (calls[0].body && calls[0].body.decision ? calls[0].body.decision + ' ' + (calls[0].body.reason || '') : calls[0].text.slice(0, 200)), false);
+                        expLine('Child B (price): HTTP ' + calls[1].status + ' ' + (calls[1].body && calls[1].body.decision ? calls[1].body.decision + ' ' + (calls[1].body.reason || '') : calls[1].text.slice(0, 200)), false);
+                        throw new Error('pre-revocation ALLOW check failed');
+                      }
+                      state.allowVerified = true;
+                      saveExperimentState(state);
+                      allowStep.done('both ALLOW');
+                      expLine('Both children ALLOW on READ_DATA before the revocation.', true);
+                    });
+                  }).then(function () {
+                    // Pass 5: revoke the parent with a signed authorization.
+                    if (state.revocationTx) {
+                      var skipped = expStep('Revoke the parent agent');
+                      skipped.skipped('done in an earlier run');
+                      return null;
+                    }
+                    var step = expStep('Revoke the parent agent');
+                    step.active();
+                    var parentRec = state.agents[0];
+                    var nonce = RL.bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+                    var expiry = new Date(Date.now() + 300000).toISOString();
+                    var authMessage = {
+                      type: 'rootline/revoke-auth/1',
+                      passportFingerprint: parentRec.fingerprint,
+                      reason: 'Revocation experiment: disposable branch',
+                      nonce: nonce,
+                      expiry: expiry
+                    };
+                    return walletSignMessage(RL.canonicalText(authMessage)).then(function (sigHex) {
+                      var authorization = {
+                        publicKey: seedState.publicKeyHex,
+                        signature: sigHex,
+                        nonce: nonce,
+                        expiry: expiry
+                      };
+                      return fetch(REVOKE_EXPERIMENT_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          passports: state.agents.map(flatExperimentPassport),
+                          passportFingerprint: parentRec.fingerprint,
+                          reason: 'Revocation experiment: disposable branch',
+                          revoker: account,
+                          authorization: authorization
+                        })
+                      });
+                    }).then(function (res) {
+                      return res.text().then(function (text) {
+                        var body = null;
+                        try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
+                        if (res.status !== 200 || !body || typeof body.transactionHash !== 'string') {
+                          step.failed();
+                          throw new Error('the revoke endpoint answered HTTP ' + res.status + ': ' + text.slice(0, 200));
+                        }
+                        state.revocationTx = body.transactionHash;
+                        saveExperimentState(state);
+                        step.done('revocation ' + body.transactionHash.slice(0, 16) + '…');
+                        expLine('Parent revoked. Affected descendants: ' + (body.affectedDescendants || []).map(function (d) { return d.agentTokenId + ' (' + d.reason + ')'; }).join(', ') + '.', true);
+                      });
+                    });
+                  }).then(function () {
+                    // Pass 6: fresh verifier calls must now DENY both children.
+                    var denyStep = expStep('Verify both children DENY after the revocation');
+                    denyStep.active();
+                    var parentRec = state.agents[0];
+                    var childA = state.agents[1];
+                    var childB = state.agents[2];
+                    var agentA = { registryContract: { index: 12802, subindex: 0 }, tokenId: childA.tokenId };
+                    var agentB = { registryContract: { index: 12802, subindex: 0 }, tokenId: childB.tokenId };
+                    var passportsA = [flatExperimentPassport(childA), flatExperimentPassport(parentRec)];
+                    var passportsB = [flatExperimentPassport(childB), flatExperimentPassport(parentRec)];
+                    return Promise.all([
+                      postExperimentVerifier(agentA, 'READ_DATA', passportsA),
+                      postExperimentVerifier(agentB, 'READ_DATA', passportsB)
+                    ]).then(function (calls) {
+                      var denyA = calls[0].status === 200 && calls[0].body && calls[0].body.decision === 'DENY' && calls[0].body.reason === 'REVOKED_ANCESTOR';
+                      var denyB = calls[1].status === 200 && calls[1].body && calls[1].body.decision === 'DENY' && calls[1].body.reason === 'REVOKED_ANCESTOR';
+                      if (!denyA || !denyB) {
+                        denyStep.failed();
+                        expLine('The children did not both DENY after the revocation.', false);
+                        expLine('Child A (research): HTTP ' + calls[0].status + ' ' + (calls[0].body && calls[0].body.decision ? calls[0].body.decision + ' ' + (calls[0].body.reason || '') : calls[0].text.slice(0, 200)), false);
+                        expLine('Child B (price): HTTP ' + calls[1].status + ' ' + (calls[1].body && calls[1].body.decision ? calls[1].body.decision + ' ' + (calls[1].body.reason || '') : calls[1].text.slice(0, 200)), false);
+                        throw new Error('post-revocation DENY check failed');
+                      }
+                      state.denyVerified = true;
+                      saveExperimentState(state);
+                      denyStep.done('both DENY REVOKED_ANCESTOR');
+                      expLine('Both children DENY REVOKED_ANCESTOR on READ_DATA after the revocation.', true);
+                    });
+                  }).then(function () {
+                    renderExperimentSummary(state);
+                    log('Revocation experiment complete: both children denied after the parent revocation.');
+                  });
+                });
+              });
+            });
+        }
+
+        function onExperimentClick() {
+          if (experimentRunning) return;
+          if (walletKind !== 'seed' || !seedState) {
+            expLine('The seed signer is not connected. Connect with Sign with seed (testnet demo) first, then tap this again.', false);
+            return;
+          }
+          if (seedState.address !== EXPECTED_ACCOUNT) {
+            expLine('The connected seed account is not the ROOTLINE root account. Disconnect and connect the seed of the wallet holding ' + EXPECTED_ACCOUNT + ', then tap this again.', false);
+            return;
+          }
+          experimentRunning = true;
+          expStepCounter = 0;
+          revokeExperimentStepsEl.innerHTML = '';
+          revokeExperimentResultsEl.innerHTML = '';
+          if (revokeExperimentBtn) revokeExperimentBtn.disabled = true;
+          runExperimentSteps(seedState.address).catch(function (err) {
+            expLine('Experiment stopped: ' + (err && err.message ? err.message : String(err)), false);
+            log('Revocation experiment stopped: ' + (err && err.message ? err.message : String(err)));
+          }).then(function () {
+            experimentRunning = false;
+            if (revokeExperimentBtn) revokeExperimentBtn.disabled = false;
+          });
+        }
+
+        if (revokeExperimentBtn) revokeExperimentBtn.addEventListener('click', onExperimentClick);
 
         function renderDelegateChildren(state) {
           delegateChildrenEl.innerHTML = '';

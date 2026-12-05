@@ -1,0 +1,54 @@
+<div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Live flow</h2>
+    <p>The whole ROOTLINE flow in order, each step read live from the chain and the verifier when this page loads. Nothing here is a static claim: every status below comes from a fresh read, and a read that fails says so plainly.</p>
+    <p class="small" id="flowModeLine">Reading the live chain and the verifier.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Step 1: Human verified</h2>
+    <p>The human root is the Concordium testnet account <code>2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8</code>. <a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=account&amp;daddress=2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8" target="_blank" rel="noreferrer">Open this account on CCDScan</a>. Identity verified in the Concordium Wallet app.</p>
+    <div id="flowRootStatus"><p class="small">Reading the account balance live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 2: Agents registered</h2>
+    <p>Four agents registered on the Agent Registry, contract 12802: procurement token 1703, research token 1704, price comparison token 1705, and research child token 1754, delegated live from procurement.</p>
+    <div id="flowAgents"><p class="small">Reading the registry live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 3: Passports anchored</h2>
+    <p>Each passport fingerprint is anchored on chain with a RegisterData transaction sent by the facilitator account, not the human wallet. An anchor proves the fingerprint is on chain, not that the human root sent it.</p>
+    <div id="flowAnchors"><p class="small">Reading the anchor transactions live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 4: Verify allow and deny</h2>
+    <p>The public verifier reads the registry live and answers ALLOW or DENY with the exact reason. Two calls, both for the price comparison agent, token 1705: a dataset read is allowed, a purchase is denied because the agent was never granted MAKE_PURCHASE.</p>
+    <p class="small">First outside caller: Christian (Blessed), who runs PAC, called the same endpoint from his own phone on 5 Dec 2026 and got the same two decisions for token 1705.</p>
+    <div id="flowVerifyResults"><p class="small">Calling the public verifier.</p></div>
+    <div class="stack">
+      <button class="btn-primary" id="flowVerifyBtn" type="button">Run the live verification check again</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 5: Merchant pays</h2>
+    <p>Merchant A serves the procurement agent dataset read and takes a real 1 test CCD payment. Merchant B denies the price comparison agent purchase and takes no payment. The trigger below runs both checks against the live merchant endpoint.</p>
+    <div id="flowBudget"><p class="small">Reading the merchant budget.</p></div>
+    <div class="stack" id="flowMerchantTrigger"><p class="small">Waiting for the budget before the trigger is shown.</p></div>
+    <div id="flowMerchantA"><p class="small">Not run yet.</p></div>
+    <div id="flowMerchantB"><p class="small">Not run yet.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Step 6: Revocation kills the branch</h2>
+    <p>Preview only for now. No revocation transaction exists on chain yet, so this step shows what the live revocation experiment will prove, not a live result. The next build step revokes a disposable branch on chain and asks the verifier again from a fresh call. When it lands, this step links the live revocation transaction and the fresh DENY REVOKED_ANCESTOR answer.</p>
+    <p>The Attack Lab already shows the same expectation as a preview: revoke the root and the whole branch is denied. <a href="./attack-lab.html">Open the Attack Lab</a>.</p>
+  </div>
+
+  <div class="panel">
+    <h2>What this proves</h2>
+    <p>One chain, one verifier, one flow: a human verified once, agents registered and anchored on chain, the verifier answering allow and deny from live reads, and a merchant that pays only when the verifier allows. Revocation is the last step still to be proven live, and it is labelled as such above.</p>
+  </div>

@@ -1,8 +1,8 @@
 <div class="banner err" id="bootError" role="status"></div>
   <div class="panel">
     <h2>Delegation Attack Lab</h2>
-    <p>Five attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. The attacks run against the real registered agents when this browser holds the saved live chain, and against the public passports published on this site otherwise, with each fingerprint verified against the chain just now. The attacks themselves are synthetic by nature; only the passports they attack change.</p>
-    <p class="small">This is a reproducible adversarial test suite, not a real world security certification. It shows that the verifier refuses these five attacks. It does not prove that no other attack can succeed.</p>
+    <p>Ten attacks, run against the real engine in this browser. Each attack ends in a denial with the exact reason code. The attacks run against the real registered agents when this browser holds the saved live chain, and against the public passports published on this site otherwise, with each fingerprint verified against the chain just now. The attacks themselves are synthetic by nature; only the passports they attack change.</p>
+    <p class="small">This is a reproducible adversarial test suite, not a real world security certification. It shows that the verifier refuses these ten attacks. It does not prove that no other attack can succeed.</p>
     <p id="labModeLine">Loading…</p>
     <div class="stack">
       <button class="btn-primary" id="labRunBtn" type="button">Run all scenarios</button>
@@ -57,4 +57,49 @@
       <button class="btn-quiet" id="labRunE" type="button">Run this scenario</button>
     </div>
     <div id="labResultE"><p class="small">Not run yet. Tap Run this scenario.</p></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario F: Changed payment destination</h2>
+    <p>A payment arrives naming a different recipient than the merchant expects. The facilitator check compares the payment recipient with the merchant payee and rejects the payment before anything settles.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunF" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultF"><p class="small">Not run yet. Tap Run this scenario.</p></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario G: Changed payment amount</h2>
+    <p>A payment arrives for 0.5 test CCD instead of the 1 test CCD the dataset costs. The facilitator check compares the payment amount with the price and rejects the payment before anything settles.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunG" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultG"><p class="small">Not run yet. Tap Run this scenario.</p></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario H: Stale revocation snapshot</h2>
+    <p>The verifier checks the chain against revocation data that is one hour old. Revocation data older than the freshness window is not trusted, even when the chain itself is valid.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunH" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultH"><p class="small">Not run yet. Tap Run this scenario.</p></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario I: Wrong human root owner</h2>
+    <p>The root passport names the human root, but the registry says a different account owns the root agent token. A valid signature cannot transfer registry ownership.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunI" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultI"><p class="small">Not run yet. Tap Run this scenario.</p></div>
+  </div>
+
+  <div class="panel lab-card">
+    <h2>Scenario J: Compromised child delegating</h2>
+    <p>A compromised research agent tries to delegate the full remaining depth to its child. The attenuation check refuses the delegation at delegation time, before any passport is issued.</p>
+    <div class="stack">
+      <button class="btn-quiet" id="labRunJ" type="button">Run this scenario</button>
+    </div>
+    <div id="labResultJ"><p class="small">Not run yet. Tap Run this scenario.</p></div>
   </div>

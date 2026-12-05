@@ -647,8 +647,12 @@ export class RegistryClient {
 
   // -- chain status and accounts -------------------------------------------
 
-  /** Latest finalised block height and time, node first, proxy fallback. */
-  async getConsensusStatus(): Promise<{ lastFinalizedBlockHeight: bigint; lastFinalizedTime: Date }> {
+  /** Latest finalised block height, hash and time, node first, proxy fallback. */
+  async getConsensusStatus(): Promise<{
+    lastFinalizedBlockHeight: bigint;
+    lastFinalizedTime: Date;
+    lastFinalizedBlock: string;
+  }> {
     try {
       const status = await this.withNodeTimeout(
         this.node().getConsensusStatus(),
@@ -658,15 +662,18 @@ export class RegistryClient {
       return {
         lastFinalizedBlockHeight: status.lastFinalizedBlockHeight,
         lastFinalizedTime: status.lastFinalizedTime ?? new Date(0),
+        lastFinalizedBlock: status.lastFinalizedBlock.toString(),
       };
     } catch (nodeError) {
       const proxy = await this.httpGet<{
+        lastFinalizedBlock: string;
         lastFinalizedBlockHeight: number;
         lastFinalizedTime: string;
       }>(`${this.walletProxyUrl}/v0/consensusInfo`);
       return {
         lastFinalizedBlockHeight: BigInt(proxy.lastFinalizedBlockHeight),
         lastFinalizedTime: new Date(proxy.lastFinalizedTime),
+        lastFinalizedBlock: proxy.lastFinalizedBlock,
       };
     }
   }

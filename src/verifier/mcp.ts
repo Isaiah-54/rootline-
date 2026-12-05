@@ -21,6 +21,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { verifyChain, type ChainFacts } from '../engine/verify.js';
+import { fetchRevocationSnapshot } from './snapshot.js';
 import { checkAttenuation } from '../engine/attenuation.js';
 import { parseStrictIso8601Utc } from '../passport/dates.js';
 import type { RevocationAuthorization } from './revoke-auth.js';
@@ -221,6 +222,28 @@ function isVerifierError(value: unknown): value is VerifierError {
 /** Maximum chain length: root (depth 0) plus MAX_DELEGATION_DEPTH hops. */
 const MAX_CHAIN_LENGTH = 4;
 
+/**
+ * Facilitator account that sends RegisterData anchors and revocations
+ * on the demo's behalf. Mirrors FACILITATOR_ADDRESS in
+ * api/verify-authority.ts and src/frontend/live-chain.ts: a public
+ * testnet account, not a secret.
+ */
+export const MCP_FACILITATOR_ADDRESS =
+  '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
+
+/**
+ * Senders whose account transactions the anchor and revocation scans
+ * cover. Anchors and revocations may be sent by the human root or by
+ * the facilitator, so a scan of one sender alone misses the other's
+ * transactions: a call with no sender scans nothing at all. The
+ * public endpoint (api/verify-authority.ts) scans the same two
+ * senders; the MCP path must too, or it denies every chain for a
+ * missing anchor and never sees a revocation.
+ */
+export function anchorSenders(rootPrincipal: string): string[] {
+  return [...new Set([rootPrincipal, MCP_FACILITATOR_ADDRESS])];
+}
+
 interface WalkedChain {
   chain: Passport[];
   broken: boolean;
@@ -363,18 +386,49 @@ export async function verifyAuthority(
   const chain = walked.chain;
   const root = chain[chain.length - 1];
 
+  // Item 3: finalized-block snapshot before the fact reads. The
+  // snapshot's block time is the revocation data's as-of timestamp,
+  // so the engine's freshness window measures chain time against the
+  // verifier clock. A snapshot failure fails closed: no decision on
+  // data whose freshness cannot be proven.
+  let snapshot;
+  try {
+    snapshot = await fetchRevocationSnapshot(client);
+  } catch {
+    return denyDecision(
+      'REGISTRY_UNAVAILABLE',
+      'The finalized chain tip could not be read while gathering chain facts. Failing closed.',
+      chain,
+      root.rootPrincipal,
+      nowIso,
+      leaf.fingerprint,
+    );
+  }
+
   const facts: ChainFacts = {
     chain,
     anchors: new Map<string, boolean>(),
     revocations: new Map<string, { revokedBy: string; revokedAt: string }>(),
     registryStatus: new Map<string, 'active' | 'revoked'>(),
     rootAccountKeys: [],
-    revocationDataAsOf: nowIso,
+    revocationDataAsOf: snapshot.blockTime,
+    revocationSnapshot: snapshot,
   };
   try {
+    const senders = anchorSenders(root.rootPrincipal);
     for (const passport of chain) {
-      facts.anchors.set(passport.fingerprint, await client.hasAnchor(passport.fingerprint));
-      const revocation = await client.getRevocation(passport.fingerprint);
+      let anchored = false;
+      let revocation: { revokedBy: string; revokedAt: string } | null = null;
+      for (const sender of senders) {
+        if (!anchored && (await client.hasAnchor(passport.fingerprint, sender))) {
+          anchored = true;
+        }
+        if (revocation === null) {
+          const found = await client.getRevocation(passport.fingerprint, sender);
+          if (found !== null) revocation = found;
+        }
+      }
+      facts.anchors.set(passport.fingerprint, anchored);
       if (revocation) {
         facts.revocations.set(passport.fingerprint, {
           revokedBy: revocation.revokedBy,
@@ -486,9 +540,15 @@ export async function traceAuthority(
 
   const revoked = new Set<string>();
   try {
+    const senders = anchorSenders(chain[chain.length - 1].rootPrincipal);
     for (const passport of chain) {
-      const revocation = await client.getRevocation(passport.fingerprint);
-      if (revocation) revoked.add(passport.fingerprint);
+      for (const sender of senders) {
+        const revocation = await client.getRevocation(passport.fingerprint, sender);
+        if (revocation) {
+          revoked.add(passport.fingerprint);
+          break;
+        }
+      }
     }
   } catch {
     return {

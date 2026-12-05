@@ -6,7 +6,7 @@ import nacl from 'tweetnacl';
 import { issuePassport, signBody, issuedFingerprint } from '../src/passport/issue.js';
 import { passportId } from '../src/passport/canonical.js';
 import { tokenIdToHex } from '../src/registry/client.js';
-import type { Passport, PassportBody, Permission, TokenAddress } from '../src/passport/types.js';
+import type { Passport, PassportBody, Permission, RevocationSnapshot, TokenAddress } from '../src/passport/types.js';
 import type { ChainFacts } from '../src/engine/verify.js';
 
 export const REGISTRY_CONTRACT = { index: 12802, subindex: 0 };
@@ -147,6 +147,7 @@ export function factsFor(
     registryStatus?: Map<string, 'active' | 'revoked'>;
     rootAccountKeys?: string[];
     revocationDataAsOf?: string;
+    revocationSnapshot?: RevocationSnapshot;
     registryUnavailable?: boolean;
     rootAgentOwner?: string;
   } = {},
@@ -162,6 +163,9 @@ export function factsFor(
     rootAccountKeys:
       overrides.rootAccountKeys ?? [chain[chain.length - 1]!.signature.publicKey],
     revocationDataAsOf: overrides.revocationDataAsOf ?? FRESH_AS_OF,
+    ...(overrides.revocationSnapshot !== undefined
+      ? { revocationSnapshot: overrides.revocationSnapshot }
+      : {}),
     ...(overrides.registryUnavailable !== undefined
       ? { registryUnavailable: overrides.registryUnavailable }
       : {}),

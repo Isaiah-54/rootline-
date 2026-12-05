@@ -2,16 +2,17 @@
 // (src/frontend/app.ts: the lab runs against the saved live chain).
 // Serves the repo over HTTP, loads app/attack-lab.html in headless
 // Chromium (Playwright from the genesis project, read-only), and checks:
-//  A. No saved chain -> mode line says mock, Run all gives 5 of 5
+//  A. No saved chain -> mode line says mock, Run all gives 10 of 10
 //     blocked, evidence says mock.
 //  B. Saved test chain (from /tmp/test-chain.json) + a modified bundle
 //     whose ROOT_ACCOUNT_KEY and KNOWN_ANCHORS hold the test facts ->
-//     mode line says LIVE, Run all gives 5 of 5 blocked, evidence
+//     mode line says LIVE, Run all gives 10 of 10 blocked, evidence
 //     says live, the real test passport ids are shown, scenario C is
 //     a preview only, and no request leaves the browser.
 //  C. Tampered root signature (/tmp/test-chain-prefix.json) -> the
-//     denial is shown plainly (BAD_ROOT), the scorecard is not 5 of
-//     5, and the results do NOT fall back to mock (no MOCK source).
+//     denial is shown plainly (BAD_ROOT), the mode line says FAILED
+//     with BAD_ROOT, the scorecard is not 10 of 10, and the results
+//     do NOT fall back to mock (no MOCK source).
 //  D. Incomplete saved chain (one passport missing) -> mode line says
 //     incomplete, Run all gives the mock run with a plain note.
 // The test chain is throwaway only; nothing real is touched.
@@ -114,7 +115,7 @@ async function runPhase({ name, runState, modified }) {
   try {
     await page.waitForFunction(
       () =>
-        document.body.innerText.includes('5 of 5') ||
+        document.body.innerText.includes('10 of 10') ||
         document.body.innerText.includes('did not end in the expected denial'),
       { timeout: 20000 },
     );
@@ -131,12 +132,17 @@ async function runPhase({ name, runState, modified }) {
 {
   const { modeLine, bodyText, score } = await runPhase({ name: 'A', runState: null, modified: false });
   check('A mode line says mock', modeLine, 'fresh demo chain');
-  check('A scorecard shows 5 of 5 blocked', score, '5 of 5');
+  check('A scorecard shows 10 of 10 blocked', score, '10 of 10');
   check('A scenario A is PERMISSION_EXCEEDS_PARENT', bodyText, 'PERMISSION_EXCEEDS_PARENT');
   check('A scenario B is EXPIRED', bodyText, 'EXPIRED');
   check('A scenario C is REVOKED_ANCESTOR', bodyText, 'REVOKED_ANCESTOR');
   check('A scenario D is FINGERPRINT_MISMATCH', bodyText, 'FINGERPRINT_MISMATCH');
   check('A scenario E is BAD_SIGNATURE', bodyText, 'BAD_SIGNATURE');
+  check('A scenario F is recipient_mismatch', bodyText, 'recipient_mismatch');
+  check('A scenario G is amount_mismatch', bodyText, 'amount_mismatch: required 1000000, got 500000');
+  check('A scenario H is STALE_REVOCATION_DATA', bodyText, 'STALE_REVOCATION_DATA');
+  check('A scenario I is ROOT_OWNER_MISMATCH', bodyText, 'ROOT_OWNER_MISMATCH');
+  check('A scenario J is DEPTH_EXCEEDED', bodyText, 'DEPTH_EXCEEDED');
   check('A evidence says mock', bodyText, 'Mock: in-browser chain');
   check('A no LIVE source', bodyText.includes('Live: saved chain'), false);
 }
@@ -149,12 +155,17 @@ async function runPhase({ name, runState, modified }) {
     modified: true,
   });
   check('B mode line says LIVE', modeLine, 'Live chain found');
-  check('B scorecard shows 5 of 5 blocked', score, '5 of 5');
+  check('B scorecard shows 10 of 10 blocked', score, '10 of 10');
   check('B scenario A is PERMISSION_EXCEEDS_PARENT', bodyText, 'PERMISSION_EXCEEDS_PARENT');
   check('B scenario B is EXPIRED', bodyText, 'EXPIRED');
   check('B scenario C is REVOKED_ANCESTOR', bodyText, 'REVOKED_ANCESTOR');
   check('B scenario D is FINGERPRINT_MISMATCH', bodyText, 'FINGERPRINT_MISMATCH');
   check('B scenario E is BAD_SIGNATURE', bodyText, 'BAD_SIGNATURE');
+  check('B scenario F is recipient_mismatch', bodyText, 'recipient_mismatch');
+  check('B scenario G is amount_mismatch', bodyText, 'amount_mismatch: required 1000000, got 500000');
+  check('B scenario H is STALE_REVOCATION_DATA', bodyText, 'STALE_REVOCATION_DATA');
+  check('B scenario I is ROOT_OWNER_MISMATCH', bodyText, 'ROOT_OWNER_MISMATCH');
+  check('B scenario J is DEPTH_EXCEEDED', bodyText, 'DEPTH_EXCEEDED');
   check('B evidence says live', bodyText, 'Live: saved chain from the live run');
   check('B real price passport id shown', bodyText, testChain.runState.agents[2].passportId);
   check('B real research passport id shown', bodyText, testChain.runState.agents[1].passportId);
@@ -173,9 +184,10 @@ async function runPhase({ name, runState, modified }) {
     runState: prefixChain.runState,
     modified: true,
   });
-  check('C mode line says LIVE', modeLine, 'Live chain found');
+  check('C mode line says FAILED with BAD_ROOT', modeLine, 'FAILED');
+  check('C mode line names BAD_ROOT', modeLine, 'BAD_ROOT');
   check('C denial shown plainly (BAD_ROOT)', bodyText, 'BAD_ROOT');
-  check('C scorecard is not 5 of 5', score.includes('5 of 5'), false);
+  check('C scorecard is not 10 of 10', score.includes('10 of 10'), false);
   check('C scorecard says a scenario did not end in the expected denial', score, 'did not end in the expected denial');
   check('C no mock fallback', bodyText.includes('Mock: in-browser chain'), false);
   check('C tampered leaf still denies FINGERPRINT_MISMATCH', bodyText, 'FINGERPRINT_MISMATCH');
@@ -187,7 +199,7 @@ async function runPhase({ name, runState, modified }) {
   incomplete.agents[1].signature = null;
   const { modeLine, bodyText, score } = await runPhase({ name: 'D', runState: incomplete, modified: false });
   check('D mode line says incomplete', modeLine, 'incomplete');
-  check('D scorecard shows 5 of 5 blocked', score, '5 of 5');
+  check('D scorecard shows 10 of 10 blocked', score, '10 of 10');
   check('D evidence says mock', bodyText, 'Mock: in-browser chain');
 }
 

@@ -473,6 +473,14 @@ describe('createRegistryVerify (real-verifier wiring)', () => {
         if (opts.throwOnRead) throw new Error('node unreachable');
         return [hex(chain.human.publicKey)];
       },
+      getConsensusStatus: async () => {
+        if (opts.throwOnRead) throw new Error('node unreachable');
+        return {
+          lastFinalizedBlockHeight: 51701868n,
+          lastFinalizedTime: new Date(),
+          lastFinalizedBlock: '635610c38aa9f2240dcfaf76deb4aa5c072c6d8749145045d136333f5f2c4db1',
+        };
+      },
     };
     return { client, chain };
   }
