@@ -1214,20 +1214,20 @@ async function fetchEvidenceAgent(record: EvidenceAgentRecord): Promise<Evidence
       }
     })(),
     (async (): Promise<EvidenceAgentResult['badge']> => {
+      const checkUrl = `${EVIDENCE_MCP_URL}/v1/check-badge/${record.badge}?network=testnet`;
       try {
-        const data = await fetchJson(
-          `${EVIDENCE_MCP_URL}/v1/check-badge/${record.badge}?network=testnet`,
-        );
+        const data = await fetchJson(checkUrl);
+        const raw = JSON.stringify(data, null, 2);
         const parsed = parseBadgeCheckResponse(data);
         if (!parsed.ok) {
-          return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: parsed.error };
+          return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: parsed.error, checkUrl, raw };
         }
         if (parsed.value.owner !== ROOT_PRINCIPAL) {
-          return { status: 'failed', badgeValid: parsed.value.badgeValid, agentUri: parsed.value.agentUri, owner: parsed.value.owner, agentStatus: parsed.value.agentStatus, issues: parsed.value.issues, error: 'The badge check owner does not match the human root account.' };
+          return { status: 'failed', badgeValid: parsed.value.badgeValid, agentUri: parsed.value.agentUri, owner: parsed.value.owner, agentStatus: parsed.value.agentStatus, issues: parsed.value.issues, error: 'The badge check owner does not match the human root account.', checkUrl, raw };
         }
-        return { status: 'live', ...parsed.value, error: null };
+        return { status: 'live', ...parsed.value, error: null, checkUrl, raw };
       } catch (error) {
-        return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: errorMessage(error) };
+        return { status: 'failed', badgeValid: null, agentUri: null, owner: null, agentStatus: null, issues: [], error: errorMessage(error), checkUrl, raw: null };
       }
     })(),
     (async (): Promise<EvidenceAgentResult['anchor']> => {
@@ -2653,7 +2653,8 @@ function renderLiveMerchant(
       const paymentLine =
         `<p>Real payment on Concordium testnet: 1 test CCD. ` +
         `Transaction <a href="${CCDSCAN_TX}${esc(body.txHash)}" target="_blank" rel="noreferrer">${esc(body.txHash.slice(0, 16))}...</a>. ` +
-        `Payer <code>${esc(body.payer ?? '')}</code> is the sponsored demo payer account, not your wallet. ` +
+        `Payer <code>${esc(body.payer ?? '')}</code> is the demo payer account, not your wallet. ` +
+        `The facilitator paid the settlement gas. ` +
         `Payee <code>${esc(body.payTo ?? '')}</code>.</p>`;
       target.innerHTML = merchantDecisionHtml(
         merchant,

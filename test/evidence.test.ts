@@ -170,6 +170,9 @@ function liveResult1703(): EvidenceAgentResult {
       agentStatus: 'Active',
       issues: [{ field: 'agent_uri', message: BADGE_1703.issues[0]!.message }],
       error: null,
+      checkUrl:
+        'https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9X3D6timub2z8EBXhg?network=testnet',
+      raw: '{\n  "badge_valid": false\n}',
     },
     anchor: {
       status: 'live',
@@ -490,6 +493,9 @@ describe('evidence rendering', () => {
       agentStatus: 'Active',
       issues: [],
       error: null,
+      checkUrl:
+        'https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9X3D6timub2z8EBXhg?network=testnet',
+      raw: '{\n  "badge_valid": true\n}',
     };
     const html = evidenceAgentCardHtml(result);
     expect(html).toContain('Badge valid');
@@ -497,6 +503,12 @@ describe('evidence rendering', () => {
     expect(html).toContain('Agent Card set on chain at');
     expect(html).toContain(cardUri);
     expect(html).toContain('The badge is valid.');
+    expect(html).toContain('Badge check endpoint');
+    expect(html).toContain(
+      'https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9X3D6timub2z8EBXhg?network=testnet',
+    );
+    expect(html).toContain('Raw badge check response');
+    expect(html).toContain('&quot;badge_valid&quot;: true');
     expect(html).not.toContain('No Agent Card is claimed');
   });
 
@@ -663,6 +675,8 @@ describe('evidence card note', () => {
             agentStatus: null,
             issues: [],
             error: 'Failed to fetch',
+            checkUrl: null,
+            raw: null,
           }
         : {
             status: 'live',
@@ -674,6 +688,8 @@ describe('evidence card note', () => {
             agentStatus: 'Active',
             issues: [],
             error: null,
+            checkUrl: null,
+            raw: null,
           };
     return result;
   }

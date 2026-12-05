@@ -206,6 +206,10 @@ export interface EvidenceBadge {
   agentStatus: string | null;
   issues: EvidenceBadgeIssue[];
   error: string | null;
+  /** The badge check URL that was read, so a judge can open it and reproduce the check. */
+  checkUrl: string | null;
+  /** The badge check response body as received, pretty printed, or null when nothing was read. */
+  raw: string | null;
 }
 
 export interface EvidenceAnchor {
@@ -603,6 +607,14 @@ export function evidenceAgentCardHtml(result: EvidenceAgentResult): string {
       bdg.issues.length > 0
         ? `<ul>${bdg.issues.map((issue) => `<li><code>${esc(issue.field)}</code>: ${esc(plainIssueMessage(issue.message))}</li>`).join('')}</ul>`
         : '<p class="small">No issues reported.</p>';
+    const checkLink =
+      bdg.checkUrl === null
+        ? ''
+        : `<p class="small">Badge check: <a href="${esc(bdg.checkUrl)}" target="_blank" rel="noreferrer">Badge check endpoint</a></p>`;
+    const rawBlock =
+      bdg.raw === null
+        ? ''
+        : `<details><summary>Raw badge check response</summary><pre class="mono" style="white-space: pre-wrap; word-break: break-all;">${esc(bdg.raw)}</pre></details>`;
     badgeHtml = `<div class="kv">
       <div class="row"><span class="k">Badge valid</span><span class="v mono">${esc(String(bdg.badgeValid))}</span></div>
       <div class="row"><span class="k">Agent URI</span><span class="v">${bdg.agentUri === null ? 'None set on chain' : esc(bdg.agentUri)}</span></div>
@@ -610,9 +622,16 @@ export function evidenceAgentCardHtml(result: EvidenceAgentResult): string {
       <div class="row"><span class="k">On chain status</span><span class="v">${esc(bdg.agentStatus ?? '')}</span></div>
     </div>
     ${issues}
+    ${checkLink}
+    ${rawBlock}
     ${badgeCardLine(record.badge, bdg.badgeValid, bdg.agentUri)}`;
   } else {
+    const checkLink =
+      result.badge.checkUrl === null
+        ? ''
+        : `<p class="small">Badge check: <a href="${esc(result.badge.checkUrl)}" target="_blank" rel="noreferrer">Badge check endpoint</a></p>`;
     badgeHtml = `<p>The badge check could not be read live: ${esc(result.badge.error ?? 'unknown error')}</p>
+    ${checkLink}
     <p class="small">Badge ${esc(record.badge)} · No badge valid value is shown, because none was read.</p>`;
   }
 
