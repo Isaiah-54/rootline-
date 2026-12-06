@@ -24,6 +24,11 @@ import {
   formatCcd,
 } from '../src/frontend/live-agents.js';
 import {
+  CONTRACT_WALLET_EXPECTED,
+  CONTRACT_WALLET_INDEX,
+  CONTRACT_WALLET_SUBINDEX,
+  CONTRACT_WALLET_TEST_AGENT_TOKEN_ID,
+  CONTRACT_WALLET_VERIFIER_PUBLIC_KEY,
   EVIDENCE_AGENTS,
   EVIDENCE_FACILITATOR,
   EVIDENCE_OWNER,
@@ -32,6 +37,7 @@ import {
   decodeMetadataEvent,
   evidenceAgentCardHtml,
   evidenceCardNoteHtml,
+  evidenceContractWalletHtml,
   evidencePaymentCardHtml,
   evidenceSummaryHtml,
   metadataFromHistory,
@@ -40,6 +46,7 @@ import {
   parseSubmissionStatus,
   plainIssueMessage,
   type EvidenceAgentResult,
+  type EvidenceContractWallet,
   type EvidencePayment,
 } from '../src/frontend/evidence.js';
 
@@ -203,6 +210,22 @@ function livePayment(kind: 'merchant' | 'x402'): EvidencePayment {
     sponsorCostMicroCcd: kind === 'merchant' ? '5375053' : '5561565',
     to: EVIDENCE_OWNER,
     blockHash: '893bb9634ac410c7b6c1d6d341e7dd3496f7a381a6e7da6b9fd2e73cb92e598d',
+    error: null,
+  };
+}
+
+function liveContractWallet(): EvidenceContractWallet {
+  return {
+    status: 'live',
+    contractIndex: CONTRACT_WALLET_INDEX,
+    contractSubindex: CONTRACT_WALLET_SUBINDEX,
+    paused: false,
+    balanceCcd: '5',
+    verifierPublicKey: CONTRACT_WALLET_VERIFIER_PUBLIC_KEY,
+    totalCcd: '10',
+    spentCcd: '10',
+    remainingCcd: '0',
+    revoked: true,
     error: null,
   };
 }
@@ -644,6 +667,7 @@ describe('evidence rendering', () => {
         [liveResult1703(), liveResult1703(), liveResult1703(), liveResult1703()],
         [livePayment('merchant'), livePayment('x402')],
         '2026-12-04T23:00:00.000Z',
+        liveContractWallet(),
       ) +
       EVIDENCE_AGENTS.map((record) => {
         const result = liveResult1703();
@@ -651,12 +675,87 @@ describe('evidence rendering', () => {
         return evidenceAgentCardHtml(result);
       }).join('') +
       evidencePaymentCardHtml(livePayment('merchant')) +
-      evidencePaymentCardHtml(livePayment('x402'));
+      evidencePaymentCardHtml(livePayment('x402')) +
+      evidenceContractWalletHtml(liveContractWallet());
     const text = visibleText(html);
     expect(text).not.toContain('-');
     expect(text).not.toContain('–');
     expect(text).not.toContain('—');
     expect(text).not.toContain('on-chain');
+  });
+});
+
+describe('evidence contract wallet', () => {
+  test('live contract wallet shows the proof state with a LIVE badge', () => {
+    const html = evidenceContractWalletHtml(liveContractWallet());
+    expect(html).toContain('>LIVE<');
+    expect(html).toContain('19 of 19 tests passed on chain on 6 Dec 2026');
+    expect(html).toContain('13266, 0');
+    expect(html).toContain('Token 1825');
+    expect(html).toContain('10 CCD');
+    expect(html).toContain('0 CCD');
+    expect(html).toContain('true');
+    expect(html).toContain('5 CCD');
+    expect(html).toContain('Deploy transaction');
+    expect(html).toContain(CONTRACT_WALLET_VERIFIER_PUBLIC_KEY.slice(0, 16));
+  });
+
+  test('failed contract wallet shows FAILED with the reason and the expected state', () => {
+    const failed = liveContractWallet();
+    failed.status = 'failed';
+    failed.error = 'Failed to fetch';
+    const html = evidenceContractWalletHtml(failed);
+    expect(html).toContain('>FAILED<');
+    expect(html).toContain('The contract state could not be read live, or it does not match the recorded proof state: Failed to fetch');
+    expect(html).toContain('Expected from the proof on 6 Dec 2026');
+    expect(html).toContain('budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, balance 5 CCD');
+    expect(html).not.toContain('19 of 19 tests passed on chain on 6 Dec 2026. The contract holds the funds');
+  });
+
+  test('summary counts the contract wallet check, 19 of 19 when all live', () => {
+    const summary = evidenceSummaryHtml(
+      [liveResult1703(), liveResult1703(), liveResult1703(), liveResult1703()],
+      [livePayment('merchant'), livePayment('x402')],
+      '2026-12-06T12:00:00.000Z',
+      liveContractWallet(),
+    );
+    expect(summary).toContain('19 of 19 checks read live, 0 failed, 0 shown from the on chain record.');
+    const failed = liveContractWallet();
+    failed.status = 'failed';
+    failed.error = 'Failed to fetch';
+    const failedSummary = evidenceSummaryHtml(
+      [liveResult1703(), liveResult1703(), liveResult1703(), liveResult1703()],
+      [livePayment('merchant'), livePayment('x402')],
+      '2026-12-06T12:00:00.000Z',
+      failed,
+    );
+    expect(failedSummary).toContain('18 of 19 checks read live, 1 failed, 0 shown from the on chain record.');
+  });
+
+  test('expected proof state matches the live contract record', () => {
+    expect(CONTRACT_WALLET_INDEX).toBe(13266);
+    expect(CONTRACT_WALLET_SUBINDEX).toBe(0);
+    expect(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID).toBe('1825');
+    expect(CONTRACT_WALLET_EXPECTED).toEqual({
+      paused: false,
+      balanceCcd: '5',
+      totalCcd: '10',
+      spentCcd: '10',
+      remainingCcd: '0',
+      revoked: true,
+    });
+  });
+
+  test('contract wallet copy has no hyphens or dashes', () => {
+    const failed = liveContractWallet();
+    failed.status = 'failed';
+    failed.error = 'Failed to fetch';
+    for (const html of [evidenceContractWalletHtml(liveContractWallet()), evidenceContractWalletHtml(failed)]) {
+      const text = visibleText(html);
+      expect(text).not.toContain('-');
+      expect(text).not.toContain('–');
+      expect(text).not.toContain('—');
+    }
   });
 });
 
@@ -764,6 +863,7 @@ describe('evidence page partials', () => {
     expect(partial).toContain('id="evidenceSummary"');
     expect(partial).toContain('id="evidenceAgents"');
     expect(partial).toContain('id="evidencePayments"');
+    expect(partial).toContain('id="evidenceContractWallet"');
     expect(partial).toContain('id="evidenceRecheckBtn"');
     expect(partial).toContain('Every check on this page reads Concordium testnet live');
     expect(partial).toContain('id="evidenceCardNote"');
@@ -775,6 +875,18 @@ describe('evidence page partials', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
     expect(partial).toContain('href="./evidence.html"');
     expect(partial).toContain('Judges evidence');
+  });
+
+  test('dashboard partial has the start here path and the merchant line in the lede', () => {
+    const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
+    const flat = partial.replace(/\s+/g, ' ');
+    expect(partial).toContain('Start here');
+    expect(partial).toContain('href="./flow.html"');
+    expect(partial).toContain('href="./rogue-test.html"');
+    expect(partial).toContain('href="./index.html#contract-wallet"');
+    expect(partial).toContain('id="contract-wallet"');
+    expect(flat).toContain('A human owns a registered agent on Concordium.');
+    expect(flat).toContain('Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason.');
   });
 
   test('dashboard partial names four agents with the badge valid and no mock section', () => {

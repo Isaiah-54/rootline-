@@ -37,11 +37,13 @@
     <main>
 <h1>Your agent cannot spend more than you allowed</h1>
       <p class="lede">
-        A human owns a registered agent. That agent delegates work to subagents, and
+        A human owns a registered agent on Concordium. That agent delegates work to subagents, and
         every delegation is narrower than the one above it. A child can never receive more
         authority than its parent holds. Revoking an ancestor invalidates every descendant at
         the next verification. Your agent holds your wallet. In every flow that asks ROOTLINE,
-        this is the check that stops it spending beyond what you allowed.
+        this is the check that stops it spending beyond what you allowed. Any merchant or service
+        sends an agent and an action to the public verifier, and the verifier answers allow or
+        deny with the reason.
       </p>
 
       <svg class="logo-lockup" viewBox="0 0 560 180" role="img" aria-label="ROOTLINE logo: a shield with a check mark and a chain of authority" xmlns="http://www.w3.org/2000/svg">
@@ -61,6 +63,16 @@
       </div>
 
       <div class="banner err" id="bootError" role="status"></div>
+  <div class="panel">
+    <h2>Start here</h2>
+    <p>Four steps, in order. Each one shows the claim live, with no wallet and no saved chain.</p>
+    <ol>
+      <li><a href="./evidence.html">Evidence page</a>: verify every claim live, registry, badges, anchors, payments and the contract wallet.</li>
+      <li><a href="./flow.html">Live Flow page</a>: the whole flow in order, from the human root to the merchant payment and the live revocation.</li>
+      <li><a href="./rogue-test.html">Rogue Subagent Test</a>: the attack that fails, an agent asking for more than it was allowed.</li>
+      <li><a href="./index.html#contract-wallet">Contract wallet section</a>: the money control, the contract that holds the funds and enforces the limits on chain.</li>
+    </ol>
+  </div>
   <div class="panel">
     <h2>Dashboard</h2>
     <p><span class="live-dot" id="liveDot"></span><span id="liveLabel">Reading live testnet state</span></p>
@@ -85,7 +97,7 @@
     <p>Denied, money never moved: the price agent's 1 test CCD purchase is denied every time it is attempted. Its spend limit is 0 CCD. <a href="./rogue-test.html">Run the Rogue Subagent Test</a> to see the denial.</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="contract-wallet">
     <h2>Contract wallet: enforced spending control <span class="badge">LIVE</span></h2>
     <p>An agent's own wallet is advisory only: an agent holding its own key can spend directly and bypass the merchant check. The contract wallet closes that gap. The contract holds the funds and enforces the limits on chain: total budget, per transaction maximum, daily limit, spent and remaining, with atomic reservations and a signed authorisation from the verifier for every spend. A direct call to the contract without a valid authorisation fails on chain. The state below is read live from the contract.</p>
     <div id="contractWallet"><p class="small">Reading the live contract state…</p></div>

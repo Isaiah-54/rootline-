@@ -235,7 +235,7 @@ The full hash list, blocks, fees, payloads, and CCDScan links for all four agent
 8. `src/dashboard/`: dashboard server.
 9. `src/demo/`: the Rogue Subagent Test script.
 10. `src/x402/`: paid dataset service and facilitator wiring.
-11. `test/`: 1062 tests, all passing, 75 files (531 unique tests; each source test runs again as a compiled copy under `dist/`). The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
+11. `test/`: 1090 tests, all passing, 76 files (545 unique tests; each source test runs again as a compiled copy under `dist/`). The engine, the graph, the dashboard, and the demo are tested without a chain; the client tests add four live HTTP read tests against testnet (GET only). The Agent Card tests lock the four card hashes and setAgentURI parameters to the card files.
 12. `docs/on-chain-evidence.md`: the full on chain evidence list for all four agents, the x402 payment, and the live merchant payment.
 13. `docs/submission-pack.md`: the Encode final submission pack.
 

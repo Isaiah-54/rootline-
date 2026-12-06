@@ -18,6 +18,10 @@
  *   RegisterData anchor, merchant payment, x402 settlement: the
  *     wallet proxy
  *     GET /v0/submissionStatus/<transaction hash>
+ *   Contract wallet: the contract spend status endpoint
+ *     GET /api/contract-spend-status?agents=1825, compared with the
+ *     recorded proof state below. A state that cannot be read, or
+ *     does not match the record, is FAILED with the reason.
  *
  * A check that cannot be read shows FAILED with the reason. The one
  * exception is the metadata row: when the live history does not
@@ -58,6 +62,32 @@ export const MERCHANT_PAYMENT_TX =
 /** x402 settlement: 1 test CCD settled on chain. */
 export const X402_SETTLE_TX =
   'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910';
+
+/**
+ * Spend wallet contract: the enforced spending control, proven live
+ * on 6 Dec 2026 on a disposable test branch. Full record in
+ * docs/on-chain-evidence.md and docs/contract-wallet-test-branch.json.
+ * The four live demo agents were never touched by the proof.
+ */
+export const CONTRACT_WALLET_INDEX = 13266;
+export const CONTRACT_WALLET_SUBINDEX = 0;
+export const CONTRACT_WALLET_MODULE_REF =
+  '1d9154722270e3160b8664ef9271216cf980e30652f3ea562fb27b35735f7b3b';
+export const CONTRACT_WALLET_DEPLOY_TX =
+  '0bd104eb516e875fccbbc38897a55d75a1b52b2ef5b1389ea87b02b56d85d147';
+export const CONTRACT_WALLET_TEST_AGENT_TOKEN_ID = '1825';
+export const CONTRACT_WALLET_VERIFIER_PUBLIC_KEY =
+  'c578aae25b6d1a13acaacb03970a55aaea1438831ec8f7368b66959cd031219d';
+
+/** The contract state at the end of the proof run, 6 Dec 2026. */
+export const CONTRACT_WALLET_EXPECTED = {
+  paused: false,
+  balanceCcd: '5',
+  totalCcd: '10',
+  spentCcd: '10',
+  remainingCcd: '0',
+  revoked: true,
+};
 
 /**
  * The on chain record for one agent: the values verified against the
@@ -246,6 +276,26 @@ export interface EvidencePayment {
   sponsorCostMicroCcd: string | null;
   to: string | null;
   blockHash: string | null;
+  error: string | null;
+}
+
+/**
+ * Contract wallet check: the live contract state read from the
+ * contract spend status endpoint, compared with the recorded proof
+ * state. A state that cannot be read, or does not match the record,
+ * is failed with the reason, never a stale state shown as live.
+ */
+export interface EvidenceContractWallet {
+  status: 'live' | 'failed';
+  contractIndex: number | null;
+  contractSubindex: number | null;
+  paused: boolean | null;
+  balanceCcd: string | null;
+  verifierPublicKey: string | null;
+  totalCcd: string | null;
+  spentCcd: string | null;
+  remainingCcd: string | null;
+  revoked: boolean | null;
   error: string | null;
 }
 
@@ -705,16 +755,52 @@ export function evidencePaymentCardHtml(payment: EvidencePayment): string {
   </div>`;
 }
 
+/** One contract wallet card: the live contract state against the recorded proof state. */
+export function evidenceContractWalletHtml(result: EvidenceContractWallet): string {
+  const contractLink = `https://testnet.ccdscan.io/?dcount=1&dentity=contract&daddress=${CONTRACT_WALLET_INDEX}`;
+  const recordLinks = `<p class="small">Full record, with every transaction, in <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/on-chain-evidence.md" target="_blank" rel="noreferrer">the on chain evidence document</a> and <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/contract-wallet-test-branch.json" target="_blank" rel="noreferrer">the machine readable proof record</a>.</p>`;
+  if (result.status === 'failed') {
+    return `<div class="agent-card">
+    <h3>Contract wallet</h3>
+    <div class="meta">${checkBadge('failed')}</div>
+    <p>The contract state could not be read live, or it does not match the recorded proof state: ${esc(result.error ?? 'unknown error')}</p>
+    <p class="small">Expected from the proof on 6 Dec 2026: contract ${CONTRACT_WALLET_INDEX}, ${CONTRACT_WALLET_SUBINDEX}, test agent token ${esc(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID)}, budget ${CONTRACT_WALLET_EXPECTED.totalCcd} CCD, spent ${CONTRACT_WALLET_EXPECTED.spentCcd} CCD, ${CONTRACT_WALLET_EXPECTED.remainingCcd} CCD left, revoked, balance ${CONTRACT_WALLET_EXPECTED.balanceCcd} CCD. No contract state is shown as live, because none was read.</p>
+    ${recordLinks}
+  </div>`;
+  }
+  return `<div class="agent-card">
+    <h3>Contract wallet</h3>
+    <div class="meta">${checkBadge('live')}</div>
+    <p>19 of 19 tests passed on chain on 6 Dec 2026. The contract holds the funds and enforces the spending limits on chain for the test agent, and the state below was read live just now and matches the recorded proof state.</p>
+    <div class="kv">
+      <div class="row"><span class="k">Contract</span><span class="v"><a href="${contractLink}" target="_blank" rel="noreferrer">${result.contractIndex}, ${result.contractSubindex}</a></span></div>
+      <div class="row"><span class="k">Module</span><span class="v mono">${esc(shortTx(CONTRACT_WALLET_MODULE_REF))}</span></div>
+      <div class="row"><span class="k">Test agent</span><span class="v">Token ${esc(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID)}</span></div>
+      <div class="row"><span class="k">Budget</span><span class="v">${esc(result.totalCcd ?? '')} CCD</span></div>
+      <div class="row"><span class="k">Spent</span><span class="v">${esc(result.spentCcd ?? '')} CCD</span></div>
+      <div class="row"><span class="k">Remaining</span><span class="v">${esc(result.remainingCcd ?? '')} CCD</span></div>
+      <div class="row"><span class="k">Revoked</span><span class="v">${result.revoked === null ? '' : String(result.revoked)}</span></div>
+      <div class="row"><span class="k">Balance</span><span class="v">${esc(result.balanceCcd ?? '')} CCD</span></div>
+      <div class="row"><span class="k">Paused</span><span class="v">${result.paused === null ? '' : String(result.paused)}</span></div>
+      <div class="row"><span class="k">Verifier key</span><span class="v mono">${esc((result.verifierPublicKey ?? '').slice(0, 16))}…</span></div>
+    </div>
+    <p class="small">${txLink(CONTRACT_WALLET_DEPLOY_TX, 'Deploy transaction')}</p>
+    ${recordLinks}
+  </div>`;
+}
+
 /**
  * Summary line over all checks: four checks per agent plus the two
- * payments. A check is live when it was read just now, failed when
- * the live read did not answer or did not match the record, and
- * record when the metadata row fell back to the on chain record.
+ * payments, plus the contract wallet check when it is passed in.
+ * A check is live when it was read just now, failed when the live
+ * read did not answer or did not match the record, and record when
+ * the metadata row fell back to the on chain record.
  */
 export function evidenceSummaryHtml(
   agentResults: EvidenceAgentResult[],
   payments: EvidencePayment[],
   checkedAt: string,
+  contractWallet?: EvidenceContractWallet | null,
 ): string {
   let live = 0;
   let failed = 0;
@@ -733,6 +819,10 @@ export function evidenceSummaryHtml(
   }
   for (const payment of payments) {
     if (payment.status === 'live') live += 1;
+    else failed += 1;
+  }
+  if (contractWallet !== undefined && contractWallet !== null) {
+    if (contractWallet.status === 'live') live += 1;
     else failed += 1;
   }
   const total = live + failed + record;

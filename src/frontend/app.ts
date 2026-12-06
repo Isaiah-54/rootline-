@@ -55,11 +55,17 @@ import {
   type SavedLiveChain,
 } from './live-chain.js';
 import {
+  CONTRACT_WALLET_EXPECTED,
+  CONTRACT_WALLET_INDEX,
+  CONTRACT_WALLET_SUBINDEX,
+  CONTRACT_WALLET_TEST_AGENT_TOKEN_ID,
+  CONTRACT_WALLET_VERIFIER_PUBLIC_KEY,
   EVIDENCE_AGENTS,
   EVIDENCE_MCP_URL,
   MERCHANT_PAYMENT_TX,
   evidenceAgentCardHtml,
   evidenceCardNoteHtml,
+  evidenceContractWalletHtml,
   evidencePaymentCardHtml,
   evidenceSummaryHtml,
   metadataFromHistory,
@@ -68,6 +74,7 @@ import {
   parseSubmissionStatus,
   type EvidenceAgentRecord,
   type EvidenceAgentResult,
+  type EvidenceContractWallet,
   type EvidencePayment,
 } from './evidence.js';
 import type {
@@ -1339,24 +1346,117 @@ async function renderEvidence(): Promise<void> {
   const agents = el<HTMLElement>('evidenceAgents');
   const payments = el<HTMLElement>('evidencePayments');
   const cardNote = el<HTMLElement>('evidenceCardNote');
+  const contractWallet = el<HTMLElement>('evidenceContractWallet');
   summary.textContent = 'Reading live testnet state.';
   agents.innerHTML = '<p>Reading live testnet state.</p>';
   payments.innerHTML = '<p>Reading live testnet state.</p>';
+  contractWallet.innerHTML = '<p>Reading live testnet state.</p>';
   const agentResults = await Promise.all(EVIDENCE_AGENTS.map(fetchEvidenceAgent));
   const paymentResults = await Promise.all([
     fetchEvidencePayment('merchant'),
     fetchEvidencePayment('x402'),
   ]);
+  const contractWalletResult = await fetchEvidenceContractWallet();
   summary.textContent = evidenceSummaryHtml(
     agentResults,
     paymentResults,
     new Date().toISOString(),
+    contractWalletResult,
   );
   agents.innerHTML = agentResults.map((result) => evidenceAgentCardHtml(result)).join('');
   cardNote.innerHTML = evidenceCardNoteHtml(agentResults);
   payments.innerHTML = paymentResults
     .map((payment) => evidencePaymentCardHtml(payment))
     .join('');
+  contractWallet.innerHTML = evidenceContractWalletHtml(contractWalletResult);
+}
+
+/**
+ * Judges evidence page: contract wallet check. Reads the contract
+ * record (app/contract-wallet.json) and the live contract state from
+ * the contract spend status endpoint, then compares the live state
+ * with the recorded proof state. A state that cannot be read, or
+ * does not match the record, is FAILED with the reason, never a
+ * stale state shown as live.
+ */
+async function fetchEvidenceContractWallet(): Promise<EvidenceContractWallet> {
+  const failed = (error: string): EvidenceContractWallet => ({
+    status: 'failed',
+    contractIndex: null,
+    contractSubindex: null,
+    paused: null,
+    balanceCcd: null,
+    verifierPublicKey: null,
+    totalCcd: null,
+    spentCcd: null,
+    remainingCcd: null,
+    revoked: null,
+    error,
+  });
+  let record: ContractWalletRecord | null = null;
+  try {
+    const data = (await fetchJson(CONTRACT_WALLET_RECORD_URL, 15000)) as ContractWalletRecord | null;
+    if (data !== null && typeof data === 'object') record = data;
+  } catch {
+    record = null;
+  }
+  if (
+    record === null ||
+    record.contract?.index !== CONTRACT_WALLET_INDEX ||
+    record.contract?.subindex !== CONTRACT_WALLET_SUBINDEX ||
+    record.testAgentTokenId !== CONTRACT_WALLET_TEST_AGENT_TOKEN_ID
+  ) {
+    return failed('The contract wallet record on this site does not name the proven contract and test agent.');
+  }
+  let data: ContractSpendStatusAnswer | null = null;
+  try {
+    data = (await fetchJson(
+      `${CONTRACT_SPEND_STATUS_URL}?agents=${encodeURIComponent(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID)}`,
+      15000,
+    )) as ContractSpendStatusAnswer;
+  } catch (error) {
+    return failed(errorMessage(error));
+  }
+  const contract = data === null ? undefined : data.contract;
+  if (
+    data === null ||
+    typeof data !== 'object' ||
+    contract === undefined ||
+    contract.index !== CONTRACT_WALLET_INDEX ||
+    contract.subindex !== CONTRACT_WALLET_SUBINDEX ||
+    typeof data.paused !== 'boolean'
+  ) {
+    return failed('The contract state could not be read just now.');
+  }
+  const budget = (data.budgets ?? []).find((b) => b.tokenId === CONTRACT_WALLET_TEST_AGENT_TOKEN_ID);
+  if (budget === undefined) {
+    return failed('No budget is set for the test agent in the contract.');
+  }
+  const expected = CONTRACT_WALLET_EXPECTED;
+  const mismatches: string[] = [];
+  if (data.paused !== expected.paused) mismatches.push(`paused is ${String(data.paused)}, expected ${String(expected.paused)}`);
+  if (data.balanceCcd !== expected.balanceCcd) mismatches.push(`balance is ${data.balanceCcd ?? 'unknown'} CCD, expected ${expected.balanceCcd} CCD`);
+  if (budget.totalCcd !== expected.totalCcd) mismatches.push(`budget is ${budget.totalCcd} CCD, expected ${expected.totalCcd} CCD`);
+  if (budget.spentCcd !== expected.spentCcd) mismatches.push(`spent is ${budget.spentCcd} CCD, expected ${expected.spentCcd} CCD`);
+  if (budget.remainingCcd !== expected.remainingCcd) mismatches.push(`remaining is ${budget.remainingCcd} CCD, expected ${expected.remainingCcd} CCD`);
+  if (budget.revoked !== expected.revoked) mismatches.push(`revoked is ${String(budget.revoked)}, expected ${String(expected.revoked)}`);
+  if (data.verifierPublicKey !== CONTRACT_WALLET_VERIFIER_PUBLIC_KEY) mismatches.push('the verifier key is not the recorded proof key');
+  if (mismatches.length > 0) {
+    return failed(`The live contract state does not match the recorded proof state: ${mismatches.join('. ')}.`);
+  }
+  return {
+    status: 'live',
+    contractIndex: contract.index,
+    contractSubindex: contract.subindex,
+    paused: data.paused,
+    balanceCcd: data.balanceCcd ?? null,
+    verifierPublicKey: data.verifierPublicKey ?? null,
+    totalCcd: budget.totalCcd,
+    spentCcd: budget.spentCcd,
+    remainingCcd: budget.remainingCcd,
+    revoked: budget.revoked,
+    error: null,
+  };
 }
 
 function initEvidence(): void {
