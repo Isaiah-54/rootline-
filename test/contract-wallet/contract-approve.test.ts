@@ -66,10 +66,16 @@ function verifierEnv(): { env: NodeJS.ProcessEnv; publicKey: string } {
   const keyPair = nacl.sign.keyPair();
   const secret = Buffer.from(keyPair.secretKey).toString('hex');
   return {
-    env: { ROOTLINE_VERIFIER_SIGNING_KEY: secret } as NodeJS.ProcessEnv,
+    env: {
+      ROOTLINE_VERIFIER_SIGNING_KEY: secret,
+      ROOTLINE_SPEND_WALLET_CONTRACT: `${CONFIGURED_CONTRACT.index},${CONFIGURED_CONTRACT.subindex}`,
+    } as NodeJS.ProcessEnv,
     publicKey: Buffer.from(keyPair.publicKey).toString('hex'),
   };
 }
+
+/** The contract this deployment serves: every authorisation must be for it. */
+const CONFIGURED_CONTRACT = { index: 13266, subindex: 0 };
 
 describe('contract-approve endpoint', () => {
   test('ALLOW signs an authorisation bound to the registry wallet, and the signature verifies', async () => {
@@ -85,7 +91,7 @@ describe('contract-approve endpoint', () => {
           action: 'READ_DATA',
           amountCcd: 2,
           recipient: PAYER,
-          walletContract: { index: 99999, subindex: 0 },
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
           resourceId: 'northlight-market-data',
           passports: [chain.research, chain.root],
         },
@@ -105,7 +111,7 @@ describe('contract-approve endpoint', () => {
     expect(body.authorisation.agentTokenId).toBe('2');
     expect(body.authorisation.amountMicroCcd).toBe('2000000');
     expect(body.authorisation.recipient).toBe(PAYER);
-    expect(body.authorisation.walletContractIndex).toBe(99999);
+    expect(body.authorisation.walletContractIndex).toBe(CONFIGURED_CONTRACT.index);
     expect(body.authorisation.resourceId).toBe('northlight-market-data');
     const auth: SpendAuthorisation = {
       agentContractIndex: Number(body.authorisation.agentContractIndex),
@@ -138,7 +144,7 @@ describe('contract-approve endpoint', () => {
           action: 'READ_DATA',
           amountCcd: 1,
           recipient: PAYER,
-          walletContract: { index: 99999, subindex: 0 },
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
           passports: [chain.price, chain.research, chain.root],
         },
       },
@@ -150,9 +156,10 @@ describe('contract-approve endpoint', () => {
     expect((res.body as { signature?: string }).signature).toBeUndefined();
   });
 
-  test('no signing key configured answers 503 and never signs', async () => {
+  test('a different contract address answers 400 and never signs', async () => {
     const { client, chain } = mockClient();
-    const handler = createContractApproveHandler({ client, env: {} as NodeJS.ProcessEnv });
+    const { env } = verifierEnv();
+    const handler = createContractApproveHandler({ client, env });
     const res = fakeRes();
     await handler(
       {
@@ -163,6 +170,88 @@ describe('contract-approve endpoint', () => {
           amountCcd: 2,
           recipient: PAYER,
           walletContract: { index: 99999, subindex: 0 },
+          passports: [chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as { error: string }).error).toBe('CONTRACT_MISMATCH');
+    expect((res.body as { signature?: string }).signature).toBeUndefined();
+  });
+
+  test('no configured contract answers 503 and never signs', async () => {
+    const { client, chain } = mockClient();
+    const keyPair = nacl.sign.keyPair();
+    const env = {
+      ROOTLINE_VERIFIER_SIGNING_KEY: Buffer.from(keyPair.secretKey).toString('hex'),
+    } as NodeJS.ProcessEnv;
+    const handler = createContractApproveHandler({ client, env });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'READ_DATA',
+          amountCcd: 2,
+          recipient: PAYER,
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
+          passports: [chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(503);
+    expect((res.body as { error: string }).error).toBe('SPEND_WALLET_NOT_CONFIGURED');
+    expect((res.body as { signature?: string }).signature).toBeUndefined();
+  });
+
+  test('a malformed configured contract answers 503 and never signs', async () => {
+    const { client, chain } = mockClient();
+    const keyPair = nacl.sign.keyPair();
+    const env = {
+      ROOTLINE_VERIFIER_SIGNING_KEY: Buffer.from(keyPair.secretKey).toString('hex'),
+      ROOTLINE_SPEND_WALLET_CONTRACT: 'not-a-contract',
+    } as NodeJS.ProcessEnv;
+    const handler = createContractApproveHandler({ client, env });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'READ_DATA',
+          amountCcd: 2,
+          recipient: PAYER,
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
+          passports: [chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(503);
+    expect((res.body as { error: string }).error).toBe('SPEND_WALLET_NOT_CONFIGURED');
+  });
+
+  test('no signing key configured answers 503 and never signs', async () => {
+    const { client, chain } = mockClient();
+    const handler = createContractApproveHandler({
+      client,
+      env: {
+        ROOTLINE_SPEND_WALLET_CONTRACT: `${CONFIGURED_CONTRACT.index},${CONFIGURED_CONTRACT.subindex}`,
+      } as NodeJS.ProcessEnv,
+    });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'READ_DATA',
+          amountCcd: 2,
+          recipient: PAYER,
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
           passports: [chain.research, chain.root],
         },
       },
@@ -185,7 +274,7 @@ describe('contract-approve endpoint', () => {
           action: 'READ_DATA',
           amountCcd: 2,
           recipient: 'not-an-address',
-          walletContract: { index: 99999, subindex: 0 },
+          walletContract: { index: CONFIGURED_CONTRACT.index, subindex: CONFIGURED_CONTRACT.subindex },
           passports: [chain.research, chain.root],
         },
       },
@@ -202,9 +291,14 @@ describe('contract-approve endpoint', () => {
     const res = fakeRes();
     await handler({ method: 'GET' }, res as never);
     expect(res.statusCode).toBe(200);
-    const body = res.body as { verifierConfigured: boolean; verifierPublicKey: string };
+    const body = res.body as {
+      verifierConfigured: boolean;
+      verifierPublicKey: string;
+      spendWalletContract: { index: number; subindex: number };
+    };
     expect(body.verifierConfigured).toBe(true);
     expect(body.verifierPublicKey).toBe(publicKey);
+    expect(body.spendWalletContract).toEqual(CONFIGURED_CONTRACT);
     expect(JSON.stringify(body)).not.toContain(env['ROOTLINE_VERIFIER_SIGNING_KEY']!);
   });
 });

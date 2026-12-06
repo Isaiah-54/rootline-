@@ -1041,3 +1041,90 @@ describe('paymentConfigFromEnv', () => {
     expect(config?.payerAddress).toBe(PAYER);
   });
 });
+
+describe('merchant-pay request limits', () => {
+  test('a passport chain longer than 4 answers 400 and never pays', async () => {
+    const { client, chain } = mockClient();
+    const settler = mockSettler();
+    const handler = createMerchantPayHandler({
+      ledger: createSpendLedger(createMemoryKvStore()),
+      client,
+      getSettler: () => settler,
+      getSpend: mockSpend(),
+      idempotencyStore: freshStore(),
+    });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'READ_DATA',
+          datasetId: 'price-history',
+          passports: [chain.research, chain.research, chain.research, chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as { error: string }).error).toBe('INVALID_INPUT');
+    expect(settler.calls).toBe(0);
+  });
+
+  test('an action name longer than 64 characters answers 400 and never pays', async () => {
+    const { client, chain } = mockClient();
+    const settler = mockSettler();
+    const handler = createMerchantPayHandler({
+      ledger: createSpendLedger(createMemoryKvStore()),
+      client,
+      getSettler: () => settler,
+      getSpend: mockSpend(),
+      idempotencyStore: freshStore(),
+    });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'A'.repeat(65),
+          datasetId: 'price-history',
+          passports: [chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as { error: string }).error).toBe('INVALID_INPUT');
+    expect(settler.calls).toBe(0);
+  });
+
+  test('a body over 256KB answers 413 and never pays', async () => {
+    const { client, chain } = mockClient();
+    const settler = mockSettler();
+    const handler = createMerchantPayHandler({
+      ledger: createSpendLedger(createMemoryKvStore()),
+      client,
+      getSettler: () => settler,
+      getSpend: mockSpend(),
+      idempotencyStore: freshStore(),
+    });
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.researchAgent,
+          action: 'READ_DATA',
+          datasetId: 'price-history',
+          passports: [chain.research, chain.root],
+          padding: 'x'.repeat(300 * 1024),
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(413);
+    expect((res.body as { error: string }).error).toBe('REQUEST_TOO_LARGE');
+    expect(settler.calls).toBe(0);
+  });
+});

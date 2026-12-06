@@ -119,6 +119,12 @@ import {
   fetchTodaysSpendMicroCcd,
   spendDisabled,
 } from './spend-cap.js';
+import {
+  MAX_ACTION_LENGTH,
+  MAX_PASSPORT_CHAIN_LENGTH,
+  MAX_REQUEST_BODY_BYTES,
+  requestBodyTooLarge,
+} from '../src/http/request-limits.js';
 
 /** Price of one dataset request: 1 test CCD, in microCCD (CCD has 6 decimals). */
 export const MERCHANT_PRICE_CCD = 1;
@@ -436,9 +442,9 @@ export function createPaymentSettler(
 
 const merchantPayBody = z.object({
   agent: tokenAddressSchema,
-  action: z.string().min(1),
-  datasetId: z.string().optional(),
-  passports: z.array(passportSchema).min(1),
+  action: z.string().min(1).max(MAX_ACTION_LENGTH),
+  datasetId: z.string().max(64).optional(),
+  passports: z.array(passportSchema).min(1).max(MAX_PASSPORT_CHAIN_LENGTH),
   /** Optional idempotency key in the body; the Idempotency-Key header wins. */
   idempotencyKey: z.string().min(1).max(256).optional(),
 });
@@ -569,6 +575,14 @@ export function createMerchantPayHandler(
 
     if (req.method !== 'POST') {
       res.status(405).json({ error: 'METHOD_NOT_ALLOWED', explanation: 'Use GET for status or POST to pay for a dataset.' });
+      return;
+    }
+
+    if (requestBodyTooLarge(req.body)) {
+      res.status(413).json({
+        error: 'REQUEST_TOO_LARGE',
+        explanation: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES / 1024}KB limit.`,
+      });
       return;
     }
 

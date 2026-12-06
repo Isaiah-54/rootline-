@@ -506,4 +506,62 @@ describe('P0-5 public verifier endpoint', () => {
     expect(down.statusCode).toBe(502);
     expect((down.body as { error: string }).error).toBe('REGISTRY_UNAVAILABLE');
   });
+
+  test('a passport chain longer than 4 answers 400 and never verifies', async () => {
+    const { client, chain } = mockClient();
+    const handler = createPublicVerifyHandler(client);
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.priceAgent,
+          action: 'READ_DATA',
+          passports: [chain.price, chain.price, chain.research, chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as { error: string }).error).toBe('INVALID_INPUT');
+  });
+
+  test('an action name longer than 64 characters answers 400', async () => {
+    const { client, chain } = mockClient();
+    const handler = createPublicVerifyHandler(client);
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.priceAgent,
+          action: 'A'.repeat(65),
+          passports: [chain.price, chain.research, chain.root],
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(400);
+    expect((res.body as { error: string }).error).toBe('INVALID_INPUT');
+  });
+
+  test('a body over 256KB answers 413', async () => {
+    const { client, chain } = mockClient();
+    const handler = createPublicVerifyHandler(client);
+    const res = fakeRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          agent: chain.priceAgent,
+          action: 'READ_DATA',
+          passports: [chain.price, chain.research, chain.root],
+          padding: 'x'.repeat(300 * 1024),
+        },
+      },
+      res as never,
+    );
+    expect(res.statusCode).toBe(413);
+    expect((res.body as { error: string }).error).toBe('REQUEST_TOO_LARGE');
+  });
 });

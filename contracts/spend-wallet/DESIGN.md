@@ -127,6 +127,38 @@ against block time; the window is minutes, not hours.
   `isPaused()`, `getVerifierKey()`, `getPendingVerifierKey()`,
   `getBalance()`, `getNetworkId()`.
 
+## Owner withdrawal (production specification, not built)
+
+The test contract has no way for the owner to recover funds: its 12
+receive functions include no withdrawal, so the 5 CCD it holds is
+testnet dust with no way out. That is deliberate for the test branch:
+adding a withdrawal means redeploying the contract, about 493 CCD,
+and the test funds are worth less than the redeploy. The production
+contract specifies the withdrawal below; it is not built or deployed
+here.
+
+- `withdraw(amount, recipient)` — owner only. Moves CCD out of the
+  contract to a recipient the owner names. It is the owner's recovery
+  path: if the verifier key is compromised, the attacker can spend up
+  to the agent budgets, and the owner drains the remaining balance to
+  safety through this call.
+- It works while the contract is paused. The pause stops agent
+  spending; it must not stop the owner recovering funds, because the
+  pause is the response to the compromise that makes recovery
+  necessary.
+- It refuses when the amount exceeds the free balance: the contract
+  balance minus the sum of all live reservations. A withdrawal must
+  never strand a live reservation, or its settle would fail with
+  InsufficientBalance. The per agent budgets are untouched: budgets
+  cap agent spending, they are not a claim on specific funds, so a
+  withdrawal does not reduce any agent's budget.
+- `deposit()` — owner only, payable. The production companion: the
+  test contract is funded once, on init. A live contract needs a
+  top up path that does not redeploy it.
+- New error code: the withdrawal refusal is a distinct variant,
+  `InsufficientFreeBalance`, after the existing codes, so a failed
+  withdrawal reads differently from a failed settle on CCDScan.
+
 ## Key rotation (procedure, not the key)
 
 Full procedure in docs/key-rotation.md. In short: suspect a leak, pause

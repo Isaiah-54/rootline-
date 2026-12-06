@@ -59,6 +59,12 @@ import { RegistryClient } from '../src/registry/client.js';
 import { verifyChain } from '../src/engine/verify.js';
 import { fetchRevocationSnapshot } from '../src/verifier/snapshot.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
+import {
+  MAX_ACTION_LENGTH,
+  MAX_PASSPORT_CHAIN_LENGTH,
+  MAX_REQUEST_BODY_BYTES,
+  requestBodyTooLarge,
+} from '../src/http/request-limits.js';
 import type { BadgeFact, Passport, TokenAddress, VerifyDecision } from '../src/passport/types.js';
 
 /** The chain-reading surface the handler needs from a registry client. */
@@ -96,9 +102,9 @@ export interface PublicVerifierClient {
 
 const verifyAuthorityBody = z.object({
   agent: tokenAddressSchema,
-  action: z.string().min(1),
+  action: z.string().min(1).max(MAX_ACTION_LENGTH),
   amountCcd: z.number().optional(),
-  passports: z.array(passportSchema).min(1),
+  passports: z.array(passportSchema).min(1).max(MAX_PASSPORT_CHAIN_LENGTH),
 });
 
 /**
@@ -294,6 +300,14 @@ export function createPublicVerifyHandler(
 
     if (req.method !== 'POST') {
       res.status(405).json({ error: 'METHOD_NOT_ALLOWED', explanation: 'Use GET for status or POST to verify authority.' });
+      return;
+    }
+
+    if (requestBodyTooLarge(req.body)) {
+      res.status(413).json({
+        error: 'REQUEST_TOO_LARGE',
+        explanation: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES / 1024}KB limit.`,
+      });
       return;
     }
 

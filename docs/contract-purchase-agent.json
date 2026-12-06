@@ -1,0 +1,9 @@
+{
+  "startedAt": "2026-12-06T21:21:18.457Z",
+  "facilitatorBalanceBeforeMicroCcd": "118615559",
+  "facilitatorSpentTodayMicroCcd": "1910843635",
+  "gate": {
+    "passed": false,
+    "reason": "GATE STOP: cap shortfall 25.843635 CCD: spent today 1910.843635 CCD plus the estimated 115.000000 CCD exceeds the 2000.000000 CCD daily cap. Run again after the 01:00 WAT reset. Nothing was spent."
+  }
+}

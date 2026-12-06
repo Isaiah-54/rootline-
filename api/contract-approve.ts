@@ -48,7 +48,11 @@
  *
  * Fail closed throughout: malformed input is 400, a registry that
  * cannot be reached is 502, a missing signing key is 503. No
- * authorisation is ever guessed.
+ * authorisation is ever guessed. The endpoint signs only for the
+ * spend-wallet contract configured in ROOTLINE_SPEND_WALLET_CONTRACT:
+ * a request for any other contract answers 400 CONTRACT_MISMATCH, and
+ * a missing or malformed configuration answers 503
+ * SPEND_WALLET_NOT_CONFIGURED.
  *
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/contract-approve, same as api/verify-authority.ts.
@@ -72,7 +76,14 @@ import {
   createAuthorisation,
   publicKeyFromSecretKey,
   signAuthorisation,
+  type SpendAuthorisation,
 } from '../src/contract-wallet/approval.js';
+import {
+  MAX_ACTION_LENGTH,
+  MAX_PASSPORT_CHAIN_LENGTH,
+  MAX_REQUEST_BODY_BYTES,
+  requestBodyTooLarge,
+} from '../src/http/request-limits.js';
 
 /** Env var holding the verifier's Ed25519 secret key (64 hex chars). Server-side only. */
 export const VERIFIER_SIGNING_KEY_ENV_NAME = VERIFIER_SIGNING_KEY_ENV;
@@ -90,18 +101,18 @@ export interface ContractApproveClient extends PublicVerifierClient {
 
 const contractApproveBody = z.object({
   agent: tokenAddressSchema,
-  action: z.string().min(1),
+  action: z.string().min(1).max(MAX_ACTION_LENGTH),
   amountCcd: z.number(),
   /** Concordium account address of the payee (base58). The contract pays only this recipient. */
   recipient: z.string().min(1),
-  /** The spend-wallet contract this authorisation is for. */
+  /** The spend-wallet contract this authorisation is for. Must match the configured contract. */
   walletContract: z.object({
     index: z.number().int().nonnegative(),
     subindex: z.number().int().nonnegative(),
   }),
   /** Order/resource identifier where applicable (dataset id for a merchant purchase). */
   resourceId: z.string().max(256).optional(),
-  passports: z.array(passportSchema).min(1),
+  passports: z.array(passportSchema).min(1).max(MAX_PASSPORT_CHAIN_LENGTH),
 });
 
 export interface ContractApproveDeps {
@@ -121,6 +132,194 @@ export function spendWalletContractFromEnv(
   const match = /^(\d+),(\d+)$/.exec(raw.trim());
   if (!match) return null;
   return { index: Number(match[1]), subindex: Number(match[2]) };
+}
+
+/** One parsed authorisation request: the fields the issuer needs, after schema validation. */
+export interface ContractAuthorisationRequest {
+  agent: TokenAddress;
+  action: string;
+  amountCcd: number;
+  recipient: string;
+  walletContract: { index: number; subindex: number };
+  resourceId: string;
+  passports: Passport[];
+}
+
+/** The issuer's answer: an ALLOW with the signed authorisation, a DENY, or a failure to answer at all. */
+export type IssueContractAuthorisationResult =
+  | {
+      kind: 'allow';
+      reason: string;
+      explanation: string;
+      authorisation: SpendAuthorisation;
+      signature: string;
+      verifierPublicKey: string;
+      expiresAt: string;
+    }
+  | { kind: 'deny'; reason: string; explanation: string }
+  | { kind: 'error'; status: number; error: string; explanation: string };
+
+/**
+ * Issue a signed spending authorisation for a verified request. Shared by
+ * the HTTP endpoint below and by api/contract-purchase.ts, so both sign
+ * through the same code path and the same checks.
+ *
+ * Order matters. The configured-contract binding is checked BEFORE any
+ * registry read: a request for a contract other than the one this
+ * deployment serves is refused without spending registry reads on it,
+ * and the issuer never signs for a contract it was not configured to
+ * serve. The contract itself also checks its own address, so a
+ * mis-issued authorisation could not drain the deployed wallet; the
+ * binding is the server-side boundary that must match the claim.
+ * A missing or malformed configured contract answers 503
+ * SPEND_WALLET_NOT_CONFIGURED, the same pattern as the missing signing
+ * key; a mismatched requested contract answers 400 CONTRACT_MISMATCH.
+ */
+export async function issueContractAuthorisation(
+  deps: { client: ContractApproveClient; env: NodeJS.ProcessEnv; nowMs: () => number },
+  req: ContractAuthorisationRequest,
+): Promise<IssueContractAuthorisationResult> {
+  const { client, env, nowMs } = deps;
+  const { agent, action, amountCcd, recipient, walletContract, resourceId, passports } = req;
+
+  if (accountAddressBytes(recipient) === null) {
+    return {
+      kind: 'error',
+      status: 400,
+      error: 'INVALID_INPUT',
+      explanation: 'The recipient is not a valid Concordium account address.',
+    };
+  }
+
+  const amountMicroCcd = ccdToMicroCcd(amountCcd);
+  if (amountMicroCcd === null || amountMicroCcd <= 0n) {
+    return {
+      kind: 'error',
+      status: 400,
+      error: 'INVALID_AMOUNT',
+      explanation: 'The amount is not a positive CCD amount representable in whole microCCD.',
+    };
+  }
+
+  // The configured contract is the only contract this deployment may
+  // sign for. Missing or malformed configuration means no signature.
+  const configured = spendWalletContractFromEnv(env);
+  if (configured === null) {
+    return {
+      kind: 'error',
+      status: 503,
+      error: 'SPEND_WALLET_NOT_CONFIGURED',
+      explanation:
+        'The spend-wallet contract is not configured on this deployment, so no authorisation can be issued.',
+    };
+  }
+  if (walletContract.index !== configured.index || walletContract.subindex !== configured.subindex) {
+    return {
+      kind: 'error',
+      status: 400,
+      error: 'CONTRACT_MISMATCH',
+      explanation: `The requested contract ${walletContract.index},${walletContract.subindex} is not the configured spend-wallet contract ${configured.index},${configured.subindex}, so no authorisation is issued for it.`,
+    };
+  }
+
+  // Step 1: verify the chain for real, at the amount actually charged.
+  let decision;
+  try {
+    decision = await verifyChainAgainstRegistry(client, agent, action, amountCcd, passports);
+  } catch (error) {
+    console.error(
+      `[rootline-contract-approve] registry read failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      kind: 'error',
+      status: 502,
+      error: 'REGISTRY_UNAVAILABLE',
+      explanation: 'The registry could not be reached while gathering chain facts. Failing closed.',
+    };
+  }
+  if (decision.decision === 'DENY') {
+    return { kind: 'deny', reason: decision.reason, explanation: decision.explanation };
+  }
+
+  // Step 2: the agent's wallet comes from the registry, never the caller.
+  let agentAccount: string | undefined;
+  try {
+    agentAccount = await client.getAgentWallet(agent.tokenId);
+  } catch (error) {
+    console.error(
+      `[rootline-contract-approve] getAgentWallet failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      kind: 'error',
+      status: 502,
+      error: 'REGISTRY_UNAVAILABLE',
+      explanation: 'The agent wallet could not be read from the registry. Failing closed.',
+    };
+  }
+  if (!agentAccount) {
+    return {
+      kind: 'deny',
+      reason: 'AGENT_WALLET_UNKNOWN',
+      explanation: `Agent ${agent.tokenId} has no wallet account on the registry, so no authorisation can bind a spend to it.`,
+    };
+  }
+
+  // Step 3: the signing key. Missing or malformed means no signature.
+  const signingKey = env[VERIFIER_SIGNING_KEY_ENV_NAME];
+  if (typeof signingKey !== 'string' || !HEX128.test(signingKey)) {
+    return {
+      kind: 'error',
+      status: 503,
+      error: 'VERIFIER_NOT_CONFIGURED',
+      explanation:
+        'The verifier signing key is not configured on this deployment, so no authorisation can be issued.',
+    };
+  }
+
+  // Step 4: sign the authorisation. Every bound field comes from the
+  // verified chain or the validated request; the network id is the
+  // testnet genesis hash, so the authorisation cannot be replayed on
+  // another network or another contract. The wallet contract bound here
+  // is the configured one: the binding check above already refused any
+  // other address.
+  const authorisation = createAuthorisation({
+    agentContractIndex: agent.registryContract.index,
+    agentContractSubindex: agent.registryContract.subindex,
+    agentTokenId: tokenIdFromHex(agent.tokenId),
+    agentAccount,
+    action,
+    amountMicroCcd,
+    recipient,
+    networkId: TESTNET_GENESIS_HASH,
+    walletContractIndex: configured.index,
+    walletContractSubindex: configured.subindex,
+    resourceId,
+    expiryUnixSeconds:
+      BigInt(Math.floor(nowMs() / 1000)) + BigInt(AUTHORISATION_MAX_TTL_SECONDS),
+  });
+  let signature: string;
+  try {
+    signature = signAuthorisation(authorisation, signingKey);
+  } catch (error) {
+    console.error(
+      `[rootline-contract-approve] signing failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      kind: 'error',
+      status: 502,
+      error: 'SIGNING_FAILED',
+      explanation: 'The authorisation could not be signed. Failing closed.',
+    };
+  }
+  return {
+    kind: 'allow',
+    reason: decision.reason,
+    explanation: decision.explanation,
+    authorisation,
+    signature,
+    verifierPublicKey: publicKeyFromSecretKey(signingKey),
+    expiresAt: new Date(Number(authorisation.expiryUnixSeconds) * 1000).toISOString(),
+  };
 }
 
 export function createContractApproveHandler(
@@ -168,6 +367,14 @@ export function createContractApproveHandler(
       return;
     }
 
+    if (requestBodyTooLarge(req.body)) {
+      res.status(413).json({
+        error: 'REQUEST_TOO_LARGE',
+        explanation: `Request body exceeds the ${MAX_REQUEST_BODY_BYTES / 1024}KB limit.`,
+      });
+      return;
+    }
+
     const parsed = contractApproveBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -182,123 +389,35 @@ export function createContractApproveHandler(
     }
 
     const { agent, action, amountCcd, recipient, walletContract, resourceId, passports } = parsed.data;
-
-    if (accountAddressBytes(recipient) === null) {
-      res.status(400).json({
-        error: 'INVALID_INPUT',
-        explanation: 'The recipient is not a valid Concordium account address.',
-      });
-      return;
-    }
-
-    const amountMicroCcd = ccdToMicroCcd(amountCcd);
-    if (amountMicroCcd === null || amountMicroCcd <= 0n) {
-      res.status(400).json({
-        error: 'INVALID_AMOUNT',
-        explanation: 'The amount is not a positive CCD amount representable in whole microCCD.',
-      });
-      return;
-    }
-
-    // Step 1: verify the chain for real, at the amount actually charged.
-    let decision;
-    try {
-      decision = await verifyChainAgainstRegistry(
-        deps.client,
+    const result = await issueContractAuthorisation(
+      { client: deps.client, env, nowMs },
+      {
         agent,
         action,
         amountCcd,
-        passports as Passport[],
-      );
-    } catch (error) {
-      console.error(
-        `[rootline-contract-approve] registry read failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      res.status(502).json({
-        error: 'REGISTRY_UNAVAILABLE',
-        explanation: 'The registry could not be reached while gathering chain facts. Failing closed.',
-      });
+        recipient,
+        walletContract,
+        resourceId: resourceId ?? '',
+        passports: passports as Passport[],
+      },
+    );
+    if (result.kind === 'error') {
+      res.status(result.status).json({ error: result.error, explanation: result.explanation });
       return;
     }
-    if (decision.decision === 'DENY') {
+    if (result.kind === 'deny') {
       res.status(200).json({
         decision: 'DENY',
-        reason: decision.reason,
-        explanation: decision.explanation,
+        reason: result.reason,
+        explanation: result.explanation,
       });
       return;
     }
-
-    // Step 2: the agent's wallet comes from the registry, never the caller.
-    let agentAccount: string | undefined;
-    try {
-      agentAccount = await deps.client.getAgentWallet(agent.tokenId);
-    } catch (error) {
-      console.error(
-        `[rootline-contract-approve] getAgentWallet failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      res.status(502).json({
-        error: 'REGISTRY_UNAVAILABLE',
-        explanation: 'The agent wallet could not be read from the registry. Failing closed.',
-      });
-      return;
-    }
-    if (!agentAccount) {
-      res.status(200).json({
-        decision: 'DENY',
-        reason: 'AGENT_WALLET_UNKNOWN',
-        explanation: `Agent ${agent.tokenId} has no wallet account on the registry, so no authorisation can bind a spend to it.`,
-      });
-      return;
-    }
-
-    // Step 3: the signing key. Missing or malformed means no signature.
-    const signingKey = env[VERIFIER_SIGNING_KEY_ENV_NAME];
-    if (typeof signingKey !== 'string' || !HEX128.test(signingKey)) {
-      res.status(503).json({
-        error: 'VERIFIER_NOT_CONFIGURED',
-        explanation:
-          'The verifier signing key is not configured on this deployment, so no authorisation can be issued.',
-      });
-      return;
-    }
-
-    // Step 4: sign the authorisation. Every bound field comes from the
-    // verified chain or the validated request; the network id is the
-    // testnet genesis hash, so the authorisation cannot be replayed on
-    // another network or another contract.
-    const authorisation = createAuthorisation({
-      agentContractIndex: agent.registryContract.index,
-      agentContractSubindex: agent.registryContract.subindex,
-      agentTokenId: tokenIdFromHex(agent.tokenId),
-      agentAccount,
-      action,
-      amountMicroCcd,
-      recipient,
-      networkId: TESTNET_GENESIS_HASH,
-      walletContractIndex: walletContract.index,
-      walletContractSubindex: walletContract.subindex,
-      resourceId: resourceId ?? '',
-      expiryUnixSeconds:
-        BigInt(Math.floor(nowMs() / 1000)) + BigInt(AUTHORISATION_MAX_TTL_SECONDS),
-    });
-    let signature: string;
-    try {
-      signature = signAuthorisation(authorisation, signingKey);
-    } catch (error) {
-      console.error(
-        `[rootline-contract-approve] signing failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      res.status(502).json({
-        error: 'SIGNING_FAILED',
-        explanation: 'The authorisation could not be signed. Failing closed.',
-      });
-      return;
-    }
+    const authorisation = result.authorisation;
     res.status(200).json({
       decision: 'ALLOW',
-      reason: decision.reason,
-      explanation: decision.explanation,
+      reason: result.reason,
+      explanation: result.explanation,
       authorisation: {
         agentContractIndex: authorisation.agentContractIndex,
         agentContractSubindex: authorisation.agentContractSubindex,
@@ -314,9 +433,9 @@ export function createContractApproveHandler(
         walletContractSubindex: authorisation.walletContractSubindex,
         resourceId: authorisation.resourceId,
       },
-      signature,
-      verifierPublicKey: publicKeyFromSecretKey(signingKey),
-      expiresAt: new Date(Number(authorisation.expiryUnixSeconds) * 1000).toISOString(),
+      signature: result.signature,
+      verifierPublicKey: result.verifierPublicKey,
+      expiresAt: result.expiresAt,
     });
   };
 }
