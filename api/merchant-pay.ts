@@ -62,6 +62,25 @@
  *     spend is summed directly, anchors included. A proxy read failure
  *     is 502 fail closed; a full page still in today counts as cap
  *     reached. A cap refusal is 429 SPEND_CAP_REACHED.
+ *   - Per-agent spent ledger (src/spend-ledger/store.ts): before
+ *     settling, the 1 CCD is reserved atomically against the agent's
+ *     remaining budget (the passport spend limit minus settled spend
+ *     minus live reservations), with a 5-minute TTL. On settlement the
+ *     reservation converts into a settled ledger entry keyed by the
+ *     finalised transaction hash (idempotent: a retried payment
+ *     records once); on failure the reservation is released. The
+ *     ledger needs a persistent store (Upstash Redis REST:
+ *     UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN, or the Vercel
+ *     KV names KV_REST_API_URL / KV_REST_API_TOKEN). No store means no
+ *     payment: an ALLOW with no ledger answers 503
+ *     LEDGER_NOT_CONFIGURED, and a store failure answers 502
+ *     LEDGER_UNAVAILABLE. A reservation the budget cannot cover
+ *     answers 200 DENY with reason SPEND_LIMIT_EXCEEDED, the same
+ *     vocabulary the verifier uses. The ledger does not change
+ *     custody: an agent holding its own key can still spend directly;
+ *     enforcement for this flow is the reservation plus the caps.
+ *     Enforced control of the agent's own funds is the contract
+ *     wallet (contracts/spend-wallet/), a separate path.
  *
  * Deployment: Vercel picks this file up automatically as a serverless
  * function at /api/merchant-pay, same as api/verify-authority.ts.
@@ -89,6 +108,12 @@ import {
 } from './verify-authority.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
 import type { Passport, TokenAddress } from '../src/passport/types.js';
+import { ccdToMicroCcd } from '../src/engine/money.js';
+import {
+  createSpendLedger,
+  spendLedgerStoreFromEnv,
+  type SpendLedger,
+} from '../src/spend-ledger/store.js';
 import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
@@ -442,6 +467,15 @@ export interface MerchantPayDeps {
    * (one per warm instance); tests inject a fresh store per handler.
    */
   idempotencyStore?: MerchantPayIdempotencyStore;
+  /**
+   * Per-agent spent ledger. Defaults to the Upstash store from the
+   * environment (spendLedgerStoreFromEnv); null when the store is not
+   * configured. An ALLOW with no ledger is refused (503
+   * LEDGER_NOT_CONFIGURED) and a store failure refuses (502
+   * LEDGER_UNAVAILABLE): the merchant never pays without the ledger.
+   * Tests inject an in-memory ledger.
+   */
+  ledger?: SpendLedger | null;
 }
 
 /**
@@ -502,6 +536,13 @@ export function createMerchantPayHandler(
   const getSpend: MerchantPaySpendReader =
     deps.getSpend ?? ((address: string) => fetchTodaysSpendMicroCcd(address));
   const idempotencyStore = deps.idempotencyStore ?? defaultIdempotencyStore;
+  const ledger: SpendLedger | null =
+    deps.ledger !== undefined
+      ? deps.ledger
+      : (() => {
+          const store = spendLedgerStoreFromEnv(process.env);
+          return store ? createSpendLedger(store) : null;
+        })();
   return async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -677,9 +718,87 @@ export function createMerchantPayHandler(
       return;
     }
 
+    // Step 6: per-agent spent ledger. Reserve the 1 CCD against the
+    // agent's remaining budget before settling, so two simultaneous
+    // payments cannot both spend the same remaining budget. The budget
+    // is the passport spend limit minus settled spend minus live
+    // reservations. Fail closed: no ledger means no payment, and a
+    // store failure means no payment. A reservation the budget cannot
+    // cover is a DENY with the verifier's SPEND_LIMIT_EXCEEDED reason.
+    if (!ledger) {
+      respond(503, {
+        error: 'LEDGER_NOT_CONFIGURED',
+        explanation:
+          'The per-agent spend ledger is not configured on this deployment, so no payment was taken and the dataset was not served.',
+      });
+      return;
+    }
+    const agentKey = `${agent.registryContract.index},${agent.registryContract.subindex},${agent.tokenId}`;
+    const leafPassport = (passports as Passport[])[0]!;
+    const limitCcd = leafPassport.constraints?.maxSpendCcd;
+    const limitMicroCcd =
+      limitCcd === undefined ? null : ccdToMicroCcd(limitCcd);
+    if (limitCcd !== undefined && limitMicroCcd === null) {
+      respond(502, {
+        error: 'LEDGER_UNAVAILABLE',
+        explanation:
+          'The passport spend limit could not be read as a CCD amount, so no payment was taken. Failing closed.',
+      });
+      return;
+    }
+    let reservationId: string | null;
+    try {
+      reservationId = await ledger.reserve(
+        agentKey,
+        BigInt(MERCHANT_PRICE_MICROCCD),
+        limitMicroCcd,
+      );
+    } catch (error) {
+      console.error(
+        `[rootline-merchant-pay] ledger reserve failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      respond(502, {
+        error: 'LEDGER_UNAVAILABLE',
+        explanation:
+          'The per-agent spend ledger could not be reached, so no payment was taken. Failing closed.',
+      });
+      return;
+    }
+    if (reservationId === null) {
+      let settledCcd = 'unknown';
+      try {
+        settledCcd = String(Number(await ledger.settledMicroCcd(agentKey)) / 1e6);
+      } catch {
+        // Keep 'unknown': the denial stands without the figure.
+      }
+      respond(200, {
+        decision: 'DENY',
+        reason: 'SPEND_LIMIT_EXCEEDED',
+        explanation: `Amount ${MERCHANT_PRICE_CCD} CCD exceeds the remaining spend budget for agent ${agent.tokenId} (passport limit ${limitCcd} CCD, settled ${settledCcd} CCD).`,
+      });
+      return;
+    }
+
     try {
       const requirements = await settler.buildRequirements(dataset);
       const { txHash, payer } = await settler.settle(requirements);
+      try {
+        await ledger.commitReservation(agentKey, reservationId, {
+          agent: agentKey,
+          amountMicroCcd: BigInt(MERCHANT_PRICE_MICROCCD),
+          txHash,
+          timestamp: new Date().toISOString(),
+          datasetId: dataset,
+          source: 'merchant-pay',
+        });
+      } catch (error) {
+        // The payment is real and finalised; only the ledger write
+        // failed. Log the hash so the backfill can record it; the
+        // response still carries the real hash.
+        console.error(
+          `[rootline-merchant-pay] ledger commit failed after settlement ${txHash}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       respond(200, {
         decision: 'ALLOW',
         reason: decision.reason,
@@ -692,6 +811,11 @@ export function createMerchantPayHandler(
         datasetId: dataset,
       });
     } catch (error) {
+      try {
+        await ledger.release(agentKey, reservationId);
+      } catch {
+        // A failed release frees itself when the reservation expires.
+      }
       console.error(
         `[rootline-merchant-pay] payment failed: ${error instanceof Error ? error.message : String(error)}`,
       );

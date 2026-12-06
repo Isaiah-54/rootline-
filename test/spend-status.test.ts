@@ -27,6 +27,7 @@ import {
   createSpendStatusHandler,
   microCcdToCcdString,
 } from '../api/spend-status.js';
+import { createMemoryKvStore, createSpendLedger } from '../src/spend-ledger/store.js';
 
 const PAYER = '31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j';
 const FACILITATOR = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
@@ -233,6 +234,56 @@ describe('createSpendStatusHandler', () => {
     await handler({ method: 'POST' }, res);
     expect(res.statusCode).toBe(405);
     expect((res.body as any).error).toBe('METHOD_NOT_ALLOWED');
+  });
+
+  test('the ledger section returns per-agent settled and reserved spend with the token id', async () => {
+    const ledger = createSpendLedger(createMemoryKvStore());
+    // Token 1703 in the registry wire form is the little-endian hex of 1703.
+    const agentKey = '12802,0,a706000000000000';
+    await ledger.recordSettled({
+      agent: agentKey,
+      amountMicroCcd: 1_000_000n,
+      txHash: 'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910',
+      timestamp: '2026-12-04T10:00:00.000Z',
+      datasetId: 'price-history',
+      source: 'merchant-pay',
+    });
+    await ledger.reserve(agentKey, 2_000_000n, null);
+    const handler = createSpendStatusHandler({
+      env: baseEnv(),
+      ledger,
+      getSpend: async () => ({ spentMicroCcd: 0n, pageFullToday: false }),
+      getBalance: async () => 1_000_000_000n,
+    });
+    const res = fakeRes();
+    await handler({ method: 'GET' }, res);
+    expect(res.statusCode).toBe(200);
+    const body = res.body as any;
+    expect(body.ledger.available).toBe(true);
+    expect(body.ledger.perAgent).toHaveLength(1);
+    expect(body.ledger.perAgent[0].agent).toBe(agentKey);
+    expect(body.ledger.perAgent[0].tokenId).toBe('1703');
+    expect(body.ledger.perAgent[0].settledCcd).toBe('1');
+    expect(body.ledger.perAgent[0].reservedCcd).toBe('2');
+    expect(body.ledger.perAgent[0].entries).toHaveLength(1);
+    expect(body.ledger.perAgent[0].entries[0].txHash).toBe(
+      'cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910',
+    );
+  });
+
+  test('no ledger configured marks the ledger section unavailable and still returns the budget', async () => {
+    const handler = createSpendStatusHandler({
+      env: baseEnv(),
+      ledger: null,
+      getSpend: async () => ({ spentMicroCcd: 0n, pageFullToday: false }),
+      getBalance: async () => 1_000_000_000n,
+    });
+    const res = fakeRes();
+    await handler({ method: 'GET' }, res);
+    expect(res.statusCode).toBe(200);
+    const body = res.body as any;
+    expect(body.ledger).toEqual({ available: false, perAgent: [] });
+    expect(body.canRunMerchantA).toBe(true);
   });
 
   test('user facing strings carry no hyphens or dashes', async () => {

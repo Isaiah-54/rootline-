@@ -1,0 +1,26 @@
+[package]
+name = "spend-wallet"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+concordium-std = { version = "10.0", default-features = false, features = ["bump_alloc"] }
+
+# concordium-contracts-common 9.2.0 (via concordium-std 10.1.0) depends on
+# base64 unconditionally, and base64's default features include "std", which
+# does not exist for the wasm32v1-none target, so `cargo concordium build`
+# fails compiling base64. This vendored copy is identical to base64 0.21.7
+# except its default features are ["alloc"] instead of ["std"]; base64 is
+# no_std capable with alloc, and contracts-common only uses Engine
+# encode/decode. Remove this patch if concordium-std is upgraded to a
+# version using concordium-contracts-common 10.x (where base64 is optional).
+[patch.crates-io]
+base64 = { path = "vendor/base64" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

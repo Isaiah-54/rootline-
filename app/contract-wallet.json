@@ -1,0 +1,10 @@
+{
+  "contract": {
+    "index": 13266,
+    "subindex": 0
+  },
+  "testAgentTokenId": "1825",
+  "testAgentPassportId": "rl_3be2f9e9ab2671b8",
+  "deployedAt": "2026-12-06T00:06:08.465Z",
+  "note": "Disposable test branch. The four live demo agents (1703/1704/1705/1754) were never touched."
+}

@@ -42,6 +42,8 @@ import {
   RUN_STATE_KEY,
   ROOT_PRINCIPAL,
   SPEND_STATUS_URL,
+  CONTRACT_SPEND_STATUS_URL,
+  CONTRACT_WALLET_RECORD_URL,
   liveFactsFor,
   liveMerchantChains,
   liveNameFor,
@@ -3177,6 +3179,25 @@ interface FlowSpendStatus {
   runCostCcd: { payer: string; facilitatorGasEstimate: string };
   canRunMerchantA: boolean;
   unavailableReason: string | null;
+  ledger?: {
+    available: boolean;
+    perAgent: Array<{
+      agent: string;
+      tokenId: string;
+      settledCcd: string;
+      reservedCcd: string;
+      settledMicroCcd: string;
+      reservedMicroCcd: string;
+      entries: Array<{
+        txHash: string;
+        amountCcd: string;
+        amountMicroCcd: string;
+        timestamp: string;
+        datasetId?: string;
+        source: string;
+      }>;
+    }>;
+  };
 }
 
 let flowMerchRunCount = 0;
@@ -3360,11 +3381,16 @@ async function fetchSpendStatus(): Promise<FlowSpendStatus | null> {
 /**
  * Dashboard spending guard panel: the live budget from the spend
  * status endpoint (spent today vs cap, remaining, balance for the
- * facilitator and the payer), plus what the payer paid today. The
- * payer only ever pays 1 test CCD per settled dataset payment, so
- * its spend today in CCD is also the count of payments settled
- * today. A budget that cannot be read shows a plain failure message,
- * never a stale budget. No-op on pages without #spendGuard.
+ * facilitator and the payer), plus per-agent settled and reserved
+ * spend from the ledger. The per-agent limits come from the live
+ * passports in this browser, and the settled and reserved figures
+ * come from the ledger section of the same endpoint, so the remaining
+ * budget for an agent is its passport limit minus settled spend minus
+ * live reservations, all read live. The payer only ever pays 1 test
+ * CCD per settled dataset payment, so its spend today in CCD is also
+ * the count of payments settled today. A budget that cannot be read
+ * shows a plain failure message, never a stale budget. No-op on pages
+ * without #spendGuard.
  */
 async function renderSpendGuard(): Promise<void> {
   const box = document.getElementById('spendGuard');
@@ -3375,9 +3401,137 @@ async function renderSpendGuard(): Promise<void> {
       '<p>The spending budget could not be read just now, so no budget is shown. Try reloading the page.</p>';
     return;
   }
+  const chain = await ensurePageChain();
+  const ledgerAvailable = status.ledger?.available === true;
+  const ledgerByToken = new Map<string, NonNullable<FlowSpendStatus['ledger']>['perAgent'][number]>();
+  if (ledgerAvailable) {
+    for (const entry of status.ledger!.perAgent) ledgerByToken.set(entry.tokenId, entry);
+  }
+  const agentLines: string[] = [];
+  for (const passport of chain.passports) {
+    const tokenNumber = chain.tokenNumberFor(passport);
+    if (tokenNumber === null) continue;
+    const entry = ledgerByToken.get(String(tokenNumber));
+    const settledMicro = entry ? BigInt(entry.settledMicroCcd) : 0n;
+    const reservedMicro = entry ? BigInt(entry.reservedMicroCcd) : 0n;
+    const limit = passport.constraints?.maxSpendCcd;
+    const limitText = limit === undefined ? 'no limit set' : formatCcd(String(Math.round(limit * 1e6)));
+    const settledText = ledgerAvailable ? formatCcd(settledMicro.toString()) : 'unknown';
+    const reservedText = ledgerAvailable ? formatCcd(reservedMicro.toString()) : 'unknown';
+    let remainingText = '';
+    if (limit !== undefined && ledgerAvailable) {
+      const remainingMicro = BigInt(Math.round(limit * 1e6)) - settledMicro - reservedMicro;
+      remainingText = `, ${formatCcd(remainingMicro.toString())} left`;
+    }
+    const txLinks =
+      entry && entry.entries.length > 0
+        ? ` Settled: ${entry.entries
+            .map(
+              (e) =>
+                `<a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=${esc(e.txHash)}" target="_blank" rel="noreferrer">${esc(e.txHash.slice(0, 8))}…</a>`,
+            )
+            .join(', ')}.`
+        : '';
+    agentLines.push(
+      `<p>Token ${tokenNumber}: limit ${esc(limitText)}, settled ${esc(settledText)}, reserved ${esc(reservedText)}${esc(remainingText)}.${txLinks}</p>`,
+    );
+  }
+  const ledgerNote = ledgerAvailable
+    ? ''
+    : '<p class="small">The per-agent ledger could not be read just now, so settled and reserved spend are unknown and no settled transactions are listed. The budget lines above are live.</p>';
   box.innerHTML = `<p>Facilitator: spent ${esc(status.facilitator.spentTodayCcd)} of ${esc(status.facilitator.capCcd)} CCD today, ${esc(status.facilitator.remainingCcd)} CCD left. Balance ${esc(status.facilitator.balanceCcd)} CCD.</p>
   <p>Payer: spent ${esc(status.payer.spentTodayCcd)} of ${esc(status.payer.capCcd)} CCD today, ${esc(status.payer.remainingCcd)} CCD left. Balance ${esc(status.payer.balanceCcd)} CCD.</p>
-  <p class="small">Paid today: ${esc(status.payer.spentTodayCcd)} test CCD, one per settled dataset payment. One run costs 1 test CCD from the payer plus about 5.4 CCD facilitator gas on the runs so far. The daily spend resets at the start of the next UTC day.</p>`;
+  <p class="small">Paid today: ${esc(status.payer.spentTodayCcd)} test CCD, one per settled dataset payment. One run costs 1 test CCD from the payer plus about 5.4 CCD facilitator gas on the runs so far. The daily spend resets at the start of the next UTC day.</p>
+  ${agentLines.join('\n  ')}
+  ${ledgerNote}`;
+}
+
+/**
+ * Dashboard contract wallet panel: the spend-wallet contract's
+ * on-chain state, read live from the contract spend status endpoint.
+ * The test-branch record (app/contract-wallet.json, published when
+ * the contract is deployed) says which contract and which test agent
+ * to ask for; without it the panel says the contract wallet is not
+ * deployed yet. The endpoint's contract address must match the
+ * record's, or the panel says the two disagree instead of showing a
+ * state from the wrong contract. A state that cannot be read shows a
+ * plain failure message, never a stale state. No-op on pages without
+ * #contractWallet.
+ */
+interface ContractWalletRecord {
+  contract?: { index: number; subindex: number };
+  testAgentTokenId?: string;
+}
+
+interface ContractSpendStatusAnswer {
+  contract?: { index: number; subindex: number };
+  paused?: boolean;
+  balanceCcd?: string;
+  verifierPublicKey?: string;
+  budgets?: Array<{
+    tokenId: string;
+    totalCcd: string;
+    perTxMaxCcd: string;
+    dailyLimitCcd: string;
+    spentCcd: string;
+    dailySpentCcd: string;
+    reservedCcd: string;
+    remainingCcd: string;
+    revoked: boolean;
+  }>;
+}
+
+async function renderContractWallet(boxId = 'contractWallet'): Promise<void> {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  let record: ContractWalletRecord | null = null;
+  try {
+    const data = (await fetchJson(CONTRACT_WALLET_RECORD_URL, 15000)) as ContractWalletRecord | null;
+    if (data !== null && typeof data === 'object') record = data;
+  } catch {
+    record = null;
+  }
+  if (
+    record === null ||
+    typeof record.contract?.index !== 'number' ||
+    typeof record.contract?.subindex !== 'number' ||
+    typeof record.testAgentTokenId !== 'string'
+  ) {
+    box.innerHTML =
+      '<p>The contract wallet is not deployed yet on this site, so no contract state is shown. The merchant endpoint and the spending guard above are the live money paths until then.</p>';
+    return;
+  }
+  const contract = record.contract;
+  const tokenId = record.testAgentTokenId;
+  let data: ContractSpendStatusAnswer | null = null;
+  try {
+    data = (await fetchJson(
+      `${CONTRACT_SPEND_STATUS_URL}?agents=${encodeURIComponent(tokenId)}`,
+      15000,
+    )) as ContractSpendStatusAnswer;
+  } catch {
+    data = null;
+  }
+  if (
+    data === null ||
+    typeof data !== 'object' ||
+    data.contract?.index !== contract.index ||
+    data.contract?.subindex !== contract.subindex ||
+    typeof data.paused !== 'boolean'
+  ) {
+    box.innerHTML =
+      '<p>The contract state could not be read just now, so no contract state is shown. Try reloading the page.</p>';
+    return;
+  }
+  const budget = (data.budgets ?? []).find((b) => b.tokenId === tokenId);
+  const contractLink = `https://testnet.ccdscan.io/?dcount=1&amp;dentity=contract&amp;daddress=${contract.index}`;
+  const budgetHtml =
+    budget === undefined
+      ? '<p>No budget is set for the test agent in the contract yet.</p>'
+      : `<p>Test agent token ${esc(budget.tokenId)}: budget ${esc(budget.totalCcd)} CCD, per transaction maximum ${esc(budget.perTxMaxCcd)} CCD, daily limit ${esc(budget.dailyLimitCcd)} CCD. Spent ${esc(budget.spentCcd)} CCD (${esc(budget.dailySpentCcd)} CCD today), reserved ${esc(budget.reservedCcd)} CCD, ${esc(budget.remainingCcd)} CCD left. ${budget.revoked ? 'Revoked on chain: spending is blocked.' : 'Not revoked.'}</p>`;
+  box.innerHTML = `<p>Contract <a href="${contractLink}" target="_blank" rel="noreferrer">${contract.index}, ${contract.subindex}</a> on testnet. ${data.paused ? 'PAUSED by the owner: reserve and settle are rejected until it is unpaused.' : 'Not paused.'} Balance ${esc(data.balanceCcd ?? 'unknown')} CCD. Trusted verifier key ${esc((data.verifierPublicKey ?? '').slice(0, 16))}…</p>
+  ${budgetHtml}
+  <p class="small">The contract holds the funds and enforces these limits on chain. A spend needs a signed authorisation from the verifier, and a valid signature never overrides the limits above. A direct call without an authorisation fails on chain.</p>`;
 }
 
 /** Step 5: render the budget panel from a spend status answer. */
@@ -3514,6 +3668,7 @@ async function initFlow(): Promise<void> {
   const modeLine = el<HTMLElement>('flowModeLine');
   void renderFlowRoot();
   void renderFlowRevocation();
+  void renderContractWallet('flowContractWallet');
   const resolved = await resolveFlowLiveChain();
   if (resolved.chain === null) {
     modeLine.textContent = `No live chain in this browser: ${resolved.reason} The steps below cannot be read live.`;
@@ -3576,6 +3731,7 @@ function boot(): void {
     if (page === 'dashboard') {
       void renderChainStatus();
       void renderSpendGuard();
+      void renderContractWallet();
     }
     if (page === 'graph') {
       // Resolve the chain first: a browser with no saved run reads

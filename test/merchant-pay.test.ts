@@ -44,6 +44,7 @@ import {
   type MerchantPayIdempotencyStore,
   type MerchantPaymentSettler,
 } from '../api/merchant-pay.js';
+import { createMemoryKvStore, createSpendLedger } from '../src/spend-ledger/store.js';
 import { makeChain, hex, clone } from './helpers.js';
 
 const PAY_TO = '4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW';
@@ -190,7 +191,7 @@ function mockSettler(): MerchantPaymentSettler & { calls: number } {
 describe('merchant-pay endpoint', () => {
   test('GET returns the health check', async () => {
     const { client } = mockClient();
-    const handler = createMerchantPayHandler({ client, getSettler: () => null });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => null });
     const res = fakeRes();
     await handler({ method: 'GET' }, res as never);
     expect(res.statusCode).toBe(200);
@@ -202,7 +203,7 @@ describe('merchant-pay endpoint', () => {
   test('GET reports disabled when the kill switch is on', async () => {
     process.env.ROOTLINE_MERCHANT_DISABLED = '1';
     const { client } = mockClient();
-    const handler = createMerchantPayHandler({ client, getSettler: () => null });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => null });
     const res = fakeRes();
     await handler({ method: 'GET' }, res as never);
     expect(res.statusCode).toBe(200);
@@ -212,7 +213,7 @@ describe('merchant-pay endpoint', () => {
   test('POST with a malformed body returns 400, unknown dataset returns 400', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -244,7 +245,7 @@ describe('merchant-pay endpoint', () => {
   test('POST READ_DATA with a leaf that may spend 1 CCD allows and pays', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -283,7 +284,7 @@ describe('merchant-pay endpoint', () => {
   test('POST READ_DATA for the 0 limit price agent denies on spend limit and never pays', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({ client, getSettler: () => settler });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => settler });
     const res = fakeRes();
     await handler(
       {
@@ -307,7 +308,7 @@ describe('merchant-pay endpoint', () => {
   test('POST MAKE_PURCHASE for the price agent denies and never pays', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({ client, getSettler: () => settler });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => settler });
     const res = fakeRes();
     await handler(
       {
@@ -329,7 +330,7 @@ describe('merchant-pay endpoint', () => {
 
   test('POST ALLOW with no payment configured returns 503, never a fake payment', async () => {
     const { client, chain } = mockClient();
-    const handler = createMerchantPayHandler({ client, getSettler: () => null });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => null });
     const res = fakeRes();
     await handler(
       {
@@ -358,7 +359,7 @@ describe('merchant-pay endpoint', () => {
         throw new Error('facilitator unreachable');
       },
     };
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => failing,
       getSpend: mockSpend(),
@@ -384,7 +385,7 @@ describe('merchant-pay endpoint', () => {
   test('POST with a dead registry returns 502', async () => {
     const { chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client: {
         getAgent: async () => {
           throw new Error('node unreachable');
@@ -421,7 +422,7 @@ describe('merchant-pay endpoint', () => {
   test('POST with a tampered passport denies and never pays', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({ client, getSettler: () => settler });
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()),  client, getSettler: () => settler });
     const tampered = clone(chain.price);
     tampered.permitted.push('SEARCH_WEB');
     const res = fakeRes();
@@ -446,7 +447,7 @@ describe('merchant-pay endpoint', () => {
     process.env.ROOTLINE_MERCHANT_DISABLED = '1';
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -474,7 +475,7 @@ describe('merchant-pay endpoint', () => {
     process.env.ROOTLINE_MERCHANT_DISABLED = '1';
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -501,7 +502,7 @@ describe('merchant-pay endpoint', () => {
     process.env.ROOTLINE_MERCHANT_DISABLED = 'true';
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -527,7 +528,7 @@ describe('merchant-pay endpoint', () => {
   test('idempotency: a repeated header key replays the recorded response without re-verifying or re-settling', async () => {
     const { client, chain, verifyCalls } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -556,7 +557,7 @@ describe('merchant-pay endpoint', () => {
   test('idempotency: a different key settles again, and a request without a key settles every time', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -587,7 +588,7 @@ describe('merchant-pay endpoint', () => {
   test('idempotency: the body field works, and the header wins over the body field', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -633,7 +634,7 @@ describe('merchant-pay endpoint', () => {
   test('idempotency: a repeated key replays a DENY without re-verifying', async () => {
     const { client, chain, verifyCalls } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -658,7 +659,7 @@ describe('merchant-pay endpoint', () => {
   test('idempotency: the same key with different request contents answers 409 IDEMPOTENCY_KEY_CONFLICT', async () => {
     const { client, chain, verifyCalls } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(),
@@ -723,7 +724,7 @@ describe('merchant-pay endpoint', () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
     const seen: string[] = [];
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: async (address: string) => {
@@ -753,7 +754,7 @@ describe('merchant-pay endpoint', () => {
   test('payer cap boundary: spent plus the payment exactly at the cap is allowed', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(14_000_000n),
@@ -780,7 +781,7 @@ describe('merchant-pay endpoint', () => {
     process.env.ROOTLINE_MERCHANT_DAILY_CAP_CCD = '2';
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(1_500_000n),
@@ -810,7 +811,7 @@ describe('merchant-pay endpoint', () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
     const seen: string[] = [];
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: async (address: string) => {
@@ -845,7 +846,7 @@ describe('merchant-pay endpoint', () => {
     process.env.ROOTLINE_FACILITATOR_DAILY_CAP_CCD = '10';
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend({ [FACILITATOR]: 5_000_000n }),
@@ -871,7 +872,7 @@ describe('merchant-pay endpoint', () => {
   test('spend read failure: 502 SPEND_READ_FAILED and no payment (fail closed)', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: throwingSpend(),
@@ -897,7 +898,7 @@ describe('merchant-pay endpoint', () => {
   test('a full listing page still in today counts as cap reached: 429 and no payment', async () => {
     const { client, chain } = mockClient();
     const settler = mockSettler();
-    const handler = createMerchantPayHandler({
+    const handler = createMerchantPayHandler({ledger: createSpendLedger(createMemoryKvStore()), 
       client,
       getSettler: () => settler,
       getSpend: mockSpend(0n, true),

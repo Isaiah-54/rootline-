@@ -58,6 +58,25 @@ export const PUBLIC_VERIFIER_URL = 'https://rootline-fawn.vercel.app/api/verify-
 export const SPEND_STATUS_URL = 'https://rootline-fawn.vercel.app/api/spend-status';
 
 /**
+ * The hosted contract spend status endpoint. Read only: the
+ * spend-wallet contract's on-chain state (paused flag, balance,
+ * trusted verifier key, per-agent budgets). The dashboard contract
+ * wallet panel reads it. The contract address comes from the
+ * deployment; before the contract is deployed the endpoint answers
+ * 503 and the panel says so.
+ */
+export const CONTRACT_SPEND_STATUS_URL = 'https://rootline-fawn.vercel.app/api/contract-spend-status';
+
+/**
+ * The contract wallet record, published on this site when the test
+ * branch is deployed: the contract address and the test agent token
+ * id, so the dashboard panel knows which agent's budget to ask the
+ * contract spend status endpoint for. Written by
+ * scripts/contract-wallet-test-branch.ts after the live proof.
+ */
+export const CONTRACT_WALLET_RECORD_URL = './contract-wallet.json';
+
+/**
  * RegisterData anchor state, verified live on 2026-12-03 (procurement)
  * and 2026-12-04 (research and price comparison); see
  * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json

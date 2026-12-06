@@ -486,7 +486,7 @@ The proposal arrived as pasted material in the main chat. Checked against the re
 - Cross chain agents. The design resolves agents through the Concordium registry only. CIS-8 cross chain key binding is noted as future hardening.
 - The CIS-8 signed challenge. The badge check proves the registry entry is Active and the card hash matches; it does not prove the caller holds the Agent Card's `agentWallet` key. A fresh signed challenge against that key is the next verifier hardening step (§4.4), not in v1.
 - Zero knowledge attribute proofs as part of authority. Verify and Access is a separate primitive and is not needed for delegation attenuation.
-- Protocol level enforcement. Impossible before Protocol Level Locks ship. The verifier is off chain logic, and the submission says so.
+- Protocol level enforcement of authority. Impossible before Protocol Level Locks ship. The verifier is off chain logic, and the submission says so. Spending is the exception: the contract wallet (§16) enforces spending limits on chain, but it does not verify the passport chain or revocation records itself; it trusts the verifier's signed authorisations.
 - Incident history. A docket of agent misbehaviour was the top ranked idea in the research and is deliberately not built here. ROOTLINE answers whether an agent was authorised. It does not record whether it behaved.
 - Un-revocation. Revocation is permanent in v1.
 - Agent Card embedding. The passport is a separate credential from the Agent Card (§3). The card stays exactly as the registry expects it.
@@ -531,6 +531,14 @@ What ROOTLINE does not stop, and the submission must say so:
 | `api/verify-authority.ts` | Public verifier endpoint (Vercel serverless). |
 | `api/anchor.ts` | Protected anchor endpoint: signed authorization, duplicate check, spend cap, kill switch. |
 | `api/merchant-pay.ts` | Merchant pay endpoint: real verifier, idempotency, spend caps, kill switch. |
+| `src/spend-ledger/store.ts` | Per-agent spent ledger and atomic reservations (Upstash Redis REST, in-memory in tests). |
+| `src/contract-wallet/approval.ts` | Signed spending authorisations: the 248-byte canonical layout, Ed25519 sign and verify. |
+| `api/contract-approve.ts` | Verifier endpoint that issues signed spending authorisations after the chain allows. |
+| `api/contract-spend-status.ts` | Read-only contract wallet state for the dashboard panel (node invokeContract, fixed layouts). |
+| `contracts/spend-wallet/` | The spend-wallet smart contract (Rust, concordium-std) and its design doc. |
+| `docs/key-rotation.md` | Verifier signing key rotation procedure (no key material). |
+| `scripts/contract-wallet-test-branch.ts` | Deploys the contract, registers the test agent, runs the five acceptance tests and the direct-call bypass tests on testnet. |
+| `scripts/backfill-spend-ledger.ts` | Backfills the settled merchant payments into the ledger from their transaction hashes. |
 | `api/spend-cap.ts` | Shared spend cap and kill switch helpers. |
 | `src/graph/simulator.ts` | Authority graph derivation and blast radius simulation. |
 | `src/dashboard/server.ts` | Dashboard pages, with the verifier REST routes mounted. |
@@ -539,3 +547,44 @@ What ROOTLINE does not stop, and the submission must say so:
 | `scripts/create-identity-request.ts` | Builds the mock identity request and issuance URL. |
 | `scripts/register-demo-agents.ts` | Three stages: human account, faucet, demo agent registration. |
 | `test/` | Unit tests (engine, verifier, client, graph, dashboard, demo, x402). No chain needed except the four live HTTP read tests. |
+
+## 16. Contract wallet: on-chain spending enforcement
+
+An agent's own wallet is advisory only: an agent holding its own key can spend directly and bypass the verifier. The contract wallet (`contracts/spend-wallet/`, Rust, concordium-std) closes that gap. It is a Concordium smart contract that HOLDS the funds and enforces the spending rules on chain. The agent never holds the money.
+
+### 16.1 What the contract enforces on chain
+
+- Per-agent budget: total budget, per-transaction maximum, daily limit.
+- Spent and remaining as contract state, verifiable on chain.
+- Atomic reservations inside the contract (`reserve` / `settle` / `expire` / `release`). A contract state update is atomic per transaction, so two simultaneous requests cannot both spend the same remaining budget.
+- Single-use nonces: every authorisation carries a unique nonce, recorded as consumed on chain at reserve time. A replayed authorisation is rejected.
+- Settlement and release: `settle` transfers the amount from the contract to the authorised recipient and adds it to spent; `release` frees a reservation.
+- Owner controlled emergency pause: while paused, reserve and settle are rejected.
+- Owner controlled key rotation: `proposeVerifierKey` then `confirmVerifierKey` after a delay (24 hours in production, 60 seconds on the test branch). The old key stops being trusted the moment the confirm lands. See `docs/key-rotation.md`.
+- An on-chain revoked flag per agent, set by the owner, which blocks settlement even for an already-signed authorisation.
+
+A valid verifier signature never overrides the contract's limits: an authorisation above the remaining budget, above the per-transaction maximum, or above the daily limit is rejected by the contract.
+
+### 16.2 Signed authorisations: the bridge
+
+The contract cannot read the passport chain or the RegisterData revocation record itself. Authority and money are split across two layers, connected by a signed authorisation (`src/contract-wallet/approval.ts`, 248 fixed bytes, big-endian, Ed25519):
+
+- The verifier checks the passport chain (delegation, attenuation, badge, and current revocation data under the finalized-block snapshot freshness rule) and, when the chain allows, signs the authorisation.
+- The authorisation binds the network (genesis block hash), the contract address, the agent wallet (read live from the registry, never caller-supplied), the agent, the action (as a SHA-256 hash), the exact amount and recipient, a unique nonce, a 5-minute expiry, and the resource identifier where applicable.
+- The contract verifies the signature against its stored trusted issuer public key, checks the network and contract address, the expiry against block time, and the nonce, then enforces its own limits. It pays only the authorised recipient.
+- The verifier's signing key lives server-side only (Vercel env var `ROOTLINE_VERIFIER_SIGNING_KEY`, 128 hex chars). Never in the repo, never in the frontend, never in a log.
+- The endpoint is `api/contract-approve.ts`. A DENY issues no signature. A missing signing key answers 503.
+
+### 16.3 The honest boundary
+
+The contract does not independently verify the underlying agent passport chain or revocation records. It trusts cryptographically signed authorisations issued by the ROOTLINE verifier. If the verifier's signing key is compromised, an attacker may issue fraudulent authorisations and spend available funds within the contract's enforced limits and recipient restrictions. The spending limits reduce potential losses but do not eliminate this trusted-issuer risk. A revocation landing between issuance and execution is bounded by the authorisation's short expiry and by the contract's on-chain revoked flag.
+
+The verifier checks current revocation information immediately before issuing an authorisation. The contract cannot see a revocation that lands after issuance except through the expiry window and the owner-set revoked flag.
+
+### 16.4 Test branch
+
+The contract's live proof ran on a disposable test branch on 6 Dec 2026, like the 1780-1782 revocation experiment: a fresh contract instance deployed by the facilitator account, a fresh test agent registered by the facilitator, a passport signed by the facilitator as root (the human seed never leaves Isaiah's phone, so the test branch is rooted at the operator account, not the human root), and the contract funded by the facilitator. The proof is complete: contract <13266,0>, 19 of 19 tests passed on chain, recorded in `docs/on-chain-evidence.md` and `docs/contract-wallet-test-branch.json`. Test amounts are scaled 10x down from the design's 100/20/70/120 (budget 10 CCD) so the funding fits the facilitator cap. The four live demo agents (1703/1704/1705/1754) are untouched: their funds and keys never move, and the merchant demo keeps working alongside the contract.
+
+### 16.5 Per-agent spent ledger
+
+The merchant endpoint's per-agent ledger (`src/spend-ledger/store.ts`, Upstash Redis REST) records every settled merchant payment per agent, keyed by its finalised transaction hash, and reserves the amount atomically against the agent's remaining budget before settling, with a 5-minute TTL. The dashboard spending guard panel shows real per-agent remaining: the passport limit minus settled spend minus live reservations. The ledger is the foundation the contract wallet builds on for the merchant flow; the contract's own spent and remaining are contract state, verifiable on chain. See `contracts/spend-wallet/DESIGN.md` for the full design.

@@ -568,11 +568,33 @@ export interface RegistryClientOptions {
 /** Parse the minted token id out of a register summary's Registered event. */
 export function parseRegisteredTokenId(summary: BlockItemSummary): bigint | null {
   for (const log of getSummaryContractUpdateLogs(summary)) {
-    for (const eventHex of log.events) {
-      const bytes = Buffer.from(eventHex.replace(/^0x/, ''), 'hex');
+    for (const event of log.events) {
+      const bytes = contractEventBytes(event);
+      if (bytes === null) continue;
       if (bytes.length >= 9 && bytes[0] === 240 && bytes[1] === 0x08) {
         return bytes.subarray(2, 10).readBigUInt64LE(0);
       }
+    }
+  }
+  return null;
+}
+
+/** A contract log event as bytes. The SDK represents events as ContractEvent
+ * objects (wrapping a Uint8Array buffer) in the web SDK, and as hex strings
+ * in the node SDK; accept both, plus a raw Uint8Array. */
+function contractEventBytes(event: unknown): Buffer | null {
+  if (typeof event === 'string') {
+    return Buffer.from(event.replace(/^0x/, ''), 'hex');
+  }
+  if (event instanceof Uint8Array) return Buffer.from(event);
+  const e = event as { buffer?: unknown; toString?: unknown } | null;
+  if (e !== null && typeof e === 'object' && e.buffer instanceof Uint8Array) {
+    return Buffer.from(e.buffer);
+  }
+  if (e !== null && typeof e === 'object' && typeof e.toString === 'function') {
+    const hex = (e as { toString: () => string }).toString();
+    if (/^(0x)?[0-9a-fA-F]*$/.test(hex)) {
+      return Buffer.from(hex.replace(/^0x/, ''), 'hex');
     }
   }
   return null;

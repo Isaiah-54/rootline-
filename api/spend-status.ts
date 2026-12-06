@@ -11,6 +11,14 @@
  * secret: the two account addresses are public, the caps are the
  * same public defaults the merchant endpoint enforces.
  *
+ * The response also carries a `ledger` section: per-agent settled and
+ * reserved spend from the persistent spend ledger
+ * (src/spend-ledger/store.ts), one entry per settled payment, each
+ * linked to its finalised transaction hash. A missing or unreadable
+ * ledger store marks the section unavailable; it never fails the
+ * budget read, and the panel says so instead of showing a stale
+ * figure.
+ *
  * Fail closed: a missing account address in the environment answers
  * 502, and a spend or balance read failure answers 502, never a
  * stale or invented budget. A full transaction listing still inside
@@ -35,6 +43,12 @@ import {
   MERCHANT_DISABLED_ENV,
   MERCHANT_PRICE_MICROCCD,
 } from './merchant-pay.js';
+import {
+  createSpendLedger,
+  spendLedgerStoreFromEnv,
+  type SpendLedger,
+} from '../src/spend-ledger/store.js';
+import { tokenIdFromHex } from '../src/registry/client.js';
 
 /** The payer price of one Merchant A run, in microCCD (1 test CCD). */
 export const SPEND_STATUS_RUN_PRICE_MICROCCD = BigInt(MERCHANT_PRICE_MICROCCD);
@@ -50,6 +64,13 @@ export interface SpendStatusDeps {
   /** Injectable environment for tests. Defaults to process.env. */
   env?: NodeJS.ProcessEnv;
   walletProxyUrl?: string;
+  /**
+   * Per-agent spent ledger. Defaults to the Upstash store from the
+   * environment; null when the store is not configured. The ledger
+   * section is read-only here: a missing or unreadable store marks
+   * the section unavailable, it never fails the budget read.
+   */
+  ledger?: SpendLedger | null;
 }
 
 /** Render a microCCD amount as a CCD string with up to 6 decimals. */
@@ -87,6 +108,13 @@ export function createSpendStatusHandler(deps: SpendStatusDeps = {}) {
   const getBalance =
     deps.getBalance ??
     ((address: string) => fetchBalanceMicroCcd(address, deps.walletProxyUrl));
+  const ledger: SpendLedger | null =
+    deps.ledger !== undefined
+      ? deps.ledger
+      : (() => {
+          const store = spendLedgerStoreFromEnv(env);
+          return store ? createSpendLedger(store) : null;
+        })();
   return async (req: any, res: any) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -138,6 +166,67 @@ export function createSpendStatusHandler(deps: SpendStatusDeps = {}) {
     }
     const facilitatorRemaining = facilitatorCap - facilitatorSpend.spentMicroCcd;
     const payerRemaining = payerCap - payerSpend.spentMicroCcd;
+    // Per-agent settled spend, from the ledger. A missing or unreadable
+    // store marks the section unavailable; it never fails the budget
+    // read, and the panel says so instead of showing a stale figure.
+    let ledgerSection: {
+      available: boolean;
+      perAgent: Array<{
+        agent: string;
+        tokenId: string;
+        settledCcd: string;
+        reservedCcd: string;
+        settledMicroCcd: string;
+        reservedMicroCcd: string;
+        entries: Array<{
+          txHash: string;
+          amountCcd: string;
+          amountMicroCcd: string;
+          timestamp: string;
+          datasetId?: string;
+          source: string;
+        }>;
+      }>;
+    } = { available: false, perAgent: [] };
+    if (ledger !== null) {
+      try {
+        const agents = await ledger.listAgents();
+        const perAgent = [];
+        for (const agent of agents) {
+          const [settled, reserved, entries] = await Promise.all([
+            ledger.settledMicroCcd(agent),
+            ledger.reservedMicroCcd(agent),
+            ledger.listSettled(agent),
+          ]);
+          const tokenHex = agent.split(',')[2] ?? '';
+          let tokenId = tokenHex;
+          try {
+            tokenId = tokenIdFromHex(tokenHex).toString();
+          } catch {
+            // Keep the raw form: the panel still shows the agent key.
+          }
+          perAgent.push({
+            agent,
+            tokenId,
+            settledCcd: microCcdToCcdString(settled),
+            reservedCcd: microCcdToCcdString(reserved),
+            settledMicroCcd: settled.toString(),
+            reservedMicroCcd: reserved.toString(),
+            entries: entries.map((entry) => ({
+              txHash: entry.txHash,
+              amountCcd: microCcdToCcdString(entry.amountMicroCcd),
+              amountMicroCcd: entry.amountMicroCcd.toString(),
+              timestamp: entry.timestamp,
+              ...(entry.datasetId !== undefined ? { datasetId: entry.datasetId } : {}),
+              source: entry.source,
+            })),
+          });
+        }
+        ledgerSection = { available: true, perAgent };
+      } catch {
+        ledgerSection = { available: false, perAgent: [] };
+      }
+    }
     let canRunMerchantA = true;
     let unavailableReason: string | null = null;
     if (disabled) {
@@ -183,6 +272,7 @@ export function createSpendStatusHandler(deps: SpendStatusDeps = {}) {
         payer: microCcdToCcdString(SPEND_STATUS_RUN_PRICE_MICROCCD),
         facilitatorGasEstimate: microCcdToCcdString(SPEND_STATUS_RUN_GAS_MICROCCD),
       },
+      ledger: ledgerSection,
       canRunMerchantA,
       unavailableReason,
     });
