@@ -1,0 +1,50 @@
+# ROOTLINE Verify Authority
+# A GitHub Action that checks an agent's authority with the ROOTLINE
+# public verifier before a deploy or a payment. The step passes when
+# the verifier allows and fails when it denies, so a CI job never
+# deploys or pays for an agent that has no authority to act.
+# See docs/github-action.md for usage and the example workflow.
+name: ROOTLINE Verify Authority
+description: Check an agent's authority with the ROOTLINE public verifier before a deploy or payment.
+branding:
+  icon: shield
+  color: green
+inputs:
+  agent:
+    description: Agent token number, for example 1705. A 16 character hex token id is also accepted.
+    required: true
+  action:
+    description: Action to check, for example READ_DATA.
+    required: true
+  passports:
+    description: Passport chain as JSON, leaf first, root last. Give this or passports-file, not both.
+    required: false
+  passports-file:
+    description: Path to a file holding the passport chain JSON. Give this or passports, not both.
+    required: false
+  verifier-url:
+    description: Public verifier endpoint.
+    required: false
+    default: https://rootline-fawn.vercel.app/api/verify-authority
+  fail-on-deny:
+    description: Fail the step when the verifier denies.
+    required: false
+    default: 'true'
+outputs:
+  decision:
+    description: The verifier decision, ALLOW or DENY.
+  reason:
+    description: The reason code for the decision.
+runs:
+  using: composite
+  steps:
+    - name: Check authority with ROOTLINE
+      shell: bash
+      env:
+        INPUT_AGENT: ${{ inputs.agent }}
+        INPUT_ACTION: ${{ inputs.action }}
+        INPUT_PASSPORTS: ${{ inputs.passports }}
+        INPUT_PASSPORTS_FILE: ${{ inputs.passports-file }}
+        INPUT_VERIFIER_URL: ${{ inputs.verifier-url }}
+        INPUT_FAIL_ON_DENY: ${{ inputs.fail-on-deny }}
+      run: node "${{ github.action_path }}/scripts/verify-authority-action.mjs"
