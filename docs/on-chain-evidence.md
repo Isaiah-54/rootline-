@@ -187,3 +187,4 @@ On 7 Dec 2026 the hosted dataset merchant settled its first outside purchase. Ch
 
 - Payment: `fede902769f678d1c6e92263020e9d72844b1277699431986f797e4118cfa361`, finalised, success, exactly 1 CCD from `4erncWQ74A7F7zobsJoD4FEDGLtRvHSjGoKJs3iJ1yyjfgfKu6` to the human root account `2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8`. Payer balance after: 19,999 CCD.
 - Claim boundary: one outside buyer, one purchase, pilot evidence, not adoption. An earlier internal paid run from a ROOTLINE created account (tx `989e344eedc1788ca64ffb6350b78c4a8ca8970f18da3925c88ffcc4727a1472`) proved the paid path before Christian ran it and is not counted as outside.
+- Denial side, same evening: Christian also attempted a dataset purchase as token 1705 from his own machine and received DENY ACTION_NOT_PERMITTED with no 402, no payment and no dataset, proving authority is checked before money moves from an outside machine as well.
