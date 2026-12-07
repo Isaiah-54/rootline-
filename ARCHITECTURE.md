@@ -158,17 +158,20 @@ This is where the demo takes a deliberate shortcut, and the README and the demo 
 - **Demo.** The human is a throwaway testnet account whose key file lives locally under `demo-accounts/` (gitignored). The demo script signs the root passport with that key directly, using `tweetnacl` in Node. Each demo agent generates its own Ed25519 keypair at setup; the public key is published in its passport and the private key lives in a gitignored local file. This is testnet only, with worthless keys, and it changes nothing about the cryptography: Concordium account keys are Ed25519, so the scheme is identical to production. Only the custody is simplified.
 - **Production.** The human signs through the Concordium wallet, which holds the account key. Agent keys would be held by the agent framework, ideally bound to the registry entry through the CIS-8 External Key Registry (see §9, unproven on testnet).
 
-### 4.4 What CIS-8 is and is not in v1
+### 4.4 What the badge is, and what CIS-8 is not in v1
 
-CIS-8 has two distinct faces in ROOTLINE, and v1 uses one of them.
+Two different things are easy to confuse, and v1 uses one of them. Terminology
+corrected 7 Dec 2026 against Concordium's official badge documentation: earlier text
+called the badge the "CIS-8 badge"; the mechanism is unchanged.
 
-**The badge (enforced since 2026-12-05).** The Concordium Agent Registry issues each
-registered agent a CIS-8 badge: a Base58Check token address
+**The Verified by Concordium badge (enforced since 2026-12-05).** The badge is the
+agent's CIS-8004 token address: a Base58Check token address
 (`encodeTokenAddress(contractIndex, subindex, tokenId)`, version 0x02) that the hosted
-registry MCP checks at `GET /v1/check-badge/<badge>?network=testnet`. The check returns
+registry MCP checks at `GET /v1/check-badge/<badge>?network=testnet`. The check resolves
+the token in the CIS-8004 registry `<12802,0>`, requires status Active, and checks the
+Agent Card SHA-256 against the on chain metadata_hash. It returns
 `badge_valid` plus the on chain status, the Agent Card URL, the card SHA-256, and a list of
-failing checks with issues. The testnet CIS-8 contract is `<12801,0>` (the CIS-8004
-registry is `<12802,0>`), both read from the live check response. The verifier enforces
+failing checks with issues. The verifier enforces
 the badge as engine step 4f (§6.2): for every hop in the chain, the caller supplies a
 `BadgeFact` (`src/registry/client.ts` `getBadgeFact`, classification in §6.2 step 4f).
 A hop whose carded agent fails the check denies `BADGE_INVALID` with the MCP issues in
@@ -182,9 +185,11 @@ all four demo agents (1703/1704/1705/1754) return `badge_valid: true`; token 182
 revoked agent with a card, returns `badge_valid: false` with the issue
 "agent is not Active on chain" (docs/on-chain-evidence.md item 36).
 
-**The External Key Registry (not in v1).** CIS-8 also binds a Concordium account to
-external chain keys (Ethereum, Solana, Cosmos). The research verifies it exists on
-mainnet at `<10081,0>`. v1 does **not** depend on it: agent public keys are carried
+**The External Key Registry, CIS-8 (not in v1).** CIS-8 is a separate standard that
+binds a Concordium account to external chain keys (Ethereum, Solana, Cosmos); it exists
+on mainnet at `<10081,0>` and testnet at `<12801,0>`. Confirming an external key via
+CIS-8 is an optional step in badge verification. ROOTLINE's agents carry no CIS-8
+external reference, so ROOTLINE does not use CIS-8 today. v1 does **not** depend on it: agent public keys are carried
 inside passports and chained to the human account key, which is enough. CIS-8 key
 binding is a documented optional hardening for a production deployment: an agent's
 public key bound on chain would let a verifier check the key without trusting the
@@ -241,7 +246,7 @@ Rule 10 is the cryptographic half of rule 1: it is what stops an agent from writ
 - `leafAgent`: registry contract plus token id.
 - `action`: a permission string, plus optional `amountCcd`.
 - `chain`: the passport chain from leaf to root, in order, as presented.
-- `facts`: for each passport, its anchor transaction status; for each agent, its registry status (active or revoked) and owner account; for each agent, its CIS-8 badge fact (`BadgeFact`: badge address, status `valid` | `invalid` | `none`, and the hosted check issues — `none` when the agent has no Agent Card on chain, so no badge is expected); the revocation set as of a stated timestamp; the human root account keys.
+- `facts`: for each passport, its anchor transaction status; for each agent, its registry status (active or revoked) and owner account; for each agent, its Verified by Concordium badge fact (`BadgeFact`: badge address, status `valid` | `invalid` | `none`, and the hosted check issues — `none` when the agent has no Agent Card on chain, so no badge is expected); the revocation set as of a stated timestamp; the human root account keys.
 - `policy`: `maxRevocationAgeSec`, `now` (the verifier's clock; skew tolerance is documented in §8.3).
 
 ### 6.2 Steps
@@ -255,7 +260,7 @@ Rule 10 is the cryptographic half of rule 1: it is what stops an agent from writ
    c. Verify the signature against the expected signer key (§4.2). Otherwise deny `BAD_SIGNATURE`.
    d. Check revocation: no revocation record exists for this fingerprint, and the agent token is not revoked in the registry. Otherwise deny `REVOKED` (or `REVOKED_ANCESTOR` if the revoked passport is above the leaf).
    e. Check expiry: `now < expiry`. Otherwise deny `EXPIRED`.
-   f. Check the CIS-8 badge (§4.4): if the agent has an Agent Card on chain, the hosted badge check for its token must pass. If the badge fact is `invalid`, deny `BADGE_INVALID` with the check issues in the explanation. If the badge fact is `none` (no card, no badge expected), this step is skipped and the passport chain decides alone. This step runs after revocation (4d) and expiry (4e), so a revoked passport still denies `REVOKED` / `REVOKED_ANCESTOR` first, and a revoked ancestor is never re-reported as a badge failure.
+   f. Check the Verified by Concordium badge (§4.4): if the agent has an Agent Card on chain, the hosted badge check for its token must pass. If the badge fact is `invalid`, deny `BADGE_INVALID` with the check issues in the explanation. If the badge fact is `none` (no card, no badge expected), this step is skipped and the passport chain decides alone. This step runs after revocation (4d) and expiry (4e), so a revoked passport still denies `REVOKED` / `REVOKED_ANCESTOR` first, and a revoked ancestor is never re-reported as a badge failure.
 5. **Check attenuation at every hop** using the rules in §5.2, leaf upward. First failure denies with `PERMISSION_EXCEEDS_PARENT`, `PROHIBITION_REMOVED`, `EXPIRY_EXCEEDS_PARENT`, `DEPTH_EXCEEDED`, `ROOT_PRINCIPAL_CHANGED`, `PARENT_LINK_BROKEN`, `SPEND_LIMIT_EXCEEDED`, or `GRANTER_MISMATCH`.
 6. **Check the root.** The root passport's `grantedBy` must be `{"kind": "human", "account": rootPrincipal}` and its signature must verify against a key on that Concordium account. Otherwise deny `BAD_ROOT`.
 7. **Check the action.** The action must be in `leaf.permitted` and not in `leaf.prohibited`. Otherwise deny `ACTION_NOT_PERMITTED` or `ACTION_PROHIBITED`. If `amountCcd` is given and `leaf.constraints.maxSpendCcd` is set, the amount must be `<=` the limit, otherwise deny `SPEND_LIMIT_EXCEEDED`.
@@ -286,7 +291,7 @@ The verifier never returns a bare yes or no. Every decision carries the reason c
 | `FINGERPRINT_MISMATCH` | Recomputed fingerprint differs from the stated fingerprint. Tampered passport. |
 | `ANCHOR_NOT_FOUND` | No finalised RegisterData anchor for the fingerprint. |
 | `AGENT_REVOKED` | The leaf agent token is revoked in the registry. |
-| `BADGE_INVALID` | The CIS-8 badge check failed for a carded agent in the chain (registry status not Active, or card hash mismatch). The explanation carries the hosted check issues. A hop with no Agent Card has no badge to check and does not deny here. |
+| `BADGE_INVALID` | The Verified by Concordium badge check failed for a carded agent in the chain (registry status not Active, or card hash mismatch). The explanation carries the hosted check issues. A hop with no Agent Card has no badge to check and does not deny here. |
 | `REVOKED` | This passport has a revocation record. |
 | `REVOKED_ANCESTOR` | A passport above the leaf has a revocation record. The whole branch is invalid. |
 | `EXPIRED` | A passport in the chain is past its expiry. |
@@ -354,7 +359,7 @@ The verifier exposes five MCP tools. Each is a thin wrapper around the engine an
 
 | MCP tool | Inputs | What it does | Output |
 |---|---|---|---|
-| `verify_authority` | `agent` (token address), `action`, optional `amountCcd` | Runs `verifyChain` end to end: registry lookup, chain walk, anchors, signatures, attenuation, revocations, freshness, CIS-8 badge enforcement (§6.2 step 4f), action check. | Decision (`ALLOW` or a deny reason code), the human readable reason, and the chain trace. |
+| `verify_authority` | `agent` (token address), `action`, optional `amountCcd` | Runs `verifyChain` end to end: registry lookup, chain walk, anchors, signatures, attenuation, revocations, freshness, badge enforcement (§6.2 step 4f), action check. | Decision (`ALLOW` or a deny reason code), the human readable reason, and the chain trace. |
 | `trace_authority` | `agent` (token address) | Walks the chain and returns every hop: agent, granter, permitted and prohibited lists, what narrowed at each hop, expiry, and status. No action check. | The chain trace, root principal, and per hop status. |
 | `check_attenuation` | `parentPassport`, `childPassport` (proposed) | Runs the §5.2 rules on a proposed delegation without anchoring anything. Used when an agent requests a delegation. | Pass, or the first failing rule with its reason code. |
 | `revoke_delegation` | `passportFingerprint`, `reason` | Authorisation check (caller must be the granter or the root human), then anchors the §8.2 revocation record and updates the index. | The revocation transaction hash and the affected descendants (blast radius). |
@@ -473,7 +478,7 @@ The proposal arrived as pasted material in the main chat. Checked against the re
 
 - **Naming.** The draft calls the project COMMAND in its title and ROOTLINE in the body, tables, and pitch. Settled name is ROOTLINE. This document uses ROOTLINE everywhere.
 - **IETF drafts and the Agent Authorization Protocol.** The proposal cites three specifications as evidence the delegation problem is real. None of them are in the research report and none have been verified live here. They do not change the design. They are noted in the README as prior art, alongside UCANs, macaroons, and Biscuit tokens, which the proposal does not mention.
-- **CIS-8 as a key binding mechanism.** The research verifies the registry exists and what it binds. The proposal's use of it to bind agent delegation keys is a design choice, not a verified pattern. v1 does not depend on external key binding (§4.4); v1 does enforce the CIS-8 badge check for carded agents, added 2026-12-05.
+- **CIS-8 as a key binding mechanism.** The research verifies the registry exists and what it binds. The proposal's use of it to bind agent delegation keys is a design choice, not a verified pattern. v1 does not depend on external key binding (§4.4); v1 does enforce the Verified by Concordium badge check for carded agents, added 2026-12-05.
 - **Hosted MCP.** The proposal's table lists the hosted MCP as the thing that makes authority verification accessible. The hosted MCP is Concordium's registry lookup service. ROOTLINE's verifier MCP is new code that may call it. The two are not the same server. This document keeps them separate.
 - **"Automatically invalidates."** The proposal says revoking an ancestor automatically invalidates descendants. Its own risk section corrects this: the verifier must traverse the chain and check. This document states the verifier side rule explicitly and never claims chain level propagation.
 - **Demo step 3 reason wording.** The proposal shows the purchase denial with the reason `MAKE_PURCHASE exceeds parent authority`. That wording belongs to the escalation check (`PERMISSION_EXCEEDS_PARENT`), not to the action check on a legitimate read only passport (`ACTION_NOT_PERMITTED`). Section 10 keeps the two checks distinct and the demo shows both.
@@ -484,7 +489,7 @@ The proposal arrived as pasted material in the main chat. Checked against the re
 - Spending amounts beyond the optional `maxSpendCcd` constraint. A full portable spending mandate is a separate product (it was the second ranked idea in the research) and is not rebuilt here.
 - Multiple root principals per chain, or chains that merge. One chain, one human root.
 - Cross chain agents. The design resolves agents through the Concordium registry only. CIS-8 cross chain key binding is noted as future hardening.
-- The CIS-8 signed challenge. The badge check proves the registry entry is Active and the card hash matches; it does not prove the caller holds the Agent Card's `agentWallet` key. A fresh signed challenge against that key is the next verifier hardening step (§4.4), not in v1.
+- The signed challenge against the Agent Card key. The badge check proves the registry entry is Active and the card hash matches; it does not prove the caller holds the Agent Card's `agentWallet` key. A fresh signed challenge against that key is the next verifier hardening step (§4.4), not in v1.
 - Zero knowledge attribute proofs as part of authority. Verify and Access is a separate primitive and is not needed for delegation attenuation.
 - Protocol level enforcement of authority. Impossible before Protocol Level Locks ship. The verifier is off chain logic, and the submission says so. Spending is the exception: the contract wallet (§16) enforces spending limits on chain, but it does not verify the passport chain or revocation records itself; it trusts the verifier's signed authorisations.
 - Incident history. A docket of agent misbehaviour was the top ranked idea in the research and is deliberately not built here. ROOTLINE answers whether an agent was authorised. It does not record whether it behaved.

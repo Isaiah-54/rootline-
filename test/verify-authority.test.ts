@@ -140,7 +140,7 @@ describe('verifyChainAgainstRegistry anchor senders', () => {
   });
 });
 
-describe('verifyChainAgainstRegistry CIS-8 badge enforcement', () => {
+describe('verifyChainAgainstRegistry badge enforcement', () => {
   test('valid badges on every hop allow the read', async () => {
     const { client, chain } = senderClient({
       anchorSenders: new Set([ROOT_PRINCIPAL, FACILITATOR_ADDRESS]),

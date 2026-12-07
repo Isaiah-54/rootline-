@@ -309,7 +309,7 @@ describe('verify_authority (MCP)', () => {
   });
 });
 
-describe('verify_authority CIS-8 badge enforcement (MCP)', () => {
+describe('verify_authority badge enforcement (MCP)', () => {
   const invalidBadge = (token: TokenAddress) => ({
     badge: `JyP9TestBadge${token.tokenId.slice(0, 6)}`,
     status: 'invalid' as const,

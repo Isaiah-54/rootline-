@@ -114,7 +114,7 @@ export interface RevocationRecord {
 }
 
 /**
- * CIS-8 badge fact for one agent, from the hosted Agent Registry MCP
+ * Verified by Concordium badge fact for one agent, from the hosted Agent Registry MCP
  * badge check (GET /v1/check-badge/<badge>?network=testnet). See
  * ARCHITECTURE.md section 6.2 step 4f.
  *

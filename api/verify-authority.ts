@@ -18,7 +18,7 @@
  *   Concordium testnet registry through RegistryClient.getAgent
  *   (node invokeContract, indexer REST fallback). The engine requires
  *   the root agent's registry owner to be the root principal.
- * - CIS-8 badge: live reads from the hosted Agent Registry MCP
+ * - Verified by Concordium badge: live reads from the hosted Agent Registry MCP
  *   through RegistryClient.getBadgeFact (badge derived from the token
  *   id, checked with GET /v1/check-badge). The engine denies
  *   BADGE_INVALID when a hop presents a badge that fails the check.
@@ -74,7 +74,7 @@ export interface PublicVerifierClient {
     status: 'active' | 'revoked';
   }>;
   /**
-   * CIS-8 badge fact for one agent token (badge derived from the token
+   * Verified by Concordium badge fact for one agent token (badge derived from the token
    * id, checked live against the hosted Agent Registry MCP). The
    * engine denies BADGE_INVALID when the fact is 'invalid'; a 'none'
    * fact (no Agent Card) leaves the hop to the passport chain alone.
@@ -182,7 +182,7 @@ export async function verifyChainAgainstRegistry(
     }
     const record = await client.getAgent(passport.agent);
     registryStatus.set(passport.agent.tokenId, record.status);
-    // CIS-8 badge (step 4f): the hosted badge check runs for every
+    // Verified by Concordium badge (step 4f): the hosted badge check runs for every
     // hop. A 'none' fact (no Agent Card) is recorded as such and the
     // engine leaves that hop to the passport chain alone; an
     // 'invalid' fact denies BADGE_INVALID. A badge check that cannot
@@ -293,7 +293,7 @@ export function createPublicVerifyHandler(
         registryContract: { index: 12802, subindex: 0 },
         verify: 'POST /api/verify-authority with {agent, action, amountCcd?, passports} (passports leaf first, root last)',
         sources:
-          'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal and facilitator account transactions; the CIS-8 badge for every hop is read live from the hosted Agent Registry MCP badge check, and a presented badge that fails denies BADGE_INVALID (a hop with no Agent Card has no badge to check).',
+          'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal and facilitator account transactions; the Verified by Concordium badge for every hop is read live from the hosted Agent Registry MCP badge check, and a presented badge that fails denies BADGE_INVALID (a hop with no Agent Card has no badge to check).',
       });
       return;
     }

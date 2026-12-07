@@ -22,7 +22,7 @@ The root passport is the human's signed statement: this agent, with this role an
 
 - The signature: the root passport is signed by the human account key. The verifier re-verifies the signature against the account keys read live from the chain. A signature from any other key fails.
 - The fingerprint: the passport's SHA-256 fingerprint is anchored on chain as a RegisterData transaction. The verifier re-derives the fingerprint from the passport body and checks the anchor is finalised. A tampered passport fails `FINGERPRINT_MISMATCH`.
-- The registry: the agent is a CIS-8004 token on the Agent Registry, owned by the human account, with its role and fingerprint linked as on chain metadata, and its Agent Card set with a valid CIS-8 badge.
+- The registry: the agent is a CIS-8004 token on the Agent Registry, owned by the human account, with its role and fingerprint linked as on chain metadata, and its Agent Card set with a valid Verified by Concordium badge.
 
 On mainnet the same three facts hold, plus the identity proof: the root account holds a verified identity credential, proven in zero knowledge. The authority relationship is the signature plus the anchor plus the registry entry; the identity proof adds who the human is verified to be, without saying who that is.
 

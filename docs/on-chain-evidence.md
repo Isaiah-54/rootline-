@@ -125,9 +125,9 @@ The facilitator spent 33.51 of 40 CCD on 5 Dec 2026. The daily cap was raised to
 
 Footnote: an earlier run of the experiment registered tokens 1778 and 1779, about 23.14 CCD each, then abandoned them with no metadata or passports when the run started fresh. They are orphan registrations with no passports and no anchors, and they play no part in the experiment above.
 
-## CIS-8 badge enforcement
+## Verified by Concordium badge enforcement
 
-On 5 Dec 2026 the verifier started enforcing the Concordium CIS-8 badge for every hop in a passport chain (engine step 4f, `ARCHITECTURE.md` §4.4 and §6.2). The badge is the registry token address, derived as `encodeTokenAddress(12802, 0, tokenId)` and checked live against the hosted registry MCP at `GET https://agent-registry-mcp.concordium.com/v1/check-badge/<badge>?network=testnet`. The check returns `badge_valid`, the on chain status, the Agent Card URL, the card SHA-256, and the failing checks with issues. The testnet CIS-8 contract is `<12801,0>` and the CIS-8004 registry is `<12802,0>`, both read from the live check response.
+On 5 Dec 2026 the verifier started enforcing the Verified by Concordium badge for every hop in a passport chain (engine step 4f, `ARCHITECTURE.md` §4.4 and §6.2). The badge is the registry token address, derived as `encodeTokenAddress(12802, 0, tokenId)` and checked live against the hosted registry MCP at `GET https://agent-registry-mcp.concordium.com/v1/check-badge/<badge>?network=testnet`. The check returns `badge_valid`, the on chain status, the Agent Card URL, the card SHA-256, and the failing checks with issues. The badge is the agent's CIS-8004 token address in the registry `<12802,0>`. CIS-8, the separate External Key Registry at testnet `<12801,0>`, is not used by ROOTLINE today. Terminology corrected 7 Dec 2026; earlier text called this the CIS-8 badge, the mechanism is unchanged.
 
 36. Live badge checks, re-verified 5 Dec 2026 ~18:52 WAT against the hosted MCP:
 - Token 1703, badge `JyP9X3D6timub2z8EBXhg`: `badge_valid: true`, on chain status Active, card `https://isaiah-54.github.io/rootline-/agent-cards/1703.json`, no issues. The same holds for 1704 (`JyP9X4JapkGqRADtmDW4F`), 1705 (`JyP9X5Q4kmmmFHTkYhrqE`) and 1754 (`JyP9Y12fQ3DEuQ6wU3Qn1`), all `badge_valid: true`.

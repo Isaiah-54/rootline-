@@ -50,7 +50,7 @@ export interface ChainFacts {
   /** Token id -> registry status for every agent in the chain. */
   registryStatus: Map<string, 'active' | 'revoked'>;
   /**
-   * Token id -> CIS-8 badge fact for every agent in the chain, when
+   * Token id -> Verified by Concordium badge fact for every agent in the chain, when
    * the caller read the hosted badge check (server paths: the REST
    * endpoint and the MCP tool). Optional for back compatibility:
    * callers that cannot read the badge check (the frontend saved
@@ -521,7 +521,7 @@ export function verifyChain(
       );
     }
 
-    // 4f. Check the Concordium badge (CIS-8, ARCHITECTURE.md section
+    // 4f. Check the Verified by Concordium badge (ARCHITECTURE.md section
     // 6.2 step 4f): when the caller supplied badge facts, a hop whose
     // badge is presented but fails the hosted badge check denies
     // BADGE_INVALID. A hop with no Agent Card has no badge to check

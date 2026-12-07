@@ -63,7 +63,7 @@ The agent's signed request is its passport chain. The agent sends it with its re
 
 - Fingerprints and signatures: recomputed and re-verified by the engine from the passports supplied. A tampered passport fails `FINGERPRINT_MISMATCH` or `BAD_SIGNATURE`.
 - Registry status and root ownership: live reads from the Concordium testnet registry. The engine requires the root agent's registry owner to be the root principal.
-- CIS-8 badge: live check against the hosted Agent Registry MCP. A carded agent whose badge fails denies `BADGE_INVALID`. An agent with no Agent Card has no badge to enforce and is decided by the passport chain alone.
+- Verified by Concordium badge: live check against the hosted Agent Registry MCP. A carded agent whose badge fails denies `BADGE_INVALID`. An agent with no Agent Card has no badge to enforce and is decided by the passport chain alone.
 - Anchors and revocations: live reads from the chain. A revoked ancestor denies the whole branch with `REVOKED_ANCESTOR`.
 - Attenuation: every hop is checked against its parent. A child that claims more than its parent denies `PERMISSION_EXCEEDS_PARENT` at delegation time, and an action outside its permissions denies `ACTION_NOT_PERMITTED`.
 - Freshness: the revocation data's as-of timestamp is the time of a finalized block taken before the fact reads, and the decision carries that block so anyone can check it on CCDScan. Stale data denies with `STALE_REVOCATION_DATA`.

@@ -192,7 +192,7 @@ suspected leak and the confirm.
 ## What the contract does NOT do
 
 - It does not verify passport chains (the verifier does that off-chain).
-- It does not check the CIS-8 badge (the verifier does that).
+- It does not check the Verified by Concordium badge (the verifier does that).
 - It does not bind the caller beyond the approval's wallet field: the
   approval is bearer-scoped to its payee, amount, action, wallet,
   expiry and nonce. Caller binding to the agent's key beyond the wallet

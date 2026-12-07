@@ -303,7 +303,7 @@ function denyDecision(
 /**
  * verify_authority: run verifyChain end to end. Registry lookup, chain
  * walk, anchors, signatures, attenuation, revocations, freshness, the
- * CIS-8 badge check, and the action check are all inside the engine;
+ * Verified by Concordium badge check, and the action check are all inside the engine;
  * this wrapper only fetches the facts the engine needs. A per-action
  * spend amount is passed through in VerifyOptions.amountCcd and checked
  * by the engine (step 7).
@@ -441,7 +441,7 @@ export async function verifyAuthority(
       }
       const record = await client.getAgent(passport.agent);
       facts.registryStatus.set(passport.agent.tokenId, record.status);
-      // CIS-8 badge (step 4f): the hosted badge check runs for every
+      // Verified by Concordium badge (step 4f): the hosted badge check runs for every
       // hop. A 'none' fact (no Agent Card) is recorded as such and the
       // engine leaves that hop to the passport chain alone; an
       // 'invalid' fact denies BADGE_INVALID. A badge check that cannot
