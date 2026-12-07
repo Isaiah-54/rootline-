@@ -237,3 +237,56 @@ export function identityVerifyResultHtml(data: unknown): string {
       : 'The presentation did not verify.';
   return `<p>${badge('NOT VERIFIED', 'bad')} ${esc(explanation)} Nothing was recorded. Request a fresh challenge and try again.</p>`;
 }
+
+/**
+ * Time box a WalletConnect step so the page always reports back.
+ * SignClient init resolving only means the library loaded. The
+ * pairing request travels over the relay websocket, and when that
+ * socket never comes up the connect call can sit pending forever
+ * with no error. That silent hang is the stuck Preparing failure
+ * seen on the root holder phone, so every step here is bounded.
+ */
+export function withConnectTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_resolve, reject) => {
+      setTimeout(() => reject(new Error(label)), timeoutMs);
+    }),
+  ]);
+}
+
+/**
+ * Plain failure wording for the connect flow. The relay case names
+ * the fix that works on the root holder phone: on that carrier the
+ * WalletConnect relay only connects with Cloudflare WARP on, the
+ * same finding recorded on the live run page.
+ */
+export function walletConnectFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message === 'relay-unreachable') {
+    return 'The WalletConnect relay did not connect, so no pairing link could be created. On this phone the relay only connects when Cloudflare WARP is on. Open the 1.1.1.1 app, switch WARP on, then tap Connect wallet again.';
+  }
+  if (message === 'pairing-timeout') {
+    return 'The relay connected but never returned a pairing link. The relay connection has been restarted. Tap Connect wallet to try again.';
+  }
+  if (message === 'init-timeout') {
+    return 'The WalletConnect library loaded but its setup never finished, which usually means the relay is unreachable on this connection. Switch Cloudflare WARP on in the 1.1.1.1 app, then tap Connect wallet again.';
+  }
+  if (message === 'library-load-timeout' || message === 'library-load-failed') {
+    return 'The WalletConnect library could not load from either content network. Check the connection, switch Cloudflare WARP on in the 1.1.1.1 app, reload this page, then tap Connect wallet again.';
+  }
+  if (message === 'proof-timeout') {
+    return 'The wallet did not answer the proof request in time, so the challenge has expired. Nothing was recorded. Tap Request identity proof for a fresh challenge and approve it promptly in the wallet app.';
+  }
+  if (/expired/i.test(message)) {
+    return 'That pairing expired. Pairings live about five minutes. Tap Connect wallet for a fresh one and approve it promptly in the wallet app.';
+  }
+  if (/rejected|declined/i.test(message)) {
+    return 'The connection was declined in the wallet app. Nothing was connected. Tap Connect wallet to try again and approve the request there.';
+  }
+  return `Connection failed: ${message} Nothing was connected. Tap Connect wallet to try again.`;
+}

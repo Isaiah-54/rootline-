@@ -13,7 +13,9 @@ import {
   identityVerifyResultHtml,
   parseIdentityStatus,
   presentationFromWalletResult,
+  walletConnectFailureMessage,
   walletDeepLink,
+  withConnectTimeout,
 } from '../src/frontend/identity.js';
 
 function statusData(proofRecord: unknown = null, recordStoreConfigured = true): unknown {
@@ -144,5 +146,40 @@ describe('verify result rendering', () => {
   test('policy month formatting', () => {
     expect(formatPolicyMonth('203112')).toBe('December 2031');
     expect(formatPolicyMonth('bogus')).toBe('bogus');
+  });
+});
+
+
+describe('wallet connect failure handling', () => {
+  test('withConnectTimeout rejects a step that never settles', async () => {
+    await expect(
+      withConnectTimeout(new Promise(() => undefined), 20, 'pairing-timeout'),
+    ).rejects.toThrow('pairing-timeout');
+  });
+
+  test('withConnectTimeout passes a settled step through', async () => {
+    await expect(withConnectTimeout(Promise.resolve(7), 1000, 'x')).resolves.toBe(7);
+  });
+
+  test('relay failure names the WARP fix and never claims a connection', () => {
+    const text = walletConnectFailureMessage(new Error('relay-unreachable'));
+    expect(text).toContain('relay did not connect');
+    expect(text).toContain('Cloudflare WARP');
+    expect(text).not.toContain('connected as');
+  });
+
+  test('every bounded step has plain wording with no dashes', () => {
+    for (const label of [
+      'relay-unreachable',
+      'pairing-timeout',
+      'init-timeout',
+      'library-load-timeout',
+      'library-load-failed',
+      'proof-timeout',
+    ]) {
+      const text = walletConnectFailureMessage(new Error(label));
+      expect(text.length).toBeGreaterThan(40);
+      expect(text).not.toMatch(/[-\u2013\u2014]/);
+    }
   });
 });

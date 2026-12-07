@@ -86,7 +86,9 @@ import {
   identityVerifyResultHtml,
   parseIdentityStatus,
   presentationFromWalletResult,
+  walletConnectFailureMessage,
   walletDeepLink,
+  withConnectTimeout,
   type IdentityStatusParse,
 } from './identity.js';
 import type {
@@ -1519,6 +1521,12 @@ interface WalletConnectSession {
   namespaces: Record<string, { accounts?: string[] }>;
 }
 
+interface WalletConnectRelayer {
+  connected?: boolean;
+  on?: (event: string, listener: () => void) => void;
+  restartConnection?: () => void;
+}
+
 interface WalletConnectClient {
   connect(params: unknown): Promise<{
     uri?: string;
@@ -1526,6 +1534,13 @@ interface WalletConnectClient {
   }>;
   request(params: unknown): Promise<unknown>;
   session: { getAll: () => WalletConnectSession[] };
+  core?: {
+    relayer?: WalletConnectRelayer;
+    pairing?: {
+      getPairings?: () => { topic?: string }[];
+      disconnect?: (params: { topic: string }) => Promise<unknown>;
+    };
+  };
 }
 
 function walletConnectSignClient(): {
@@ -1543,6 +1558,120 @@ function walletConnectSignClient(): {
     return direct as { init: (params: unknown) => Promise<WalletConnectClient> };
   }
   return null;
+}
+
+/**
+ * The page partial loads the sign client from unpkg, the same tag
+ * as the live run page. If that network is unreachable on the
+ * phone carrier the global never appears, so fall back to the
+ * jsdelivr copy of the same pinned version before giving up.
+ * Either way the wait is bounded and the failure is reported.
+ */
+async function ensureWalletConnectLibrary(): Promise<{
+  init: (params: unknown) => Promise<WalletConnectClient>;
+}> {
+  const loaded = walletConnectSignClient();
+  if (loaded !== null) return loaded;
+  await withConnectTimeout(
+    new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src =
+        'https://cdn.jsdelivr.net/npm/@walletconnect/sign-client@2.21.0/dist/index.umd.js';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('library-load-failed'));
+      document.head.appendChild(script);
+    }),
+    15000,
+    'library-load-timeout',
+  );
+  const fallback = walletConnectSignClient();
+  if (fallback === null) throw new Error('library-load-failed');
+  return fallback;
+}
+
+// Relay plumbing, ported from the live run page where this exact
+// failure was already diagnosed: init resolving only means the
+// library loaded, the pairing travels over the relay websocket,
+// and a socket that never comes up leaves connect pending forever
+// with no error. Verify the relay is up first, restart it once,
+// clear leftover pairings from earlier stuck attempts, and time
+// box every step so the page always reports back.
+
+function relayerOf(client: WalletConnectClient): WalletConnectRelayer | null {
+  try {
+    return client.core?.relayer ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function relayConnected(client: WalletConnectClient): boolean {
+  const relayer = relayerOf(client);
+  return relayer !== null && relayer.connected === true;
+}
+
+function waitForRelay(client: WalletConnectClient, timeoutMs: number): Promise<boolean> {
+  if (relayConnected(client)) return Promise.resolve(true);
+  const relayer = relayerOf(client);
+  if (relayer === null || typeof relayer.on !== 'function') {
+    return Promise.resolve(false);
+  }
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const finish = (ok: boolean): void => {
+      if (done) return;
+      done = true;
+      clearInterval(poll);
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const poll = setInterval(() => {
+      if (relayConnected(client)) finish(true);
+    }, 400);
+    const timer = setTimeout(() => finish(relayConnected(client)), timeoutMs);
+    relayer.on?.('relayer_connect', () => finish(true));
+  });
+}
+
+function restartRelay(client: WalletConnectClient): void {
+  try {
+    relayerOf(client)?.restartConnection?.();
+  } catch {
+    // Best effort only. The wait that follows decides the outcome.
+  }
+}
+
+async function clearStalePairings(client: WalletConnectClient): Promise<void> {
+  const pairing = client.core?.pairing;
+  if (
+    pairing === undefined ||
+    typeof pairing.getPairings !== 'function' ||
+    typeof pairing.disconnect !== 'function'
+  ) {
+    return;
+  }
+  let topics: string[] = [];
+  try {
+    topics = pairing
+      .getPairings()
+      .map((entry) => entry.topic)
+      .filter((topic): topic is string => typeof topic === 'string');
+  } catch {
+    return;
+  }
+  await Promise.all(
+    topics.map(async (topic) => {
+      try {
+        await withConnectTimeout(
+          Promise.resolve(pairing.disconnect?.({ topic })),
+          3000,
+          'pairing-clear-timeout',
+        );
+      } catch {
+        // A stuck delete must not block a fresh pairing.
+      }
+    }),
+  );
 }
 
 function sessionAccount(session: WalletConnectSession): string | null {
@@ -1618,22 +1747,24 @@ function initIdentity(): void {
     void (async () => {
       try {
         connectBtn.disabled = true;
-        walletStatus.textContent = 'Preparing the wallet connection.';
         if (client === null) {
-          const SignClient = walletConnectSignClient();
-          if (SignClient === null) {
-            throw new Error('The WalletConnect library did not load. Check the connection and reload the page.');
-          }
-          client = await SignClient.init({
-            projectId: 'd1cb5d0e39358d181dceddbd32c2a005',
-            metadata: {
-              name: 'ROOTLINE identity proof',
-              description: 'ZK attribute proof against the ROOTLINE root testnet identity',
-              url: 'https://rootline-fawn.vercel.app/app/identity.html',
-              icons: [],
-            },
-            logger: 'error',
-          });
+          walletStatus.textContent = 'Loading the WalletConnect library.';
+          const SignClient = await ensureWalletConnectLibrary();
+          walletStatus.textContent = 'Contacting the WalletConnect relay.';
+          client = await withConnectTimeout(
+            SignClient.init({
+              projectId: 'd1cb5d0e39358d181dceddbd32c2a005',
+              metadata: {
+                name: 'ROOTLINE identity proof',
+                description: 'ZK attribute proof against the ROOTLINE root testnet identity',
+                url: 'https://rootline-fawn.vercel.app/app/identity.html',
+                icons: [],
+              },
+              logger: 'error',
+            }),
+            30000,
+            'init-timeout',
+          );
           const existing = client.session.getAll();
           const restored = existing[existing.length - 1];
           if (restored !== undefined && sessionAccount(restored) === ROOT_PRINCIPAL) {
@@ -1641,7 +1772,19 @@ function initIdentity(): void {
             return;
           }
         }
-        const { uri, approval } = await client.connect({
+        if (!relayConnected(client)) {
+          walletStatus.textContent = 'Waiting for the WalletConnect relay to connect.';
+          let relayUp = await waitForRelay(client, 15000);
+          if (!relayUp) {
+            walletStatus.textContent = 'The relay has not connected yet. Restarting the relay connection.';
+            restartRelay(client);
+            relayUp = await waitForRelay(client, 10000);
+          }
+          if (!relayUp) throw new Error('relay-unreachable');
+        }
+        walletStatus.textContent = 'Relay connected. Clearing any leftover pairing, then requesting a fresh pairing link.';
+        await clearStalePairings(client);
+        const connectPromise = client.connect({
           requiredNamespaces: {
             ccd: {
               chains: ['ccd:testnet'],
@@ -1650,6 +1793,16 @@ function initIdentity(): void {
             },
           },
         });
+        // If the request times out below, swallow its late settle quietly.
+        connectPromise.then(
+          () => undefined,
+          () => undefined,
+        );
+        const { uri, approval } = await withConnectTimeout(
+          connectPromise,
+          25000,
+          'pairing-timeout',
+        );
         if (uri === undefined || uri === '') {
           throw new Error('WalletConnect returned no pairing link.');
         }
@@ -1657,11 +1810,20 @@ function initIdentity(): void {
         openWallet.href = walletDeepLink(uri);
         openWallet.hidden = false;
         copyUriBtn.hidden = false;
-        walletStatus.textContent = 'Tap Open the wallet app, approve the connection there, then come back to this page.';
-        const approved = await approval();
+        walletStatus.textContent = 'Pairing link ready. Tap Open the wallet app, approve the connection there, then come back to this page. The pairing lives about five minutes.';
+        const approved = await withConnectTimeout(approval(), 300000, 'expired');
         adoptSession(approved);
       } catch (error) {
-        walletStatus.textContent = `Connection failed: ${errorMessage(error)} Nothing was connected. Tap Connect wallet to try again.`;
+        if (
+          error instanceof Error &&
+          (error.message === 'pairing-timeout' || error.message === 'init-timeout')
+        ) {
+          if (client !== null) restartRelay(client);
+          // A client whose setup never finished cannot be trusted on
+          // the next tap, so the retry starts from a fresh init.
+          if (error.message === 'init-timeout') client = null;
+        }
+        walletStatus.textContent = walletConnectFailureMessage(error);
       } finally {
         connectBtn.disabled = false;
       }
@@ -1689,19 +1851,27 @@ function initIdentity(): void {
         }
         resultBox.innerHTML = '<p>Open the wallet app and approve revealing the first name attribute, then come back to this page.</p>';
         openWallet.hidden = false;
-        const walletResult = await client.request({
-          topic: session.topic,
-          chainId: 'ccd:testnet',
-          request: {
-            method: 'request_verifiable_presentation',
-            params: {
-              paramsJson: JSON.stringify({
-                challenge: challengeData.challenge,
-                credentialStatements: challengeData.credentialStatements,
-              }),
+        if (!relayConnected(client)) {
+          const relayUp = await waitForRelay(client, 15000);
+          if (!relayUp) throw new Error('relay-unreachable');
+        }
+        const walletResult = await withConnectTimeout(
+          client.request({
+            topic: session.topic,
+            chainId: 'ccd:testnet',
+            request: {
+              method: 'request_verifiable_presentation',
+              params: {
+                paramsJson: JSON.stringify({
+                  challenge: challengeData.challenge,
+                  credentialStatements: challengeData.credentialStatements,
+                }),
+              },
             },
-          },
-        });
+          }),
+          180000,
+          'proof-timeout',
+        );
         const presentation = presentationFromWalletResult(walletResult);
         if (presentation === null) {
           throw new Error('The wallet answer did not carry a presentation this page could read.');
@@ -1714,7 +1884,12 @@ function initIdentity(): void {
         resultBox.innerHTML = identityVerifyResultHtml(verifyData);
         await refreshStatus();
       } catch (error) {
-        resultBox.innerHTML = `<p>${badge('NOT VERIFIED', 'bad')} ${esc(errorMessage(error))} Nothing was recorded. Request a fresh proof and try again.</p>`;
+        const known =
+          error instanceof Error &&
+          ['relay-unreachable', 'proof-timeout'].includes(error.message);
+        resultBox.innerHTML = known
+          ? `<p>${badge('NOT VERIFIED', 'bad')} ${esc(walletConnectFailureMessage(error))}</p>`
+          : `<p>${badge('NOT VERIFIED', 'bad')} ${esc(errorMessage(error))} Nothing was recorded. Request a fresh proof and try again.</p>`;
       } finally {
         proveBtn.disabled = session === null || sessionAccount(session) !== ROOT_PRINCIPAL;
       }

@@ -26,6 +26,7 @@
       <li>Tap Request identity proof. The wallet asks you to approve revealing the first name attribute. Approve it there, then come back to this page.</li>
       <li>This page sends the presentation to the backend, which verifies it and records the proof metadata shown above.</li>
     </ol>
+    <p>Pairing travels over the WalletConnect relay. If the relay does not connect on your network, this page says so and names the fix instead of waiting forever. On some carriers the relay only connects with Cloudflare WARP on in the 1.1.1.1 app.</p>
     <div class="stack">
       <button class="btn-primary" id="identityConnectBtn" type="button">Connect wallet</button>
       <a class="btn btn-quiet" id="identityOpenWallet" href="#" hidden>Open the wallet app</a>
