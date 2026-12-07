@@ -88,14 +88,16 @@ export const CONTRACT_WALLET_VERIFIER_PUBLIC_KEY =
   'd9717fbd2cd23c460d389df05eb7e1321c4913980bc7260efb64f41f945849d5';
 
 /**
- * The contract state after the proof run (6 Dec 2026, balance 5 CCD)
- * and the merchant purchase through the contract wallet (7 Dec 2026,
- * 1 CCD settled to the merchant, balance 4 CCD). The test agent
- * budget is the proof agent's, spent in full and revoked.
+ * The contract state after the proof run (6 Dec 2026, balance 5 CCD),
+ * the merchant purchase through the contract wallet (7 Dec 2026,
+ * 1 CCD settled, balance 4 CCD) and the revocation against spending
+ * demonstration (7 Dec 2026, child purchase settled 1 CCD, balance
+ * 3 CCD, then both revocation layers denied the next purchase). The
+ * test agent budget is the proof agent's, spent in full and revoked.
  */
 export const CONTRACT_WALLET_EXPECTED = {
   paused: false,
-  balanceCcd: '4',
+  balanceCcd: '3',
   totalCcd: '10',
   spentCcd: '10',
   remainingCcd: '0',
@@ -777,14 +779,14 @@ export function evidenceContractWalletHtml(result: EvidenceContractWallet): stri
     <h3>Contract wallet</h3>
     <div class="meta">${checkBadge('failed')}</div>
     <p>The contract state could not be read live, or it does not match the recorded proof state: ${esc(result.error ?? 'unknown error')}</p>
-    <p class="small">Expected from the proof on 6 Dec 2026 and the merchant purchase on 7 Dec 2026: contract ${CONTRACT_WALLET_INDEX}, ${CONTRACT_WALLET_SUBINDEX}, test agent token ${esc(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID)}, budget ${CONTRACT_WALLET_EXPECTED.totalCcd} CCD, spent ${CONTRACT_WALLET_EXPECTED.spentCcd} CCD, ${CONTRACT_WALLET_EXPECTED.remainingCcd} CCD left, revoked, balance ${CONTRACT_WALLET_EXPECTED.balanceCcd} CCD. No contract state is shown as live, because none was read.</p>
+    <p class="small">Expected from the proof on 6 Dec 2026, the merchant purchase and the revocation demonstration on 7 Dec 2026: contract ${CONTRACT_WALLET_INDEX}, ${CONTRACT_WALLET_SUBINDEX}, test agent token ${esc(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID)}, budget ${CONTRACT_WALLET_EXPECTED.totalCcd} CCD, spent ${CONTRACT_WALLET_EXPECTED.spentCcd} CCD, ${CONTRACT_WALLET_EXPECTED.remainingCcd} CCD left, revoked, balance ${CONTRACT_WALLET_EXPECTED.balanceCcd} CCD. No contract state is shown as live, because none was read.</p>
     ${recordLinks}
   </div>`;
   }
   return `<div class="agent-card">
     <h3>Contract wallet</h3>
     <div class="meta">${checkBadge('live')}</div>
-    <p>19 of 19 tests passed on chain on 6 Dec 2026, and on 7 Dec 2026 a merchant purchase settled through the contract wallet end to end: a fresh agent with a 10 CCD budget was verified, authorised, reserved and settled for exactly 1 CCD to the merchant. The contract holds the funds and enforces the spending limits on chain for the test agent, and the state below was read live just now and matches the recorded state.</p>
+    <p>19 of 19 tests passed on chain on 6 Dec 2026. On 7 Dec 2026 a merchant purchase settled through the contract wallet end to end for exactly 1 CCD. Later that day the revocation demonstration ran in one flow: a child agent bought for 1 CCD through the contract, the parent authority was revoked, and the next purchase was denied twice over. The contract rejected a pre signed authorisation on chain, and the verifier denied the chain with REVOKED_ANCESTOR and refused to sign again. No funds moved on either denied attempt. The state below was read live just now and matches the recorded state.</p>
     <div class="kv">
       <div class="row"><span class="k">Contract</span><span class="v"><a href="${contractLink}" target="_blank" rel="noreferrer">${result.contractIndex}, ${result.contractSubindex}</a></span></div>
       <div class="row"><span class="k">Module</span><span class="v mono">${esc(shortTx(CONTRACT_WALLET_MODULE_REF))}</span></div>

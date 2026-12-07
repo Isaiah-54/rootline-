@@ -220,7 +220,7 @@ function liveContractWallet(): EvidenceContractWallet {
     contractIndex: CONTRACT_WALLET_INDEX,
     contractSubindex: CONTRACT_WALLET_SUBINDEX,
     paused: false,
-    balanceCcd: '4',
+    balanceCcd: '3',
     verifierPublicKey: CONTRACT_WALLET_VERIFIER_PUBLIC_KEY,
     totalCcd: '10',
     spentCcd: '10',
@@ -695,8 +695,10 @@ describe('evidence contract wallet', () => {
     expect(html).toContain('10 CCD');
     expect(html).toContain('0 CCD');
     expect(html).toContain('true');
-    expect(html).toContain('4 CCD');
+    expect(html).toContain('3 CCD');
     expect(html).toContain('merchant purchase settled through the contract wallet');
+    expect(html).toContain('REVOKED_ANCESTOR');
+    expect(html).toContain('No funds moved on either denied attempt');
     expect(html).toContain('Deploy transaction');
     expect(html).toContain(CONTRACT_WALLET_VERIFIER_PUBLIC_KEY.slice(0, 16));
   });
@@ -708,8 +710,8 @@ describe('evidence contract wallet', () => {
     const html = evidenceContractWalletHtml(failed);
     expect(html).toContain('>FAILED<');
     expect(html).toContain('The contract state could not be read live, or it does not match the recorded proof state: Failed to fetch');
-    expect(html).toContain('Expected from the proof on 6 Dec 2026 and the merchant purchase on 7 Dec 2026');
-    expect(html).toContain('budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, balance 4 CCD');
+    expect(html).toContain('Expected from the proof on 6 Dec 2026, the merchant purchase and the revocation demonstration on 7 Dec 2026');
+    expect(html).toContain('budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, balance 3 CCD');
     expect(html).not.toContain('19 of 19 tests passed on chain on 6 Dec 2026. The contract holds the funds');
   });
 
@@ -755,8 +757,9 @@ describe('evidence contract wallet', () => {
     expect(CONTRACT_WALLET_TEST_AGENT_TOKEN_ID).toBe('1825');
     expect(CONTRACT_WALLET_EXPECTED).toEqual({
       paused: false,
-      // 5 CCD after the 6 Dec proof, 4 CCD after the 7 Dec purchase.
-      balanceCcd: '4',
+      // 5 CCD after the 6 Dec proof, 4 CCD after the 7 Dec purchase,
+      // 3 CCD after the 7 Dec revocation demonstration child purchase.
+      balanceCcd: '3',
       totalCcd: '10',
       spentCcd: '10',
       remainingCcd: '0',

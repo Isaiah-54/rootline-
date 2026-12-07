@@ -1,0 +1,187 @@
+{
+  "startedAt": "2026-12-07T14:47:08.822Z",
+  "funding": {
+    "disposableAccount": "32YpvssqpDn2fkUrZ32bChEmKu1Y3TUrf51cx3fxehEYXKvo6p",
+    "credentialDeploymentTxHash": "c8e8a5870bf1e0d5a1de38e1f9f618aafc9dcf14b7a51dc7d85c8cd13ffb9848",
+    "faucet": "wallet-proxy testnetGTUDrop, 20000 CCD, claimed 2026-12-07",
+    "topUpMicroCcd": "300000000",
+    "topUpTxHash": "561d8e5fb9289295fa894d03289755813ac632e9acd165f108670887021101e4",
+    "topUpFeeMicroCcd": "5318498",
+    "facilitatorBalanceBeforeMicroCcd": "38143280",
+    "facilitatorBalanceAfterMicroCcd": "338143280"
+  },
+  "parentPassport": {
+    "version": "rootline/1",
+    "agent": {
+      "registryContract": {
+        "index": 12802,
+        "subindex": 0
+      },
+      "tokenId": "2107000000000000"
+    },
+    "agentPublicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+    "parentPassportHash": null,
+    "rootPrincipal": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+    "grantedBy": {
+      "kind": "human",
+      "account": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2"
+    },
+    "permitted": [
+      "READ_DATA",
+      "MAKE_PURCHASE"
+    ],
+    "prohibited": [],
+    "expiry": "2027-12-09T23:59:00Z",
+    "issuedAt": "2026-12-07T14:47:18.053Z",
+    "depth": 0,
+    "maxDepth": 3,
+    "constraints": {
+      "maxSpendCcd": 10
+    },
+    "passportId": "rl_6aaeb798d61bbf9f",
+    "signature": {
+      "algorithm": "ed25519",
+      "publicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+      "signature": "bd3f391d666c4e1ca2cff112d748e5e7985f397d3361bed7ac24867b736fabccdc1463edfb604cdc471e4d10123736d5fc7db9e614e215aeac0c5ef6f986fd09"
+    },
+    "fingerprint": "6aaeb798d61bbf9f2b8a6cfa2d2044f5976a1f69e0751346a077f089ee171202"
+  },
+  "childPassport": {
+    "version": "rootline/1",
+    "agent": {
+      "registryContract": {
+        "index": 12802,
+        "subindex": 0
+      },
+      "tokenId": "7107000000000000"
+    },
+    "agentPublicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+    "parentPassportHash": "6aaeb798d61bbf9f2b8a6cfa2d2044f5976a1f69e0751346a077f089ee171202",
+    "rootPrincipal": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+    "grantedBy": {
+      "kind": "agent",
+      "tokenId": "2107000000000000"
+    },
+    "permitted": [
+      "READ_DATA",
+      "MAKE_PURCHASE"
+    ],
+    "prohibited": [],
+    "expiry": "2027-12-09T23:59:00Z",
+    "issuedAt": "2026-12-07T14:47:18.053Z",
+    "depth": 1,
+    "maxDepth": 2,
+    "constraints": {
+      "maxSpendCcd": 5
+    },
+    "passportId": "rl_fa7d75c3ad7c6f55",
+    "signature": {
+      "algorithm": "ed25519",
+      "publicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+      "signature": "eee8d25ee7e7eccb5d27e31c34e7d1faee6a5680f3d0fa479149b6ea600d215828ffbaf00e0a55e6279e04b8c81122fb313747b070fffa69183adab745d91404"
+    },
+    "fingerprint": "fa7d75c3ad7c6f55516013fbb9bdb8eb0af7b65331cc4ac3034ce5a405d5c375"
+  },
+  "parentAnchorTxHash": "953b4cd789a109205d4e31c065076a36fa5855b5ad28a42f168d912b5c19a769",
+  "childAnchorTxHash": "2e151efd1085eba6d2cba19d447ebec71ead3225a1d6e82248aa7ddef90ffca6",
+  "verifyBefore": {
+    "decision": "ALLOW",
+    "reason": "ALLOW",
+    "explanation": "Agent 7107000000000000 may MAKE_PURCHASE; chain valid from root principal 3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2."
+  },
+  "balancesBefore": {
+    "merchantMicroCcd": "32779850",
+    "contractMicroCcd": "4000000"
+  },
+  "budgetBefore": {
+    "totalMicroCcd": "10000000",
+    "perTxMaxMicroCcd": "10000000",
+    "dailyLimitMicroCcd": "10000000",
+    "spentMicroCcd": "1000000",
+    "dailySpentMicroCcd": "1000000",
+    "reservedMicroCcd": "0",
+    "revoked": false
+  },
+  "purchase": {
+    "amountMicroCcd": "1000000",
+    "merchant": "31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j",
+    "reservationId": "9",
+    "reserveTxHash": "2e8c3ad63befb5f22fc8b8fb5b36cf1b7c0a535dfedc90c70a7a20c9ad766aaf",
+    "reserveFeeMicroCcd": "21486307",
+    "settleTxHash": "cd3477ce04809387445effc69bf31a8bfbb6c95677a145669f5334f83bb55a72",
+    "settleFeeMicroCcd": "18195420",
+    "contractBalanceBeforeMicroCcd": "4000000",
+    "contractBalanceAfterMicroCcd": "3000000",
+    "merchantBalanceAfterMicroCcd": "33779850",
+    "budgetAfter": {
+      "totalMicroCcd": "10000000",
+      "perTxMaxMicroCcd": "10000000",
+      "dailyLimitMicroCcd": "10000000",
+      "spentMicroCcd": "2000000",
+      "dailySpentMicroCcd": "2000000",
+      "reservedMicroCcd": "0",
+      "revoked": false
+    },
+    "authorisationExpiresAt": "2026-12-07T14:53:07.000Z"
+  },
+  "preSigned": {
+    "resourceId": "revocation-demo-second-purchase",
+    "amountMicroCcd": "1000000",
+    "merchant": "31DVK95f9b2rs8j6hp88vkTuuNoQYU6nBpAeDqkV89BxJbFK6j",
+    "expiresAt": "2026-12-07T14:53:26.000Z",
+    "signedWhileAuthorityValid": true
+  },
+  "contractRevokeTxHash": "f5a0d556cda85ac1251f093aabdb597b58caae5636c46866a1ba163552f6b8e8",
+  "contractRevokeCostMicroCcd": "11709188",
+  "rejectedReserve": {
+    "txHash": "85ae12a307d3d1109851fd1cd77fbbe8c2f01ef69c2179ab5807b52cc5806c44",
+    "outcome": "reject",
+    "rejectReason": "\"Failed contract receive invocation due to contract logic with reason -11\"",
+    "feeMicroCcd": "11613647",
+    "contractBalanceBeforeMicroCcd": "3000000",
+    "contractBalanceAfterMicroCcd": "3000000",
+    "merchantBalanceBeforeMicroCcd": "33779850",
+    "merchantBalanceAfterMicroCcd": "33779850",
+    "fundsMoved": false,
+    "rejectReasonDecoded": "ContractError::AgentRevoked (-11 in contracts/spend-wallet/src/lib.rs)"
+  },
+  "parentRevocationAnchorTxHash": "467e51188ca95d799ca4897c314377b35d75d3f567504e0242c456444f86ae45",
+  "parentRevocationAnchorCostMicroCcd": "7399188",
+  "verifyAfter": {
+    "decision": "DENY",
+    "reason": "REVOKED_ANCESTOR",
+    "explanation": "Passport rl_6aaeb798d61bbf9f above the leaf has a revocation record. The whole branch is invalid."
+  },
+  "authorisationAfter": {
+    "kind": "deny",
+    "reason": "REVOKED_ANCESTOR",
+    "explanation": "Passport rl_6aaeb798d61bbf9f above the leaf has a revocation record. The whole branch is invalid."
+  },
+  "balancesAfter": {
+    "merchantMicroCcd": "33779850",
+    "contractMicroCcd": "3000000"
+  },
+  "budgetAfter": {
+    "totalMicroCcd": "10000000",
+    "perTxMaxMicroCcd": "10000000",
+    "dailyLimitMicroCcd": "10000000",
+    "spentMicroCcd": "2000000",
+    "dailySpentMicroCcd": "2000000",
+    "reservedMicroCcd": "0",
+    "revoked": true
+  },
+  "completedAt": "2026-12-07T14:49:10.366Z",
+  "summary": {
+    "flow": "child purchase settles through contract, parent authority revoked, child next purchase denied at both layers, no funds move",
+    "parentTokenId": 1825,
+    "childTokenId": 1905,
+    "contract": "<13266,0>",
+    "verifierLayer": "DENY REVOKED_ANCESTOR after parent revocation anchor; new authorisation refused",
+    "contractLayer": "pre-signed authorisation reserve rejected on chain, ContractError::AgentRevoked (-11), after owner revoke call",
+    "fundsMovedOnDeniedAttempts": false,
+    "liveDemoAgentsTouched": false,
+    "humanRootTouched": false,
+    "facilitatorRooted": true,
+    "note": "Disposable branch reusing test tokens 1825 (parent, fresh passport) and 1905 (child, fresh passport). Facilitator rooted, not human rooted. Merchant is the payer account."
+  }
+}
