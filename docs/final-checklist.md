@@ -90,7 +90,7 @@ Open: https://github.com/Isaiah-54/rootline-/releases/tag/v1.0.0
 
 ## 11. Demo video
 
-Open: https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa
+Open: https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf
 
 1. The link opens and plays. It is public. Title "ROOTLINE", 2 minutes 56 seconds, 1280x720.
 2. First 20 seconds state the problem and the one sentence solution, in animated diagrams, then a live demo.

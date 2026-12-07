@@ -12,7 +12,7 @@ The chain starts from a human root. On testnet that root is a seed-derived testn
 
 Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. Every registry entry, badge check, anchor and payment verified live, with no wallet and no saved chain. See also [Going live](#going-live) for the mainnet path.
 
-Demo video (2:56, 1280x720): https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa
+Demo video (2:37, 1280x720): https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 

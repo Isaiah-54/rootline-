@@ -41,7 +41,7 @@ https://github.com/Isaiah-54/rootline-
 
 ## 3. Demo video
 
-https://youtu.be/wmh6_fQ8cD8?si=8M3XknVITKiWwlNa (rootline-demo-video-v4.mp4, 2:56, 1280x720)
+https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf (rootline-demo-video-v7.mp4, 2:37, 1280x720)
 
 ## 4. Testnet link
 
