@@ -1,7 +1,10 @@
 # Outside buyer: pay for a dataset as an external buyer
 
-Status: endpoint built 7 Dec 2026, outside purchase pending. No external
-purchase has happened yet; this page is the exact flow for the first one.
+Status: endpoint built 7 Dec 2026 and the first outside purchase settled
+the same day. Christian created his own testnet account
+(4erncWQ74A7F7zobsJoD4FEDGLtRvHSjGoKJs3iJ1yyjfgfKu6, no KYC, seed local only), ran the flow below from his own
+machine, paid 1 test CCD, and received the dataset after settlement.
+Transaction fede902769f678d1c6e92263020e9d72844b1277699431986f797e4118cfa361, finalised, facilitator sponsored gas.
 
 `POST https://rootline-fawn.vercel.app/api/dataset` is the hosted
 dataset merchant. Unlike `/api/merchant-pay` (which settles from
