@@ -76,8 +76,15 @@ export const CONTRACT_WALLET_MODULE_REF =
 export const CONTRACT_WALLET_DEPLOY_TX =
   '0bd104eb516e875fccbbc38897a55d75a1b52b2ef5b1389ea87b02b56d85d147';
 export const CONTRACT_WALLET_TEST_AGENT_TOKEN_ID = '1825';
+/**
+ * The verifier key the contract trusts now. The proof ended on
+ * c578aae2...; on 7 Dec 2026 the key was rotated on chain to the
+ * deployed endpoint's signing key so authorisations from the
+ * deployed endpoint are accepted. Full record in
+ * docs/on-chain-evidence.md.
+ */
 export const CONTRACT_WALLET_VERIFIER_PUBLIC_KEY =
-  'c578aae25b6d1a13acaacb03970a55aaea1438831ec8f7368b66959cd031219d';
+  'd9717fbd2cd23c460d389df05eb7e1321c4913980bc7260efb64f41f945849d5';
 
 /**
  * The contract state after the proof run (6 Dec 2026, balance 5 CCD)
