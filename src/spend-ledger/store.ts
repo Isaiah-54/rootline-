@@ -53,7 +53,7 @@ export interface SettledPayment {
   /** ISO timestamp of the settlement. */
   timestamp: string;
   datasetId?: string;
-  source: 'merchant-pay' | 'contract-wallet';
+  source: 'merchant-pay' | 'contract-wallet' | 'dataset';
 }
 
 /** Low-level KV operations both backends implement. Every call throws on store failure. */
@@ -100,7 +100,7 @@ function entryFromJson(text: string): SettledPayment | null {
       typeof data.amountMicroCcd !== 'string' ||
       typeof data.txHash !== 'string' ||
       typeof data.timestamp !== 'string' ||
-      (data.source !== 'merchant-pay' && data.source !== 'contract-wallet')
+      (data.source !== 'merchant-pay' && data.source !== 'contract-wallet' && data.source !== 'dataset')
     ) {
       return null;
     }
