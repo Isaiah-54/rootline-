@@ -25,7 +25,7 @@
  *     503 ANCHOR_DISABLED for every POST. GET health reports it.
  *   - Daily facilitator spend cap: the facilitator's spend in the
  *     current UTC day is read from the wallet proxy
- *     (api/spend-cap.ts); when spent-today plus a conservative 6 CCD
+ *     (src/spend-ledger/spend-cap.ts); when spent-today plus a conservative 6 CCD
  *     estimate for one anchor would pass the cap (env
  *     ROOTLINE_FACILITATOR_DAILY_CAP_CCD, default 25 CCD), the POST
  *     answers 429 SPEND_CAP_REACHED. A proxy read that fails fails
@@ -110,7 +110,7 @@ import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
   spendDisabled,
-} from './spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 import type {
   PublicVerifierRequest,
   PublicVerifierResponse,
@@ -392,7 +392,7 @@ export interface AnchorHandlerDeps {
   getRegistryClient?: () => AnchorRegistryClient;
   /**
    * Today's facilitator spend reader. Defaults to
-   * fetchTodaysSpendMicroCcd from api/spend-cap.ts.
+   * fetchTodaysSpendMicroCcd from src/spend-ledger/spend-cap.ts.
    */
   fetchSpend?: AnchorSpendReader;
   /**

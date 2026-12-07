@@ -33,7 +33,7 @@ import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
   spendDisabled,
-} from './spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 import {
   ESTIMATED_SETTLE_GAS_MICROCCD,
   FACILITATOR_DAILY_CAP_ENV,

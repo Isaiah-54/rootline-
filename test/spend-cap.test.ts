@@ -10,7 +10,7 @@ import {
   dailyCapMicroCcdFromEnv,
   spendDisabled,
   type ProxyTransaction,
-} from '../api/spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 
 // 2026-12-05 10:00:00 UTC.
 const NOW_MS = Date.UTC(2026, 11, 5, 10, 0, 0);

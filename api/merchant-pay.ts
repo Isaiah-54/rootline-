@@ -50,7 +50,7 @@
  *     serverless instance, it does NOT survive recycling. The daily
  *     caps below are the durable backstop.
  *   - Daily caps, enforced before settling, read off chain through the
- *     wallet proxy (api/spend-cap.ts): the payer's spend today plus the
+ *     wallet proxy (src/spend-ledger/spend-cap.ts): the payer's spend today plus the
  *     1 CCD payment against ROOTLINE_MERCHANT_DAILY_CAP_CCD (default
  *     15 CCD), and the facilitator's spend today plus an estimated
  *     6 CCD of settlement gas against ROOTLINE_FACILITATOR_DAILY_CAP_CCD
@@ -118,7 +118,7 @@ import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
   spendDisabled,
-} from './spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 import {
   MAX_ACTION_LENGTH,
   MAX_PASSPORT_CHAIN_LENGTH,
@@ -464,7 +464,7 @@ export interface MerchantPayDeps {
   getSettler?: () => MerchantPaymentSettler | null;
   /**
    * Spend reader for the daily caps. Defaults to the live wallet-proxy
-   * read (api/spend-cap.ts); tests inject a mock so they never touch
+   * read (src/spend-ledger/spend-cap.ts); tests inject a mock so they never touch
    * the proxy or the chain.
    */
   getSpend?: MerchantPaySpendReader;

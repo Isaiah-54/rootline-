@@ -59,7 +59,7 @@ import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
   spendDisabled,
-} from './spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 import {
   ANCHOR_DEFAULT_DAILY_CAP_MICRO_CCD,
   ANCHOR_DAILY_CAP_ENV,
@@ -297,7 +297,7 @@ export interface RevokeHandlerDeps {
   getRegistryClient?: () => RevokeRegistryClient;
   /**
    * Today's facilitator spend reader. Defaults to
-   * fetchTodaysSpendMicroCcd from api/spend-cap.ts.
+   * fetchTodaysSpendMicroCcd from src/spend-ledger/spend-cap.ts.
    */
   fetchSpend?: RevokeSpendReader;
   /**

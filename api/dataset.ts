@@ -82,7 +82,7 @@ import {
   spendLedgerStoreFromEnv,
   type SpendLedger,
 } from '../src/spend-ledger/store.js';
-import { dailyCapMicroCcdFromEnv, fetchTodaysSpendMicroCcd, spendDisabled } from './spend-cap.js';
+import { dailyCapMicroCcdFromEnv, fetchTodaysSpendMicroCcd, spendDisabled } from '../src/spend-ledger/spend-cap.js';
 import {
   MAX_ACTION_LENGTH,
   MAX_PASSPORT_CHAIN_LENGTH,

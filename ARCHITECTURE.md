@@ -544,7 +544,7 @@ What ROOTLINE does not stop, and the submission must say so:
 | `docs/key-rotation.md` | Verifier signing key rotation procedure (no key material). |
 | `scripts/contract-wallet-test-branch.ts` | Deploys the contract, registers the test agent, runs the five acceptance tests and the direct-call bypass tests on testnet. |
 | `scripts/backfill-spend-ledger.ts` | Backfills the settled merchant payments into the ledger from their transaction hashes. |
-| `api/spend-cap.ts` | Shared spend cap and kill switch helpers. |
+| `src/spend-ledger/spend-cap.ts` | Shared spend cap and kill switch helpers. |
 | `src/graph/simulator.ts` | Authority graph derivation and blast radius simulation. |
 | `src/dashboard/server.ts` | Dashboard pages, with the verifier REST routes mounted. |
 | `src/demo/rogue-subagent.ts` | The Rogue Subagent Test, scripted end to end. |

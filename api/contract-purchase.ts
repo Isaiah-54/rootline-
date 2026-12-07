@@ -76,7 +76,7 @@ import {
 import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
-} from './spend-cap.js';
+} from '../src/spend-ledger/spend-cap.js';
 import { DEFAULT_WALLET_PROXY_URL } from '../src/registry/client.js';
 import { passportSchema, tokenAddressSchema } from '../src/verifier/mcp.js';
 import type { Passport } from '../src/passport/types.js';

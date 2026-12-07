@@ -95,7 +95,7 @@ import { issuePassport } from '../src/passport/issue.js';
 import type { Passport, TokenAddress } from '../src/passport/types.js';
 import { verifyChainAgainstRegistry } from '../api/verify-authority.js';
 import { decodeGetBudget, decodeGetStatus } from '../api/contract-spend-status.js';
-import { fetchTodaysSpendMicroCcd } from '../api/spend-cap.js';
+import { fetchTodaysSpendMicroCcd } from '../src/spend-ledger/spend-cap.js';
 
 const GRPC_HOST = 'grpc.testnet.concordium.com';
 const GRPC_PORT = 20000;
