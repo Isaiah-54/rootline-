@@ -13,13 +13,14 @@
  * settle — is the same code the deployed endpoint runs; only the
  * transport differs, and the harness says so in its output.
  *
- * The signing key is the CONTRACT's key: the test-branch secret in
- * demo-accounts/test-branch-verifier-key.json, whose public key
- * c578aae2… is what the deployed contract trusts. The Vercel
- * ROOTLINE_VERIFIER_SIGNING_KEY is a different key (public d9717fbd…),
- * so authorisations from the deployed endpoint would be rejected by
- * the contract with BadSignature until that env var is aligned.
- * This harness sets the key in process only; it never prints it.
+ * The signing key is the deployed verifier's key in
+ * demo-accounts/verifier-signing-key.json (public d9717fbd…), the
+ * same key Vercel holds as ROOTLINE_VERIFIER_SIGNING_KEY. The first
+ * live run on 7 Dec 2026 signed with the earlier test-branch key
+ * (public c578aae2…); later that day the contract key was rotated
+ * on chain to the deployed endpoint's key, so this harness now
+ * signs with the key the contract trusts. It sets the key in
+ * process only; it never prints it.
  *
  * Independent verification, after the endpoint answers:
  * - reserve and settle transactions: finalised, success, via the
@@ -62,7 +63,7 @@ const WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
 const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
 const HUMAN_ROOT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
 const FACILITATOR_KEY_FILE = 'demo-accounts/facilitator-key.json';
-const TEST_VERIFIER_KEY_FILE = 'demo-accounts/test-branch-verifier-key.json';
+const VERIFIER_KEY_FILE = 'demo-accounts/verifier-signing-key.json';
 const AGENT_STATE_PATH = 'docs/contract-purchase-agent.json';
 const RUN_PATH = 'docs/contract-purchase-run.json';
 const CONTRACT_INDEX = 13266n;
@@ -79,7 +80,14 @@ interface KeyFile {
 }
 
 function readKeyFile(path: string): KeyFile {
-  const keyFile = JSON.parse(readFileSync(path, 'utf8')) as KeyFile;
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<KeyFile> & {
+    publicKeyHex?: string;
+    secretKeyHex?: string;
+  };
+  const keyFile: KeyFile = {
+    publicKey: raw.publicKey ?? raw.publicKeyHex ?? '',
+    privateKey: raw.privateKey ?? raw.secretKeyHex ?? '',
+  };
   if (!keyFile.publicKey || !keyFile.privateKey || keyFile.privateKey.length !== 128) {
     throw new Error(`${path} is not a 128-hex-char Ed25519 secret key file.`);
   }
@@ -156,7 +164,7 @@ async function main(): Promise<void> {
     throw new Error('agent state is incomplete (token, passport or budget missing); finish the setup script first.');
   }
   const facilitatorKey = readKeyFile(FACILITATOR_KEY_FILE);
-  const verifierKey = readKeyFile(TEST_VERIFIER_KEY_FILE);
+  const verifierKey = readKeyFile(VERIFIER_KEY_FILE);
   console.log(`purchase agent: token ${agentState.agentTokenId}, passport ${agentState.agentPassport.passportId}`);
   console.log(`budget tx: ${agentState.setBudgetTxHash}`);
   console.log(`facilitator balance before setup: ${ccd(BigInt(agentState.facilitatorBalanceBeforeMicroCcd ?? '0'))}`);
