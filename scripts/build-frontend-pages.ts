@@ -8,9 +8,11 @@
  * wraps each one in the shared shell and writes it to app/.
  *
  * Run: npx tsx scripts/build-frontend-pages.ts
- * (also run by npm run build:frontend before the esbuild bundle step)
+ * (also run by npm run build:frontend after the esbuild bundle step,
+ * so the bundle content hash in each page matches the bundle on disk)
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,6 +87,22 @@ const FOOTER = `<footer class="site-footer">
     </div>
   </footer>`;
 
+/**
+ * Content hash of app/bundle.js as a cache busting query, so a
+ * phone browser never runs a stale bundle against fresh pages.
+ * The bundle step runs before page generation in build:frontend.
+ * When no bundle exists yet the plain name is used.
+ */
+function bundleHref(): string {
+  const bundlePath = join(APP_DIR, 'bundle.js');
+  if (!existsSync(bundlePath)) return './bundle.js';
+  const hash = createHash('sha256')
+    .update(readFileSync(bundlePath))
+    .digest('hex')
+    .slice(0, 12);
+  return `./bundle.js?v=${hash}`;
+}
+
 function shell(page: PageDef, body: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -109,7 +127,7 @@ ${body.trimEnd()}
     </main>
     ${FOOTER}
 
-    <script type="module" src="./bundle.js"></script>
+    <script type="module" src="${bundleHref()}"></script>
   </body>
 </html>
 `;

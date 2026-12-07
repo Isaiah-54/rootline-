@@ -45,6 +45,7 @@
         }
       }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       html, body { margin: 0; padding: 0; }
       body {
         background: var(--bg);
@@ -279,6 +280,35 @@
         min-height: 46px;
       }
       .stack { display: grid; gap: 10px; margin-top: 14px; }
+      .identity-qr { text-align: center; margin-top: 14px; }
+      .identity-qr canvas {
+        background: #ffffff;
+        border-radius: 8px;
+        padding: 10px;
+        width: min(330px, 86vw);
+        height: auto;
+        box-sizing: border-box;
+      }
+      .identity-qr p { text-align: left; }
+      .identity-log {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-2);
+        padding: 10px 12px;
+        margin-top: 10px;
+        max-height: 360px;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+      .identity-log ol { list-style: none; margin: 0; padding: 0; }
+      .identity-log li {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        padding: 2px 0;
+      }
 
       .banner {
         border: 1px solid;

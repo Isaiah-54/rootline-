@@ -8,13 +8,24 @@ import { describe, test, expect } from 'vitest';
 import {
   IDENTITY_ROOT_ACCOUNT,
   IDENTITY_ROOT_CRED_ID,
+  IDENTITY_WALLET_CONNECT_CHAINS,
+  IDENTITY_WALLET_CONNECT_EVENTS,
+  IDENTITY_WALLET_CONNECT_METHODS,
+  WALLET_CONNECT_RELAY_URLS,
+  classifyWalletConnectFailure,
+  connectionLogTime,
   evidenceIdentityHtml,
+  formatCountdown,
   formatPolicyMonth,
   identityVerifyResultHtml,
+  isRelaySocketFailure,
+  pairingUriPrefix,
   parseIdentityStatus,
   presentationFromWalletResult,
+  relayHost,
   walletConnectFailureMessage,
   walletDeepLink,
+  walletDeepLinkBackup,
   withConnectTimeout,
 } from '../src/frontend/identity.js';
 
@@ -121,9 +132,19 @@ describe('wallet result handling', () => {
     expect(presentationFromWalletResult({})).toBeNull();
   });
 
-  test('deep link targets the testnet wallet scheme', () => {
+  test('deep link is the package pinned Android intent', () => {
     expect(walletDeepLink('wc:abc@2?relay=x')).toBe(
-      'concordiumwallettest://wc?uri=wc%3Aabc%402%3Frelay%3Dx',
+      'intent://wc?uri=wc%3Aabc%402%3Frelay%3Dx&go_back=true' +
+        '#Intent;scheme=cryptox-wc;' +
+        'package=com.pioneeringtechventures.wallet.testnet;' +
+        'S.browser_fallback_url=https%3A%2F%2Frootline-fawn.vercel.app%2Fapp%2Fidentity.html;end',
+    );
+    expect(walletDeepLink('wc:abc@2?relay=x')).not.toContain('concordiumwallettest');
+  });
+
+  test('backup deep link uses the registered cryptox-wc scheme', () => {
+    expect(walletDeepLinkBackup('wc:abc@2?relay=x')).toBe(
+      'cryptox-wc://wc?uri=wc%3Aabc%402%3Frelay%3Dx&go_back=true',
     );
   });
 });
@@ -163,9 +184,63 @@ describe('wallet connect failure handling', () => {
 
   test('relay failure names the WARP fix and never claims a connection', () => {
     const text = walletConnectFailureMessage(new Error('relay-unreachable'));
-    expect(text).toContain('relay did not connect');
+    expect(text).toContain('relay at relay.walletconnect.com did not connect');
+    expect(text).toContain('carrier may be blocking');
     expect(text).toContain('Cloudflare WARP');
     expect(text).not.toContain('connected as');
+  });
+
+  test('socket error from the wallet relay maps to the relay message', () => {
+    const error = new Error(
+      "Couldn't establish socket connection to the relay server: wss://relay.walletconnect.org",
+    );
+    expect(classifyWalletConnectFailure(error)).toBe('relay');
+    expect(isRelaySocketFailure(error)).toBe(true);
+    const text = walletConnectFailureMessage(
+      error,
+      'relay.walletconnect.com or relay.walletconnect.org',
+    );
+    expect(text).toContain('relay.walletconnect.com or relay.walletconnect.org');
+    expect(text).toContain('Switch Cloudflare WARP on');
+    expect(text).not.toMatch(/[-\u2013\u2014]/);
+  });
+
+  test('relay hosts are tried com first, then org', () => {
+    expect([...WALLET_CONNECT_RELAY_URLS]).toEqual([
+      'wss://relay.walletconnect.com',
+      'wss://relay.walletconnect.org',
+    ]);
+    expect(relayHost(WALLET_CONNECT_RELAY_URLS[0])).toBe('relay.walletconnect.com');
+  });
+
+  test('namespace matches the official tutorial exactly', () => {
+    expect([...IDENTITY_WALLET_CONNECT_CHAINS]).toEqual(['ccd:testnet']);
+    expect([...IDENTITY_WALLET_CONNECT_METHODS]).toEqual([
+      'request_verifiable_presentation',
+    ]);
+    expect([...IDENTITY_WALLET_CONNECT_EVENTS]).toEqual(['accounts_changed']);
+  });
+
+  test('failure kinds stay distinct', () => {
+    expect(classifyWalletConnectFailure(new Error('User rejected the request'))).toBe('rejected');
+    expect(classifyWalletConnectFailure(new Error('Pairing expired'))).toBe('expired');
+    expect(classifyWalletConnectFailure(new Error('wrong-account'))).toBe('wrong-account');
+    expect(classifyWalletConnectFailure(new Error('cancelled'))).toBe('cancelled');
+    expect(isRelaySocketFailure(new Error('User rejected the request'))).toBe(false);
+    expect(walletConnectFailureMessage(new Error('wrong-account'))).toContain(
+      'not the human root account',
+    );
+    expect(walletConnectFailureMessage(new Error('cancelled'))).toContain('cancelled');
+  });
+
+  test('countdown, log time and pairing prefix carry no secrets', () => {
+    expect(formatCountdown(300)).toBe('5 minutes 0 seconds');
+    expect(formatCountdown(61)).toBe('1 minute 1 second');
+    expect(formatCountdown(9)).toBe('9 seconds');
+    expect(connectionLogTime(new Date(2026, 11, 7, 9, 5, 3))).toBe('09:05:03');
+    const prefix = pairingUriPrefix('wc:abcdef123456@2?relay-protocol=irn&symKey=secret');
+    expect(prefix).toBe('wc:abcdef12');
+    expect(prefix).not.toContain('secret');
   });
 
   test('every bounded step has plain wording with no dashes', () => {

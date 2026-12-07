@@ -216,9 +216,93 @@ export function presentationFromWalletResult(result: unknown): string | null {
   return null;
 }
 
-/** Tappable wallet deep link for a pairing URI, same phone safe. */
+/**
+ * Tappable wallet deep link for a pairing URI, same phone safe.
+ * The Android wallet registers the cryptox-wc scheme, not the
+ * legacy concordiumwallettest scheme, which is why the old link
+ * did nothing on the root holder phone. Both the mainnet and
+ * testnet Android builds register cryptox-wc, so the primary
+ * link is a package pinned intent for the testnet build, with
+ * this page as the browser fallback. It must be a real tappable
+ * anchor: Chrome only honours intent links from a user tap.
+ */
+export const IDENTITY_PAGE_URL =
+  'https://rootline-fawn.vercel.app/app/identity.html';
+export const CONCORDIUM_WALLET_TESTNET_PACKAGE =
+  'com.pioneeringtechventures.wallet.testnet';
+
 export function walletDeepLink(pairingUri: string): string {
-  return `concordiumwallettest://wc?uri=${encodeURIComponent(pairingUri)}`;
+  return (
+    `intent://wc?uri=${encodeURIComponent(pairingUri)}&go_back=true` +
+    `#Intent;scheme=cryptox-wc;package=${CONCORDIUM_WALLET_TESTNET_PACKAGE};` +
+    `S.browser_fallback_url=${encodeURIComponent(IDENTITY_PAGE_URL)};end`
+  );
+}
+
+/** Backup deep link in the plain scheme form the wallet registers. */
+export function walletDeepLinkBackup(pairingUri: string): string {
+  return `cryptox-wc://wc?uri=${encodeURIComponent(pairingUri)}&go_back=true`;
+}
+
+/**
+ * Relay hosts in the order the identity page tries them. The sign
+ * client library defaults to the org host. Reown documents the com
+ * host as the active relay, and the org host has reported DNS
+ * failures on some mobile networks, so the page names the com host
+ * first and falls back to the org host once. See the research note
+ * in the workspace research notes folder for sources.
+ */
+export const WALLET_CONNECT_RELAY_URLS = [
+  'wss://relay.walletconnect.com',
+  'wss://relay.walletconnect.org',
+] as const;
+
+/**
+ * Session namespace from the official Concordium wallet connectors
+ * tutorial: the presentation method only, the account change event
+ * only, testnet only. Asking for more than the page uses can make
+ * the wallet refuse the whole proposal.
+ */
+export const IDENTITY_WALLET_CONNECT_CHAINS = ['ccd:testnet'] as const;
+export const IDENTITY_WALLET_CONNECT_METHODS = [
+  'request_verifiable_presentation',
+] as const;
+export const IDENTITY_WALLET_CONNECT_EVENTS = ['accounts_changed'] as const;
+
+/** Host part of a relay URL, for status and log wording. */
+export function relayHost(relayUrl: string): string {
+  try {
+    return new URL(relayUrl).host;
+  } catch {
+    return relayUrl;
+  }
+}
+
+/**
+ * Safe pairing reference for the connection log: a short prefix of
+ * the pairing topic only. The full pairing link carries a symmetric
+ * key and must never be written to the log.
+ */
+export function pairingUriPrefix(pairingUri: string): string {
+  const topic = pairingUri.replace(/^wc:/, '').split('@')[0] ?? '';
+  return `wc:${topic.slice(0, 8)}`;
+}
+
+/** Approval countdown wording, for example 4 minutes 59 seconds. */
+export function formatCountdown(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest} ${rest === 1 ? 'second' : 'seconds'}`;
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ${rest} ${
+    rest === 1 ? 'second' : 'seconds'
+  }`;
+}
+
+/** Clock time for one connection log line, for example 12:04:31. */
+export function connectionLogTime(date: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 /** Result panel after the backend answers a verify call. */
@@ -259,34 +343,101 @@ export function withConnectTimeout<T>(
   ]);
 }
 
+export type WalletConnectFailureKind =
+  | 'relay'
+  | 'rejected'
+  | 'expired'
+  | 'wrong-account'
+  | 'cancelled'
+  | 'library'
+  | 'proof-timeout'
+  | 'other';
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Sort a wallet failure into the case the page must name. Relay
+ * transport trouble, a refusal in the wallet, an expired pairing
+ * and the wrong account each need different wording and a
+ * different next step, so they are never folded into one message.
+ */
+export function classifyWalletConnectFailure(
+  error: unknown,
+): WalletConnectFailureKind {
+  const message = errorText(error);
+  if (message === 'cancelled' || /cancelled by|canceled by/i.test(message)) {
+    return 'cancelled';
+  }
+  if (message === 'wrong-account') return 'wrong-account';
+  if (message === 'library-load-timeout' || message === 'library-load-failed') {
+    return 'library';
+  }
+  if (message === 'proof-timeout') return 'proof-timeout';
+  if (
+    message === 'relay-unreachable' ||
+    message === 'pairing-timeout' ||
+    message === 'init-timeout' ||
+    /socket|websocket|relay|wss:\/\//i.test(message)
+  ) {
+    return 'relay';
+  }
+  if (/expired/i.test(message)) return 'expired';
+  if (/rejected|declined|denied/i.test(message)) return 'rejected';
+  return 'other';
+}
+
+/**
+ * True when the failure looks like the relay socket never came up.
+ * Only this case earns an automatic retry on the second relay host,
+ * and only before a pairing link exists.
+ */
+export function isRelaySocketFailure(error: unknown): boolean {
+  return classifyWalletConnectFailure(error) === 'relay';
+}
+
 /**
  * Plain failure wording for the connect flow. The relay case names
- * the fix that works on the root holder phone: on that carrier the
- * WalletConnect relay only connects with Cloudflare WARP on, the
- * same finding recorded on the live run page.
+ * the host or hosts tried and the fix that works on the root holder
+ * phone: on that carrier the WalletConnect relay only connects
+ * with Cloudflare WARP on, the same finding recorded on the live
+ * run page. The exact error text goes to the connection log, not
+ * into this sentence.
  */
-export function walletConnectFailureMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (message === 'relay-unreachable') {
-    return 'The WalletConnect relay did not connect, so no pairing link could be created. On this phone the relay only connects when Cloudflare WARP is on. Open the 1.1.1.1 app, switch WARP on, then tap Connect wallet again.';
+export function walletConnectFailureMessage(
+  error: unknown,
+  relayHosts?: string,
+): string {
+  const message = errorText(error);
+  const hosts = relayHosts ?? 'relay.walletconnect.com';
+  const kind = classifyWalletConnectFailure(error);
+  if (kind === 'relay') {
+    if (message === 'pairing-timeout') {
+      return `The WalletConnect relay at ${hosts} never returned a pairing link. Your carrier may be blocking that relay host. Switch Cloudflare WARP on in the 1.1.1.1 app, then tap Connect wallet again.`;
+    }
+    if (message === 'init-timeout') {
+      return `WalletConnect setup never finished while contacting the relay at ${hosts}. Your carrier may be blocking that relay host. Switch Cloudflare WARP on in the 1.1.1.1 app, then tap Connect wallet again.`;
+    }
+    return `The WalletConnect relay at ${hosts} did not connect, so no pairing link could be created. Your carrier may be blocking that relay host. Switch Cloudflare WARP on in the 1.1.1.1 app, then tap Connect wallet again.`;
   }
-  if (message === 'pairing-timeout') {
-    return 'The relay connected but never returned a pairing link. The relay connection has been restarted. Tap Connect wallet to try again.';
-  }
-  if (message === 'init-timeout') {
-    return 'The WalletConnect library loaded but its setup never finished, which usually means the relay is unreachable on this connection. Switch Cloudflare WARP on in the 1.1.1.1 app, then tap Connect wallet again.';
-  }
-  if (message === 'library-load-timeout' || message === 'library-load-failed') {
+  if (kind === 'library') {
     return 'The WalletConnect library could not load from either content network. Check the connection, switch Cloudflare WARP on in the 1.1.1.1 app, reload this page, then tap Connect wallet again.';
   }
-  if (message === 'proof-timeout') {
+  if (kind === 'proof-timeout') {
     return 'The wallet did not answer the proof request in time, so the challenge has expired. Nothing was recorded. Tap Request identity proof for a fresh challenge and approve it promptly in the wallet app.';
   }
-  if (/expired/i.test(message)) {
+  if (kind === 'expired') {
     return 'That pairing expired. Pairings live about five minutes. Tap Connect wallet for a fresh one and approve it promptly in the wallet app.';
   }
-  if (/rejected|declined/i.test(message)) {
-    return 'The connection was declined in the wallet app. Nothing was connected. Tap Connect wallet to try again and approve the request there.';
+  if (kind === 'rejected') {
+    return 'The request was declined in the wallet app. Nothing was connected and nothing was recorded. Tap Connect wallet to try again and approve the request there.';
   }
-  return `Connection failed: ${message} Nothing was connected. Tap Connect wallet to try again.`;
+  if (kind === 'wrong-account') {
+    return 'The wallet connected with an account that is not the human root account. The proof must come from the root account. Select that account in the wallet app, then tap Connect wallet again.';
+  }
+  if (kind === 'cancelled') {
+    return 'This attempt was cancelled on this page. Nothing was connected. Tap Connect wallet when you are ready to try again.';
+  }
+  return 'Connection failed. Nothing was connected. The connection log below shows the exact error. Tap Connect wallet to try again.';
 }

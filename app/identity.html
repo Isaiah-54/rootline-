@@ -60,19 +60,33 @@
     <h2>Run the proof</h2>
     <p>Root holder only. You need the Concordium Wallet for Testnet app on this phone, with the root account restored and its identity recovered from identity provider 3. Your seed stays in your wallet. Never share it with anyone, including this page.</p>
     <ol>
-      <li>Tap Connect wallet. A tappable link opens the wallet app on this same phone. Approve the connection there, then come back to this page.</li>
+      <li>Tap Connect wallet. A QR code appears. Scan it with Concordium Wallet for Testnet on a second phone, or tap the link to open the wallet app on this same phone. Approve the connection there, then come back to this page.</li>
       <li>Tap Request identity proof. The wallet asks you to approve revealing the first name attribute. Approve it there, then come back to this page.</li>
       <li>This page sends the presentation to the backend, which verifies it and records the proof metadata shown above.</li>
     </ol>
-    <p>Pairing travels over the WalletConnect relay. If the relay does not connect on your network, this page says so and names the fix instead of waiting forever. On some carriers the relay only connects with Cloudflare WARP on in the 1.1.1.1 app.</p>
+    <p>Pairing travels over the WalletConnect relay. Switch Cloudflare WARP on in the 1.1.1.1 app before you tap Connect wallet. On some carriers the relay only connects with WARP on. This page tries the relay at relay.walletconnect.com first, then relay.walletconnect.org, and the connection log below names which host it tried and what happened.</p>
     <div class="stack">
       <button class="btn-primary" id="identityConnectBtn" type="button">Connect wallet</button>
+      <button class="btn-quiet" id="identityCancelBtn" type="button" hidden>Cancel this attempt</button>
       <a class="btn btn-quiet" id="identityOpenWallet" href="#" hidden>Open the wallet app</a>
+      <a class="btn btn-quiet" id="identityOpenWalletAlt" href="#" hidden>Open the wallet app with the backup link</a>
       <button class="btn-quiet" id="identityCopyUriBtn" type="button" hidden>Copy pairing link</button>
       <button class="btn-primary" id="identityProveBtn" type="button" disabled>Request identity proof</button>
     </div>
     <p class="small" id="identityWalletStatus">Wallet not connected yet.</p>
+    <p class="small" id="identityCountdown" hidden></p>
+    <div class="identity-qr" id="identityQrWrap" hidden>
+      <canvas id="identityQrCanvas" width="640" height="640" role="img" aria-label="QR code for the wallet pairing link"></canvas>
+      <p class="small">Best route with two phones: keep this page open on this phone. On the other phone open Concordium Wallet for Testnet, choose scan, and point it at this QR code. Approve the connection there and watch this page. On one phone, tap Open the wallet app above instead.</p>
+    </div>
+    <div class="banner warn" id="identityWalletHint" hidden>
+      <strong>The wallet app has not opened yet.</strong>
+      <p>Tap Open the wallet app once more, or use the backup link button. If Concordium Wallet for Testnet still does not open on this phone, keep this page open here and scan the QR code with the wallet on a second phone. Approve the connection there, then watch this page before the approval window ends.</p>
+    </div>
     <div id="identityResult"></div>
+    <h3>Connection log</h3>
+    <p class="small">Every step of the wallet connection is written here with the time it happened, including the relay host tried and the exact error if a step fails. No seed, no private key and no full pairing link is ever written here. Screenshot this panel if a step gets stuck.</p>
+    <div class="identity-log"><ol id="identityLog"></ol></div>
   </div>
 
   <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
@@ -89,7 +103,7 @@
     </div>
   </footer>
 
-    <script type="module" src="./bundle.js"></script>
+    <script type="module" src="./bundle.js?v=c29549384610"></script>
   </body>
 </html>
 
