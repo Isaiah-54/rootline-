@@ -444,3 +444,74 @@ export function walletConnectFailureMessage(
   }
   return 'Connection failed. Nothing was connected. The connection log below shows the exact error. Tap Connect wallet to try again.';
 }
+
+/**
+ * Browser extension route: Concordium Wallet for Web.
+ *
+ * Official docs (wallet connectors tutorial, docs.concordium.com)
+ * and the browser wallet API helpers package describe the same
+ * surface: the extension injects its API at window.concordium,
+ * connect or requestAccounts prompts the user to choose accounts,
+ * and requestVerifiablePresentation(challenge, credentialStatements)
+ * asks the wallet to produce the zero knowledge presentation.
+ * Detection here is structural and honest: a provider counts only
+ * when both documented methods are present as functions. Anything
+ * else is reported as no extension found, never faked.
+ */
+export interface BrowserExtensionWalletProvider {
+  requestAccounts: () => Promise<unknown>;
+  requestVerifiablePresentation: (
+    challenge: string,
+    credentialStatements: unknown,
+  ) => Promise<unknown>;
+  getMostRecentlySelectedAccount?: () => Promise<unknown>;
+  on?: (event: string, listener: (payload?: unknown) => void) => void;
+}
+
+export function browserExtensionProvider(
+  windowLike: unknown,
+): BrowserExtensionWalletProvider | null {
+  if (!isRecord(windowLike)) return null;
+  const provider = windowLike.concordium;
+  if (!isRecord(provider)) return null;
+  if (
+    typeof provider.requestAccounts !== 'function' ||
+    typeof provider.requestVerifiablePresentation !== 'function'
+  ) {
+    return null;
+  }
+  return provider as unknown as BrowserExtensionWalletProvider;
+}
+
+/**
+ * Account chosen in the extension connect prompt. The documented
+ * requestAccounts answer is a list of account addresses and the
+ * list may be empty when the user connects none.
+ */
+export function extensionAccountFromResult(result: unknown): string | null {
+  if (typeof result === 'string' && result !== '') return result;
+  if (!Array.isArray(result)) return null;
+  const first = result.find(
+    (entry): entry is string => typeof entry === 'string' && entry !== '',
+  );
+  return first ?? null;
+}
+
+/** Plain wording when no extension is present in this browser. */
+export const EXTENSION_ABSENT_MESSAGE =
+  'No Concordium Wallet for Web extension was found in this browser. On a phone that is expected. Use the app barcode route below instead. On a desktop browser, install the extension, restore the root account there, then reload this page.';
+
+/** Plain failure wording for the extension route. */
+export function extensionFailureMessage(error: unknown): string {
+  const kind = classifyWalletConnectFailure(error);
+  if (kind === 'rejected') {
+    return 'The request was declined in the browser extension. Nothing was connected and nothing was recorded. Tap Connect with browser extension to try again and approve the request there.';
+  }
+  if (kind === 'wrong-account') {
+    return 'The browser extension connected with an account that is not the human root account. The proof must come from the root account. Select that account in the extension, then tap Connect with browser extension again.';
+  }
+  if (kind === 'proof-timeout') {
+    return 'The browser extension did not answer the proof request in time, so the challenge has expired. Nothing was recorded. Tap Request identity proof for a fresh challenge and approve it promptly in the extension.';
+  }
+  return 'The browser extension connection failed. Nothing was connected. The connection log below shows the exact error. Tap Connect with browser extension to try again, or use the app barcode route below.';
+}

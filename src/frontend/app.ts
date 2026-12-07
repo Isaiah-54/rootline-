@@ -81,11 +81,15 @@ import {
   type EvidencePayment,
 } from './evidence.js';
 import {
+  EXTENSION_ABSENT_MESSAGE,
   IDENTITY_WALLET_CONNECT_CHAINS,
   IDENTITY_WALLET_CONNECT_EVENTS,
   IDENTITY_WALLET_CONNECT_METHODS,
   WALLET_CONNECT_RELAY_URLS,
+  browserExtensionProvider,
   classifyWalletConnectFailure,
+  extensionAccountFromResult,
+  extensionFailureMessage,
   connectionLogTime,
   evidenceIdentityHtml,
   formatCountdown,
@@ -100,6 +104,7 @@ import {
   walletDeepLink,
   walletDeepLinkBackup,
   withConnectTimeout,
+  type BrowserExtensionWalletProvider,
   type IdentityStatusParse,
 } from './identity.js';
 import qrcodeGenerator from './vendor/qrcode-generator.cjs';
@@ -1849,6 +1854,8 @@ function initIdentity(): void {
   const statusBox = el<HTMLElement>('identityStatus');
   const walletStatus = el<HTMLElement>('identityWalletStatus');
   const resultBox = el<HTMLElement>('identityResult');
+  const extensionBtn = el<HTMLButtonElement>('identityExtensionBtn');
+  const extensionStatus = el<HTMLElement>('identityExtensionStatus');
   const connectBtn = el<HTMLButtonElement>('identityConnectBtn');
   const cancelBtn = el<HTMLButtonElement>('identityCancelBtn');
   const proveBtn = el<HTMLButtonElement>('identityProveBtn');
@@ -1860,6 +1867,8 @@ function initIdentity(): void {
   const logList = el<HTMLOListElement>('identityLog');
   const qrWrap = el<HTMLElement>('identityQrWrap');
   const qrCanvas = el<HTMLCanvasElement>('identityQrCanvas');
+  let extensionProvider: BrowserExtensionWalletProvider | null = null;
+  let connectedVia: 'extension' | 'walletconnect' | null = null;
   let client: WalletConnectClient | null = null;
   let clientRelayUrl: string = WALLET_CONNECT_RELAY_URLS[0];
   let session: WalletConnectSession | null = null;
@@ -1957,7 +1966,16 @@ function initIdentity(): void {
   };
   void refreshStatus();
 
-  log('Identity page ready. Tap Connect wallet to start.');
+  log('Identity page ready. Connect the root account to start.');
+  const detectedExtension = browserExtensionProvider(window);
+  if (detectedExtension !== null) {
+    extensionStatus.textContent =
+      'Concordium Wallet for Web extension found in this browser. Tap Connect with browser extension, choose the human root account on testnet, and approve.';
+    log('Browser extension wallet found in this browser.');
+  } else {
+    extensionStatus.textContent = EXTENSION_ABSENT_MESSAGE;
+    log('No browser extension wallet found in this browser. App barcode route is ready below.');
+  }
   log(
     walletConnectSignClient() !== null
       ? 'WalletConnect library loaded.'
@@ -1975,6 +1993,8 @@ function initIdentity(): void {
     walletHint.hidden = true;
     if (account === ROOT_PRINCIPAL) {
       session = approved;
+      connectedVia = 'walletconnect';
+      extensionProvider = null;
       setStatus('Wallet connected as the human root account. Tap Request identity proof.');
       log('Wallet approval received for the human root account.');
       proveBtn.disabled = false;
@@ -1989,10 +2009,76 @@ function initIdentity(): void {
         `Wallet approval received for the wrong account: ${account ?? 'unknown'}.`,
       );
       proveBtn.disabled = true;
+      connectedVia = null;
     }
-    connectBtn.textContent = 'Reconnect wallet';
+    connectBtn.textContent = 'Reconnect with wallet app barcode';
     return true;
   };
+
+  extensionBtn.addEventListener('click', () => {
+    const attempt = ++attemptSeq;
+    void (async () => {
+      try {
+        extensionBtn.disabled = true;
+        connectBtn.disabled = true;
+        session = null;
+        connectedVia = null;
+        extensionProvider = null;
+        proveBtn.disabled = true;
+        clearPairingUi();
+        log('Connect with browser extension tapped.');
+        const provider = browserExtensionProvider(window);
+        if (provider === null) {
+          extensionStatus.textContent = EXTENSION_ABSENT_MESSAGE;
+          log('No browser extension wallet found in this browser.');
+          setStatus(EXTENSION_ABSENT_MESSAGE);
+          return;
+        }
+        setStatus('Waiting for the browser extension. Choose the human root account there and approve.');
+        log('Requesting accounts from the browser extension.');
+        const result = await withConnectTimeout(
+          provider.requestAccounts(),
+          120000,
+          'extension-connect-timeout',
+        );
+        if (attempt !== attemptSeq) {
+          log('Late extension answer ignored because a newer attempt replaced it.');
+          return;
+        }
+        const account = extensionAccountFromResult(result);
+        if (account === null) {
+          log('Browser extension connected no account.');
+          setStatus(
+            'The browser extension connected no account. Tap Connect with browser extension again and choose the human root account there.',
+          );
+          return;
+        }
+        if (account !== ROOT_PRINCIPAL) {
+          log(`Browser extension approval received for the wrong account: ${account}.`);
+          setStatus(`${extensionFailureMessage('wrong-account')} Connected account: ${account}.`);
+          return;
+        }
+        extensionProvider = provider;
+        connectedVia = 'extension';
+        extensionStatus.textContent =
+          'Browser extension connected as the human root account.';
+        setStatus('Wallet connected as the human root account. Tap Request identity proof.');
+        log('Browser extension approval received for the human root account.');
+        proveBtn.disabled = false;
+        extensionBtn.textContent = 'Reconnect with browser extension';
+      } catch (error) {
+        if (attempt !== attemptSeq) return;
+        const exact = error instanceof Error ? error.message : String(error);
+        log(`Browser extension connection failed: ${exact}`);
+        setStatus(extensionFailureMessage(error));
+      } finally {
+        if (attempt === attemptSeq) {
+          extensionBtn.disabled = false;
+          connectBtn.disabled = false;
+        }
+      }
+    })();
+  });
 
   copyUriBtn.addEventListener('click', () => {
     if (pairingUri === '') return;
@@ -2126,8 +2212,11 @@ function initIdentity(): void {
       const hostsTried: string[] = [];
       try {
         connectBtn.disabled = true;
+        extensionBtn.disabled = true;
         cancelBtn.hidden = false;
         session = null;
+        connectedVia = null;
+        extensionProvider = null;
         proveBtn.disabled = true;
         clearPairingUi();
         log('Connect wallet tapped.');
@@ -2239,6 +2328,7 @@ function initIdentity(): void {
       } finally {
         if (attempt === attemptSeq) {
           connectBtn.disabled = false;
+          extensionBtn.disabled = false;
           cancelBtn.hidden = true;
           cancelCurrent = null;
         }
@@ -2250,11 +2340,13 @@ function initIdentity(): void {
     void (async () => {
       const attempt = attemptSeq;
       try {
-        if (client === null || session === null) {
+        const viaExtension = connectedVia === 'extension' && extensionProvider !== null;
+        if (!viaExtension && (client === null || session === null)) {
           throw new Error('Connect the wallet first.');
         }
         const activeClient = client;
         const activeSession = session;
+        const activeExtension = extensionProvider;
         proveBtn.disabled = true;
         // The pairing link belongs to the connect step only. Hide
         // it here so a stale link is never tapped during proving.
@@ -2278,8 +2370,21 @@ function initIdentity(): void {
           throw new Error(challengeData.explanation ?? 'The challenge endpoint did not issue a challenge.');
         }
         log('Challenge received. Sending the proof request to the wallet.');
-        resultBox.innerHTML =
-          '<p>Step 2 of 3. Proof request sent to the wallet. Open the wallet app and approve revealing the first name attribute, then come back to this page.</p>';
+        resultBox.innerHTML = viaExtension
+          ? '<p>Step 2 of 3. Proof request sent to the browser extension. Approve revealing the first name attribute there, then come back to this page.</p>'
+          : '<p>Step 2 of 3. Proof request sent to the wallet. Open the wallet app and approve revealing the first name attribute, then come back to this page.</p>';
+        let walletResult: unknown;
+        if (viaExtension && activeExtension !== null) {
+          log('Sending the proof request to the browser extension.');
+          walletResult = await withConnectTimeout(
+            activeExtension.requestVerifiablePresentation(
+              challengeData.challenge,
+              challengeData.credentialStatements,
+            ),
+            180000,
+            'proof-timeout',
+          );
+        } else if (activeClient !== null && activeSession !== null) {
         if (!relayConnected(activeClient)) {
           log(
             `Relay socket is not connected before the proof request. Restarting the transport for ${relayHost(clientRelayUrl)} and sending anyway.`,
@@ -2288,7 +2393,7 @@ function initIdentity(): void {
         } else {
           log(`Relay socket connected to ${relayHost(clientRelayUrl)}.`);
         }
-        const walletResult = await withConnectTimeout(
+        walletResult = await withConnectTimeout(
           activeClient.request({
             topic: activeSession.topic,
             chainId: 'ccd:testnet',
@@ -2305,6 +2410,9 @@ function initIdentity(): void {
           180000,
           'proof-timeout',
         );
+        } else {
+          throw new Error('Connect the wallet first.');
+        }
         if (attempt !== attemptSeq) {
           log('Late proof answer ignored because a newer attempt replaced it.');
           return;
@@ -2332,11 +2440,17 @@ function initIdentity(): void {
         log(`Proof step failed: ${exact}`);
         const kind = classifyWalletConnectFailure(error);
         resultBox.innerHTML =
-          kind === 'relay' || kind === 'proof-timeout' || kind === 'rejected' || kind === 'expired'
+          connectedVia === 'extension' &&
+          (kind === 'proof-timeout' || kind === 'rejected')
+            ? `<p>${badge('NOT VERIFIED', 'bad')} ${esc(extensionFailureMessage(error))}</p>`
+            : kind === 'relay' || kind === 'proof-timeout' || kind === 'rejected' || kind === 'expired'
             ? `<p>${badge('NOT VERIFIED', 'bad')} ${esc(walletConnectFailureMessage(error, relayHost(clientRelayUrl)))}</p>`
             : `<p>${badge('NOT VERIFIED', 'bad')} ${esc(errorMessage(error))} Nothing was recorded. Request a fresh proof and try again.</p>`;
       } finally {
-        proveBtn.disabled = session === null || sessionAccount(session) !== ROOT_PRINCIPAL;
+        proveBtn.disabled =
+          connectedVia === 'extension'
+            ? extensionProvider === null
+            : session === null || sessionAccount(session) !== ROOT_PRINCIPAL;
       }
     })();
   });

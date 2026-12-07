@@ -6,13 +6,17 @@
  */
 import { describe, test, expect } from 'vitest';
 import {
+  EXTENSION_ABSENT_MESSAGE,
   IDENTITY_ROOT_ACCOUNT,
   IDENTITY_ROOT_CRED_ID,
   IDENTITY_WALLET_CONNECT_CHAINS,
   IDENTITY_WALLET_CONNECT_EVENTS,
   IDENTITY_WALLET_CONNECT_METHODS,
   WALLET_CONNECT_RELAY_URLS,
+  browserExtensionProvider,
   classifyWalletConnectFailure,
+  extensionAccountFromResult,
+  extensionFailureMessage,
   connectionLogTime,
   evidenceIdentityHtml,
   formatCountdown,
@@ -256,5 +260,57 @@ describe('wallet connect failure handling', () => {
       expect(text.length).toBeGreaterThan(40);
       expect(text).not.toMatch(/[-\u2013\u2014]/);
     }
+  });
+});
+
+
+describe('browser extension route', () => {
+  const provider = {
+    requestAccounts: async () => [IDENTITY_ROOT_ACCOUNT],
+    requestVerifiablePresentation: async () => ({
+      verifiableCredential: [{ type: 'mock' }],
+    }),
+  };
+
+  test('detects a documented injected provider', () => {
+    expect(browserExtensionProvider({ concordium: provider })).toBe(provider);
+  });
+
+  test('absent or partial provider is no extension, never faked', () => {
+    expect(browserExtensionProvider({})).toBeNull();
+    expect(browserExtensionProvider({ concordium: {} })).toBeNull();
+    expect(
+      browserExtensionProvider({
+        concordium: { requestAccounts: async () => [] },
+      }),
+    ).toBeNull();
+    expect(browserExtensionProvider(null)).toBeNull();
+    expect(EXTENSION_ABSENT_MESSAGE).toContain('app barcode route');
+  });
+
+  test('account parsing follows the documented list answer', () => {
+    expect(extensionAccountFromResult([IDENTITY_ROOT_ACCOUNT])).toBe(
+      IDENTITY_ROOT_ACCOUNT,
+    );
+    expect(extensionAccountFromResult([])).toBeNull();
+    expect(extensionAccountFromResult(undefined)).toBeNull();
+    expect(extensionAccountFromResult(IDENTITY_ROOT_ACCOUNT)).toBe(
+      IDENTITY_ROOT_ACCOUNT,
+    );
+  });
+
+  test('extension presentation feeds the shared parser', async () => {
+    const result = await provider.requestVerifiablePresentation();
+    expect(presentationFromWalletResult(result)).toContain('verifiableCredential');
+  });
+
+  test('extension failure wording names the route and the fallback', () => {
+    expect(extensionFailureMessage(new Error('User rejected'))).toContain(
+      'browser extension',
+    );
+    expect(extensionFailureMessage('wrong-account')).toContain('root account');
+    expect(extensionFailureMessage(new Error('boom'))).toContain(
+      'app barcode route',
+    );
   });
 });
