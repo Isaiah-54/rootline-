@@ -39,6 +39,7 @@ const PAGES: PageDef[] = [
   { file: 'merchants.html', page: 'merchants', title: 'Merchant Playground · ROOTLINE', partial: 'merchants.html' },
   { file: 'evidence.html', page: 'evidence', title: 'Judges evidence · ROOTLINE', partial: 'evidence.html' },
   { file: 'flow.html', page: 'flow', title: 'Live flow · ROOTLINE', partial: 'flow.html' },
+  { file: 'identity.html', page: 'identity', title: 'Identity proof · ROOTLINE', partial: 'identity.html' },
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
@@ -53,6 +54,7 @@ const NAV: { href: string; label: string; page: string }[] = [
   { href: './merchants.html', label: 'Merchants', page: 'merchants' },
   { href: './evidence.html', label: 'Evidence', page: 'evidence' },
   { href: './flow.html', label: 'Live flow', page: 'flow' },
+  { href: './identity.html', label: 'Identity', page: 'identity' },
 ];
 
 function header(activePage: string): string {
@@ -74,7 +76,7 @@ ${links}
 const FOOTER = `<footer class="site-footer">
     <div class="footer-inner">
       <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
-      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The identity page runs a ZK attribute proof against the root testnet identity credential, issued without real world document verification. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
       <p class="footer-links">
         <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
         <a href="../index.html">Live run page</a>

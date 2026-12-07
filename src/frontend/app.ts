@@ -44,6 +44,9 @@ import {
   SPEND_STATUS_URL,
   CONTRACT_SPEND_STATUS_URL,
   CONTRACT_WALLET_RECORD_URL,
+  IDENTITY_CHALLENGE_URL,
+  IDENTITY_STATUS_URL,
+  IDENTITY_VERIFY_URL,
   liveFactsFor,
   liveMerchantChains,
   liveNameFor,
@@ -77,6 +80,15 @@ import {
   type EvidenceContractWallet,
   type EvidencePayment,
 } from './evidence.js';
+import {
+  evidenceIdentityHtml,
+  identityStatusHtml,
+  identityVerifyResultHtml,
+  parseIdentityStatus,
+  presentationFromWalletResult,
+  walletDeepLink,
+  type IdentityStatusParse,
+} from './identity.js';
 import type {
   Passport,
   Permission,
@@ -1347,21 +1359,25 @@ async function renderEvidence(): Promise<void> {
   const payments = el<HTMLElement>('evidencePayments');
   const cardNote = el<HTMLElement>('evidenceCardNote');
   const contractWallet = el<HTMLElement>('evidenceContractWallet');
+  const identity = el<HTMLElement>('evidenceIdentity');
   summary.textContent = 'Reading live testnet state.';
   agents.innerHTML = '<p>Reading live testnet state.</p>';
   payments.innerHTML = '<p>Reading live testnet state.</p>';
   contractWallet.innerHTML = '<p>Reading live testnet state.</p>';
+  identity.innerHTML = '<p>Reading live testnet state.</p>';
   const agentResults = await Promise.all(EVIDENCE_AGENTS.map(fetchEvidenceAgent));
   const paymentResults = await Promise.all([
     fetchEvidencePayment('merchant'),
     fetchEvidencePayment('x402'),
   ]);
   const contractWalletResult = await fetchEvidenceContractWallet();
+  const identityResult = await fetchIdentityStatus();
   summary.textContent = evidenceSummaryHtml(
     agentResults,
     paymentResults,
     new Date().toISOString(),
     contractWalletResult,
+    identityResult.parsed ?? { ok: false, error: identityResult.error ?? 'unreadable' },
   );
   agents.innerHTML = agentResults.map((result) => evidenceAgentCardHtml(result)).join('');
   cardNote.innerHTML = evidenceCardNoteHtml(agentResults);
@@ -1369,6 +1385,27 @@ async function renderEvidence(): Promise<void> {
     .map((payment) => evidencePaymentCardHtml(payment))
     .join('');
   contractWallet.innerHTML = evidenceContractWalletHtml(contractWalletResult);
+  identity.innerHTML = evidenceIdentityHtml(identityResult.parsed, identityResult.error);
+}
+
+/**
+ * Root identity credential and recorded proof, read live from the
+ * identity status endpoint. A failed read is a failed check with
+ * the reason, never a stale credential shown as live.
+ */
+async function fetchIdentityStatus(): Promise<{
+  parsed: IdentityStatusParse | null;
+  error?: string;
+}> {
+  try {
+    const data = await fetchJson(IDENTITY_STATUS_URL, 15000);
+    return { parsed: parseIdentityStatus(data) };
+  } catch (error) {
+    return {
+      parsed: null,
+      error: `The root credential could not be read live just now (${errorMessage(error)}).`,
+    };
+  }
 }
 
 /**
@@ -1464,6 +1501,225 @@ function initEvidence(): void {
     void renderEvidence();
   });
   void renderEvidence();
+}
+
+
+// ---------------------------------------------------------------------------
+// Identity page: ZK attribute proof against the root testnet identity
+// credential. WalletConnect sign client loads from the UMD script tag
+// in the page partial, the same pattern as the live run page. Pairing
+// is a tappable deep link plus a copy button, never QR only, so the
+// flow works on one phone. The backend issues the single use
+// challenge and verifies the presentation; this page never sees a
+// seed and never signs anything itself.
+// ---------------------------------------------------------------------------
+
+interface WalletConnectSession {
+  topic: string;
+  namespaces: Record<string, { accounts?: string[] }>;
+}
+
+interface WalletConnectClient {
+  connect(params: unknown): Promise<{
+    uri?: string;
+    approval: () => Promise<WalletConnectSession>;
+  }>;
+  request(params: unknown): Promise<unknown>;
+  session: { getAll: () => WalletConnectSession[] };
+}
+
+function walletConnectSignClient(): {
+  init: (params: unknown) => Promise<WalletConnectClient>;
+} | null {
+  const w = window as unknown as Record<string, unknown>;
+  const ns = w['@walletconnect/sign-client'] as
+    | { SignClient?: { init: (params: unknown) => Promise<WalletConnectClient> } }
+    | undefined;
+  if (ns?.SignClient && typeof ns.SignClient.init === 'function') return ns.SignClient;
+  const direct = w.SignClient as
+    | { init?: (params: unknown) => Promise<WalletConnectClient> }
+    | undefined;
+  if (direct && typeof direct.init === 'function') {
+    return direct as { init: (params: unknown) => Promise<WalletConnectClient> };
+  }
+  return null;
+}
+
+function sessionAccount(session: WalletConnectSession): string | null {
+  const accounts = session.namespaces.ccd?.accounts ?? [];
+  const first = accounts[0];
+  if (first === undefined) return null;
+  return first.substring(first.lastIndexOf(':') + 1);
+}
+
+async function postJson(url: string, body: unknown): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    return (await res.json()) as unknown;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function initIdentity(): void {
+  const statusBox = el<HTMLElement>('identityStatus');
+  const walletStatus = el<HTMLElement>('identityWalletStatus');
+  const resultBox = el<HTMLElement>('identityResult');
+  const connectBtn = el<HTMLButtonElement>('identityConnectBtn');
+  const proveBtn = el<HTMLButtonElement>('identityProveBtn');
+  const openWallet = el<HTMLAnchorElement>('identityOpenWallet');
+  const copyUriBtn = el<HTMLButtonElement>('identityCopyUriBtn');
+  let client: WalletConnectClient | null = null;
+  let session: WalletConnectSession | null = null;
+  let pairingUri = '';
+
+  const refreshStatus = async (): Promise<void> => {
+    const result = await fetchIdentityStatus();
+    statusBox.innerHTML = identityStatusHtml(result.parsed, result.error);
+  };
+  void refreshStatus();
+
+  const adoptSession = (approved: WalletConnectSession): void => {
+    session = approved;
+    const account = sessionAccount(approved);
+    if (account === ROOT_PRINCIPAL) {
+      walletStatus.textContent = 'Wallet connected as the human root account. Tap Request identity proof.';
+      proveBtn.disabled = false;
+    } else {
+      walletStatus.textContent = `Wallet connected as ${account ?? 'an unknown account'}, not the human root account. The proof must come from the root account, so reconnect with that account selected.`;
+      proveBtn.disabled = true;
+    }
+    connectBtn.textContent = 'Reconnect wallet';
+  };
+
+  copyUriBtn.addEventListener('click', () => {
+    if (pairingUri === '') return;
+    void navigator.clipboard
+      .writeText(pairingUri)
+      .then(() => {
+        copyUriBtn.textContent = 'Pairing link copied';
+        setTimeout(() => {
+          copyUriBtn.textContent = 'Copy pairing link';
+        }, 2000);
+      })
+      .catch(() => {
+        walletStatus.textContent = 'Copy failed in this browser. Use the Open the wallet app button instead.';
+      });
+  });
+
+  connectBtn.addEventListener('click', () => {
+    void (async () => {
+      try {
+        connectBtn.disabled = true;
+        walletStatus.textContent = 'Preparing the wallet connection.';
+        if (client === null) {
+          const SignClient = walletConnectSignClient();
+          if (SignClient === null) {
+            throw new Error('The WalletConnect library did not load. Check the connection and reload the page.');
+          }
+          client = await SignClient.init({
+            projectId: 'd1cb5d0e39358d181dceddbd32c2a005',
+            metadata: {
+              name: 'ROOTLINE identity proof',
+              description: 'ZK attribute proof against the ROOTLINE root testnet identity',
+              url: 'https://rootline-fawn.vercel.app/app/identity.html',
+              icons: [],
+            },
+            logger: 'error',
+          });
+          const existing = client.session.getAll();
+          const restored = existing[existing.length - 1];
+          if (restored !== undefined && sessionAccount(restored) === ROOT_PRINCIPAL) {
+            adoptSession(restored);
+            return;
+          }
+        }
+        const { uri, approval } = await client.connect({
+          requiredNamespaces: {
+            ccd: {
+              chains: ['ccd:testnet'],
+              methods: ['request_verifiable_presentation', 'sign_message'],
+              events: ['accounts_changed', 'chain_changed'],
+            },
+          },
+        });
+        if (uri === undefined || uri === '') {
+          throw new Error('WalletConnect returned no pairing link.');
+        }
+        pairingUri = uri;
+        openWallet.href = walletDeepLink(uri);
+        openWallet.hidden = false;
+        copyUriBtn.hidden = false;
+        walletStatus.textContent = 'Tap Open the wallet app, approve the connection there, then come back to this page.';
+        const approved = await approval();
+        adoptSession(approved);
+      } catch (error) {
+        walletStatus.textContent = `Connection failed: ${errorMessage(error)} Nothing was connected. Tap Connect wallet to try again.`;
+      } finally {
+        connectBtn.disabled = false;
+      }
+    })();
+  });
+
+  proveBtn.addEventListener('click', () => {
+    void (async () => {
+      try {
+        if (client === null || session === null) {
+          throw new Error('Connect the wallet first.');
+        }
+        proveBtn.disabled = true;
+        resultBox.innerHTML = '<p>Requesting a fresh single use challenge.</p>';
+        const challengeData = (await postJson(IDENTITY_CHALLENGE_URL, {})) as {
+          challenge?: string;
+          credentialStatements?: unknown;
+          explanation?: string;
+        };
+        if (
+          typeof challengeData.challenge !== 'string' ||
+          challengeData.credentialStatements === undefined
+        ) {
+          throw new Error(challengeData.explanation ?? 'The challenge endpoint did not issue a challenge.');
+        }
+        resultBox.innerHTML = '<p>Open the wallet app and approve revealing the first name attribute, then come back to this page.</p>';
+        openWallet.hidden = false;
+        const walletResult = await client.request({
+          topic: session.topic,
+          chainId: 'ccd:testnet',
+          request: {
+            method: 'request_verifiable_presentation',
+            params: {
+              paramsJson: JSON.stringify({
+                challenge: challengeData.challenge,
+                credentialStatements: challengeData.credentialStatements,
+              }),
+            },
+          },
+        });
+        const presentation = presentationFromWalletResult(walletResult);
+        if (presentation === null) {
+          throw new Error('The wallet answer did not carry a presentation this page could read.');
+        }
+        resultBox.innerHTML = '<p>Presentation received. The backend is verifying it against the root credential read live.</p>';
+        const verifyData = await postJson(IDENTITY_VERIFY_URL, {
+          challenge: challengeData.challenge,
+          presentation,
+        });
+        resultBox.innerHTML = identityVerifyResultHtml(verifyData);
+        await refreshStatus();
+      } catch (error) {
+        resultBox.innerHTML = `<p>${badge('NOT VERIFIED', 'bad')} ${esc(errorMessage(error))} Nothing was recorded. Request a fresh proof and try again.</p>`;
+      } finally {
+        proveBtn.disabled = session === null || sessionAccount(session) !== ROOT_PRINCIPAL;
+      }
+    })();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -3870,6 +4126,7 @@ function boot(): void {
     if (page === 'merchants') initMerchants();
     if (page === 'evidence') initEvidence();
     if (page === 'flow') void initFlow();
+    if (page === 'identity') initIdentity();
   } catch (error) {
     const banner = el<HTMLElement>('bootError');
     banner.classList.add('show');

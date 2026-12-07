@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Identity proof · ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="identity">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="../index.html">Live demo</a>
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html">Evidence</a>
+        <a href="./flow.html">Live flow</a>
+        <a href="./identity.html" aria-current="page">Identity</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<div class="banner err" id="bootError" role="status"></div>
+  <h1>Identity proof</h1>
+  <p class="lede">A ZK attribute proof against a testnet identity, bound to the human root account that owns the ROOTLINE agents.</p>
+
+  <div class="panel">
+    <h2>What this proves</h2>
+    <p>The human root account <code>2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8</code> holds an identity credential on Concordium testnet. It was issued by Digital Trust Solutions TestNet, identity provider 3, and it is valid to December 2031. The status panel below reads that credential live from the chain when this page loads.</p>
+    <p>When the root holder approves the proof in the Concordium Wallet for Testnet, the wallet produces a zero knowledge presentation that reveals the first name attribute and nothing else. The ROOTLINE backend checks the presentation against a fresh single use challenge, verifies the cryptography against testnet, and binds the proven credential to the first credential of the root account read live. A passing proof shows the holder controls the root credential.</p>
+  </div>
+
+  <div class="panel">
+    <h2>What this does not prove</h2>
+    <p>Testnet identities are issued without verification. This credential was issued without real world document verification, so the proof does not prove a real world identity and ROOTLINE never claims it does. The same flow on mainnet, where identity providers verify documents before issuing, is the production path. Only the revealed first name and proof metadata are recorded. No document number and no national id is ever requested or stored.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Root credential and recorded proof</h2>
+    <div id="identityStatus"><p>Reading the root credential live.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>Run the proof</h2>
+    <p>Root holder only. You need the Concordium Wallet for Testnet app on this phone, with the root account restored and its identity recovered from identity provider 3. Your seed stays in your wallet. Never share it with anyone, including this page.</p>
+    <ol>
+      <li>Tap Connect wallet. A tappable link opens the wallet app on this same phone. Approve the connection there, then come back to this page.</li>
+      <li>Tap Request identity proof. The wallet asks you to approve revealing the first name attribute. Approve it there, then come back to this page.</li>
+      <li>This page sends the presentation to the backend, which verifies it and records the proof metadata shown above.</li>
+    </ol>
+    <div class="stack">
+      <button class="btn-primary" id="identityConnectBtn" type="button">Connect wallet</button>
+      <a class="btn btn-quiet" id="identityOpenWallet" href="#" hidden>Open the wallet app</a>
+      <button class="btn-quiet" id="identityCopyUriBtn" type="button" hidden>Copy pairing link</button>
+      <button class="btn-primary" id="identityProveBtn" type="button" disabled>Request identity proof</button>
+    </div>
+    <p class="small" id="identityWalletStatus">Wallet not connected yet.</p>
+    <div id="identityResult"></div>
+  </div>
+
+  <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The identity page runs a ZK attribute proof against the root testnet identity credential, issued without real world document verification. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>
+

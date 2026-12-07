@@ -44,6 +44,7 @@ import {
   formatTime,
   shortFp,
 } from './live-agents.js';
+import type { IdentityStatusParse } from './identity.js';
 
 export const EVIDENCE_MCP_URL = 'https://agent-registry-mcp.concordium.com';
 
@@ -583,7 +584,7 @@ export function evidenceCardNoteHtml(agentResults: EvidenceAgentResult[]): strin
   const tokens = (results: EvidenceAgentResult[]): string =>
     results.map((result) => result.record.tokenId).join(', ');
   const badgeMeaning =
-    'A valid badge proves a verified human stands behind each agent. It does not prove the agent will act well inside its authority.';
+    'A valid badge proves the Agent Card is set on chain and its hash matches. It proves no identity and it does not prove the agent will act well inside its authority. Identity is proven separately on the identity page, as a ZK attribute proof against a testnet identity issued without real world document verification.';
   const unreadLine =
     unread.length === 0
       ? ''
@@ -803,7 +804,8 @@ export function evidenceContractWalletHtml(result: EvidenceContractWallet): stri
 
 /**
  * Summary line over all checks: four checks per agent plus the two
- * payments, plus the contract wallet check when it is passed in.
+ * payments, plus the contract wallet check and the root identity
+ * credential check when they are passed in.
  * A check is live when it was read just now, failed when the live
  * read did not answer or did not match the record, and record when
  * the metadata row fell back to the on chain record.
@@ -813,6 +815,7 @@ export function evidenceSummaryHtml(
   payments: EvidencePayment[],
   checkedAt: string,
   contractWallet?: EvidenceContractWallet | null,
+  identity?: IdentityStatusParse | null,
 ): string {
   let live = 0;
   let failed = 0;
@@ -835,6 +838,10 @@ export function evidenceSummaryHtml(
   }
   if (contractWallet !== undefined && contractWallet !== null) {
     if (contractWallet.status === 'live') live += 1;
+    else failed += 1;
+  }
+  if (identity !== undefined && identity !== null) {
+    if (identity.ok) live += 1;
     else failed += 1;
   }
   const total = live + failed + record;

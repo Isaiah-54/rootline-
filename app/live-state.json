@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T10:10:31.213Z",
+  "generatedAt": "2026-12-07T10:25:14.227Z",
   "tokens": [
     {
       "tokenId": 1703,
@@ -106,9 +106,9 @@
   ],
   "anchorProvenance": "All four anchors were sent by the facilitator account, not by the human root wallet, because the wallet cannot send the RegisterData transaction type over WalletConnect. Each anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it.",
   "balances": {
-    "facilitator": "1062971886",
-    "payer": "97000000",
-    "human": "18350880138"
+    "facilitator": "38143280",
+    "payer": "32779850",
+    "human": "17114720424"
   },
   "payment": {
     "txHash": "cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910",

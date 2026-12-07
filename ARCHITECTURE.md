@@ -2,7 +2,7 @@
 
 Status: 5 December 2026. Architecture plus a live testnet build. Four agents registered, all four fingerprints anchored, x402 settled, public verifier live, endpoint protection landed. See §12.2b and §12.2c for the live state.
 Hackathon: Concordium Trusted Agents, Encode Club. Submissions close 9 December 2026, 23:59 UTC.
-Network: Concordium testnet only. Entry is free. Testnet identity is a mock identity.
+Network: Concordium testnet only. Entry is free. The root account holds a testnet identity credential issued without real-world verification; the identity proof flow (§17) is a ZK attribute proof against that testnet identity.
 
 The settled name is ROOTLINE. An early draft also called the project COMMAND. Use ROOTLINE everywhere.
 
@@ -29,7 +29,7 @@ Architecture is protocol first. The passport format (§3), the signature model (
 
 | Actor | What it is | Testnet reality |
 |---|---|---|
-| Human root principal | A human, the root of accountability | A throwaway testnet account with a mock identity. The account address is the root principal. |
+| Human root principal | A human, the root of accountability | A testnet account holding an identity credential from identity provider 3 (Digital Trust Solutions TestNet), issued without real-world verification. The account address is the root principal. |
 | Procurement agent | Registered agent owned by the human. May research and purchase within its authority. | CIS-8004 token on testnet registry `<12802,0>`. |
 | Research agent | Subagent of procurement. May research, cannot purchase. | CIS-8004 token. |
 | Price comparison agent | Subagent of research. May query approved price APIs only. Read only. | CIS-8004 token. |
@@ -413,7 +413,7 @@ Every assumption the design makes, with whether the research report verifies it 
 | Hosted MCP server at `agent-registry-mcp.concordium.com/mcp` with `agent_by_token_address`, `agents_by_owner`, `verify_agent_card`, plus badge check REST | Verified | Research §1 |
 | x402 via `@x402/concordium`, merged into the official x402 repo; testnet payments in CCD work; builders run their own facilitator; the agent never holds CCD | Verified | Research §1 |
 | Sponsored transactions are protocol level, sponsor bound to one payload, CCD transfer about €0.01 | Verified | Research §1 |
-| Testnet identity is a mock identity, no government ID, no KYC, no payment, full attribute set | Verified | Research §1 |
+| Testnet identities are issued without verification, no government ID, no KYC, no payment, full attribute set; the root credential (provider 3, valid to Dec 2031) was read live 7 Dec 2026 | Verified | Live gRPC-web read, §17 |
 | Protocol Level Locks are NOT live (public testnet mid December 2026, mainnet 27 January 2027), so no protocol enforcement or escrow is possible for this deadline | Verified | Research §0, §4 |
 | Testnet PLT exists (EURQ live on testnet); no universal PLT faucet, so v1 charges in test CCD | Verified | Research §1 |
 | CIS-8 External Key Registry exists on mainnet at `<10081,0>` and binds a Concordium account to Ethereum, Solana, and Cosmos keys | Verified (mainnet) | Research §1 |
@@ -430,7 +430,7 @@ Every assumption the design makes, with whether the research report verifies it 
 | RegisterData transaction format, cost on testnet, and the read back path through the node gRPC API | Anchoring and revocation both depend on it | Send one RegisterData transaction, read it back, confirm finalisation |
 | Testnet node gRPC endpoint and `@concordium/node-sdk` v9 testnet configuration | All chain reads go through it | Connect from the VM, read account info and a transaction status |
 | Testnet CCD faucet amount and claim path | Demo accounts need funds for anchoring | Claim and confirm the balance |
-| Testnet account creation and mock identity flow, and whether a local testnet account can sign without the browser wallet | The demo human signs the root passport locally | Create the throwaway human account and sign a test message with its key |
+| Testnet account creation and identity flow (historical wording; see §17), and whether a local testnet account can sign without the browser wallet | The demo human signs the root passport locally | Create the throwaway human account and sign a test message with its key |
 | Whether an Agent Card URL and hash can be updated after registration | Confirms the passport and card separation is the right call; v1 does not need it | Check the registry docs and dashboard |
 | Hosted MCP server reachable from this VM (the VM has proxy quirks) | Registry lookups in the verifier may use it | Call `agent_by_token_address` from the VM |
 | `@x402/concordium` facilitator setup on testnet (package exists on npm at 2.33.0, verified 2 December) | Day 6 paid service depends on it | Run the package example against testnet |
@@ -454,7 +454,7 @@ Full build status (2026-12-05): every component is implemented and integrated. `
 
 Unblocked 2026-12-04: the live run is done. Four agents are registered on testnet, role and fingerprint metadata are linked on chain for all four, all four RegisterData anchors are finalised (§12.2b), and two 1 test CCD payments settled on chain (x402 `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`, live merchant `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`). The VM still cannot complete POST/PUT requests to Concordium directly; the live writes reached the chain through the facilitator account and the phone wallet instead, and the 1754 anchor went through the `api/anchor.ts` facilitator endpoint. What remains from the old blockers:
 - Faucet path documented (PUT https://wallet-proxy.testnet.concordium.com/v0/testnetGTUDrop/<address>, wallet flow gives 20,000 CCD once per account) but the PUT hangs from the VM. No longer blocking: the accounts are funded.
-- Mock identity: the identity request is built and saved (scripts/create-identity-request.ts, state/identity-request.json) with the issuance URL from the wallet proxy metadata, but the id-service form was never submitted (its POST hangs from this VM, and the GET probe approvals timed out). No longer on the critical path: the live human account was created through the wallet app instead. Headless signing itself is NOT disproven: the SDK signs locally (buildBasicAccountSigner + signTransaction, and the credential digest is signed with the HdWallet-derived key) and only submission needs the network. The blocker is network + identity issuance, not signing.
+- Identity request (historical, superseded by §17): the identity request is built and saved (scripts/create-identity-request.ts, state/identity-request.json) with the issuance URL from the wallet proxy metadata, but the id-service form was never submitted (its POST hangs from this VM, and the GET probe approvals timed out). No longer on the critical path: the live human account was created through the wallet app instead. Headless signing itself is NOT disproven: the SDK signs locally (buildBasicAccountSigner + signTransaction, and the credential digest is signed with the HdWallet-derived key) and only submission needs the network. The blocker is network + identity issuance, not signing.
 - Encode portal late registration: done. Isaiah created the project page on 2026-12-05, a day before the 6 December deadline.
 
 ### 12.2b Live run anchors (2026-12-03 to 2026-12-05)
@@ -549,7 +549,9 @@ What ROOTLINE does not stop, and the submission must say so:
 | `src/dashboard/server.ts` | Dashboard pages, with the verifier REST routes mounted. |
 | `src/demo/rogue-subagent.ts` | The Rogue Subagent Test, scripted end to end. |
 | `src/x402/service.ts` | Paid dataset service and facilitator wiring. |
-| `scripts/create-identity-request.ts` | Builds the mock identity request and issuance URL. |
+| `scripts/create-identity-request.ts` | Builds the testnet identity request and issuance URL (historical; the live root credential came through the wallet). |
+| `src/identity/proof.ts` | Identity proof core: single-use challenges, presentation guards, root credential binding, in-process verification. |
+| `api/identity-challenge.ts` / `api/identity-verify.ts` / `api/identity-status.ts` | Identity proof endpoints: challenge issuance, presentation verification, live credential plus recorded proof status. |
 | `scripts/register-demo-agents.ts` | Three stages: human account, faucet, demo agent registration. |
 | `test/` | Unit tests (engine, verifier, client, graph, dashboard, demo, x402). No chain needed except the four live HTTP read tests. |
 
@@ -593,3 +595,17 @@ The contract's live proof ran on a disposable test branch on 6 Dec 2026, like th
 ### 16.5 Per-agent spent ledger
 
 The merchant endpoint's per-agent ledger (`src/spend-ledger/store.ts`, Upstash Redis REST) records every settled merchant payment per agent, keyed by its finalised transaction hash, and reserves the amount atomically against the agent's remaining budget before settling, with a 5-minute TTL. The dashboard spending guard panel shows real per-agent remaining: the passport limit minus settled spend minus live reservations. The ledger is the foundation the contract wallet builds on for the merchant flow; the contract's own spent and remaining are contract state, verifiable on chain. See `contracts/spend-wallet/DESIGN.md` for the full design.
+
+
+## 17. Identity proof: ZK attribute proof against the root testnet identity
+
+Added 7 Dec 2026, after the Encode submission; the submitted entry is unchanged. The human root account `2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8` holds an identity credential on chain, read live on 7 Dec 2026: identity provider 3 (Digital Trust Solutions TestNet), credId `8a94c3e8da85e430ec309ca031aff167bc96dc3358190a5ccaa4aa7fe57914f2f1b00b14d8407ea19205235ab904e529`, policy valid to December 2031, attribute commitments present, none revealed. Testnet identities are issued without verification, so the credential was issued without real-world document verification. Honest claim ceiling everywhere: a ZK attribute proof against a testnet identity. A recorded proof shows the holder controls the root credential; it never proves a real-world identity. Document-verified identity is the mainnet step, running the same flow against a mainnet credential with mainnet issuer pinning.
+
+Flow, pattern adopted from Deplace (Apache-2.0) with attribution, code in `src/identity/proof.ts`:
+
+1. `POST /api/identity-challenge` issues a single-use 32-byte hex challenge, 5-minute TTL, bound to the root account and optionally an agent token, rate limited, stored in the spend-ledger Upstash KV, failing closed. The credential statement is built server side with `Web3StatementBuilder`: issuer pinned to provider 3, reveal `firstName` only, never a document number or national id.
+2. `app/identity.html` connects the Concordium Wallet for Testnet over WalletConnect (`ccd:testnet`, `request_verifiable_presentation`) with a tappable deep link and copy button, same-phone safe, and the root holder approves the presentation.
+3. `POST /api/identity-verify` consumes the challenge exactly once before verification, applies pre-verification guards (16KB cap, exactly one account credential, issuer DID pinned to provider 3, context equal to the challenge, statement deep-equal to the requested statement), binds the proven credId to the root account's first credential read live, checks policy expiry, and verifies cryptography in process with `@concordium/web-sdk` (`getPublicData` plus `verifyPresentation`). No hosted verifier trust assumption, no on-chain write, no CCD spent.
+4. Only proof metadata is recorded (issuer, credId, account, agent, challenge hash, timestamp, revealed first name); the presentation is never stored. `GET /api/identity-status` reads the credential live and returns the recorded metadata. The evidence page shows both and states plainly when no proof has been recorded yet; a failed live read is FAILED with the reason.
+
+The badge remains a separate fact: the Verified by Concordium badge proves the Agent Card is set on chain and its hash matches; it proves no identity. Full design in `docs/identity-integration.md`.

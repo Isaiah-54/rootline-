@@ -77,6 +77,20 @@ export const CONTRACT_SPEND_STATUS_URL = 'https://rootline-fawn.vercel.app/api/c
 export const CONTRACT_WALLET_RECORD_URL = './contract-wallet.json';
 
 /**
+ * The hosted identity endpoints. Same absolute URL pattern as the
+ * verifier: the frontend is served from both GitHub Pages and
+ * Vercel. Status reads the root credential live and the recorded
+ * proof metadata. Challenge issues a single use proof challenge.
+ * Verify checks a wallet presentation in process and binds it to
+ * the root credential. The claim ceiling is a ZK attribute proof
+ * against a testnet identity issued without real world document
+ * verification.
+ */
+export const IDENTITY_STATUS_URL = 'https://rootline-fawn.vercel.app/api/identity-status';
+export const IDENTITY_CHALLENGE_URL = 'https://rootline-fawn.vercel.app/api/identity-challenge';
+export const IDENTITY_VERIFY_URL = 'https://rootline-fawn.vercel.app/api/identity-verify';
+
+/**
  * RegisterData anchor state, verified live on 2026-12-03 (procurement)
  * and 2026-12-04 (research and price comparison); see
  * docs/anchor-results-20261203.json, docs/anchor-results-20261204.json

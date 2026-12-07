@@ -731,6 +731,22 @@ describe('evidence contract wallet', () => {
       failed,
     );
     expect(failedSummary).toContain('18 of 19 checks read live, 1 failed, 0 shown from the on chain record.');
+    const withIdentity = evidenceSummaryHtml(
+      [liveResult1703(), liveResult1703(), liveResult1703(), liveResult1703()],
+      [livePayment('merchant'), livePayment('x402')],
+      '2026-12-07T12:00:00.000Z',
+      liveContractWallet(),
+      { ok: true, value: {} as never },
+    );
+    expect(withIdentity).toContain('20 of 20 checks read live, 0 failed, 0 shown from the on chain record.');
+    const identityFailed = evidenceSummaryHtml(
+      [liveResult1703(), liveResult1703(), liveResult1703(), liveResult1703()],
+      [livePayment('merchant'), livePayment('x402')],
+      '2026-12-07T12:00:00.000Z',
+      liveContractWallet(),
+      { ok: false, error: 'unreadable' },
+    );
+    expect(identityFailed).toContain('19 of 20 checks read live, 1 failed, 0 shown from the on chain record.');
   });
 
   test('expected proof state matches the live contract record', () => {
@@ -799,7 +815,8 @@ describe('evidence card note', () => {
     const html = evidenceCardNoteHtml([1703, 1704, 1705, 1754].map((id) => noteResult(id, true)));
     expect(html).toContain('Agent Cards are set.');
     expect(html).toContain('badge valid true');
-    expect(html).toContain('A valid badge proves a verified human stands behind each agent.');
+    expect(html).toContain('It proves no identity');
+    expect(html).not.toContain('verified human');
     expect(html).not.toContain('are not set');
     expect(html).not.toContain('badge valid false');
   });

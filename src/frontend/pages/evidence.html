@@ -32,6 +32,12 @@
   </div>
 
   <div class="panel">
+    <h2>Root identity credential</h2>
+    <p>The human root holds an identity credential on chain, issued by Digital Trust Solutions TestNet without real world document verification. The identity page runs a ZK attribute proof against that credential and the backend binds the proof to it read live. The state below is read live when this page loads.</p>
+    <div id="evidenceIdentity"><p>Reading live testnet state.</p></div>
+  </div>
+
+  <div class="panel">
     <h2>What this page does not prove</h2>
     <p id="evidenceCardNote"><strong>Agent Cards.</strong> Reading live testnet state.</p>
     <p><strong>Anchors were sent by the facilitator.</strong> Each RegisterData anchor proves its fingerprint is on chain in a finalised transaction. It does not prove the human root sent it. The anchors were sent by the facilitator account because the human wallet cannot send the RegisterData transaction type over WalletConnect. What ties a passport to the human root is the passport signature, verified against the human account keys.</p>
