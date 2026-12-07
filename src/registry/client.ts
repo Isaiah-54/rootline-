@@ -497,7 +497,19 @@ export function parseOptionalBytestring(bytes: Buffer): Buffer | undefined {
 export function parseOptionalAddress(bytes: Buffer): string | undefined {
   const r = new Reader(bytes);
   if (r.byte() === 0) return undefined;
-  return r.take(32).toString('hex');
+  const account = r.take(32);
+  // The registry stores the raw 32 account bytes. Every consumer
+  // expects the base58 account address (version byte 0x01 plus a
+  // 4-byte double-SHA-256 checksum), the same form the indexer and
+  // the wallet proxy return, so encode it here at the boundary.
+  // Returning the raw bytes as hex broke authorisation signing,
+  // which base58-decodes the address (found live 2026-12-07).
+  const data = Buffer.concat([Buffer.from([0x01]), account]);
+  const checksum = createHash('sha256')
+    .update(createHash('sha256').update(data).digest())
+    .digest()
+    .subarray(0, 4);
+  return base58Encode(Buffer.concat([data, checksum]));
 }
 
 // ---------------------------------------------------------------------------

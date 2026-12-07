@@ -112,29 +112,40 @@ export const ESTIMATED_PURCHASE_GAS_MICROCCD = 50_000_000n;
  */
 export const ENERGY_PRICE_MICROCCD_PER_NRG = 10_553n;
 /**
- * The node refuses a submission whose worst-case fee (max energy times
- * the energy price) exceeds the sender balance, so the energy cap for
- * each call is sized from the facilitator's live balance: 90% of the
- * balance, converted to NRG at the measured price. 90% absorbs a small
- * price drift; a larger drift fails closed at submission, spending
- * nothing. The cap never exceeds the 5,000 NRG submitter default.
+ * The node refuses a submission whose worst-case fee exceeds the
+ * sender balance. The worst case is the TOTAL energy (transaction
+ * base energy plus the contract execution cap) times the energy
+ * price, so the execution cap is sized from the facilitator's live
+ * balance with the base energy subtracted: 90% of the balance,
+ * converted to NRG at the measured price, minus the base allowance.
+ * 90% absorbs a small price drift; a larger drift fails closed at
+ * submission, spending nothing. The cap never exceeds the 5,000 NRG
+ * submitter default. Sizing without the base allowance was refused
+ * live on 2026-12-07 (balance 36.46 CCD, cap 3,109 NRG).
  */
 export const MAX_SPEND_WALLET_ENERGY = 5_000n;
+/** Allowance for the transaction base energy the node adds on top of
+ * the execution cap. A small contract update measured 1,190 NRG total
+ * (setBudget, 57-byte message); 1,000 NRG covers the base share of a
+ * reserve or settle call with its 344-byte message. */
+export const BASE_ENERGY_ALLOWANCE = 1_000n;
 /**
- * Minimum viable energy cap. Reserve uses about 1,720 NRG and settle
- * about 1,562 NRG measured; below 1,700 NRG a call cannot run, so a
- * balance that sizes the cap below this refuses with 502 instead of
- * paying a fee for a call the node must reject.
+ * Minimum viable execution cap. Reserve uses about 1,720 NRG total
+ * and settle about 1,562 NRG total measured, so 1,700 NRG of
+ * execution headroom is generous; below it a call is refused with
+ * 502 instead of paying a fee for a call the node must reject.
  */
 export const MIN_SPEND_WALLET_ENERGY = 1_700n;
 
 /**
- * Size the energy cap for one call from the sender's live balance.
- * Null when the balance cannot size a viable cap: the caller must
- * refuse instead of submitting.
+ * Size the execution energy cap for one call from the sender's live
+ * balance. Null when the balance cannot size a viable cap: the
+ * caller must refuse instead of submitting.
  */
 export function energyCapForBalance(balanceMicroCcd: bigint): bigint | null {
-  const cap = (balanceMicroCcd * 9n) / 10n / ENERGY_PRICE_MICROCCD_PER_NRG;
+  const cap =
+    (balanceMicroCcd * 9n) / 10n / ENERGY_PRICE_MICROCCD_PER_NRG -
+    BASE_ENERGY_ALLOWANCE;
   if (cap < MIN_SPEND_WALLET_ENERGY) return null;
   return cap > MAX_SPEND_WALLET_ENERGY ? MAX_SPEND_WALLET_ENERGY : cap;
 }

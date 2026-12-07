@@ -1,9 +1,56 @@
 {
   "startedAt": "2026-12-06T21:21:18.457Z",
   "facilitatorBalanceBeforeMicroCcd": "118615559",
-  "facilitatorSpentTodayMicroCcd": "1910843635",
+  "facilitatorSpentTodayMicroCcd": "0",
   "gate": {
-    "passed": false,
-    "reason": "GATE STOP: cap shortfall 25.843635 CCD: spent today 1910.843635 CCD plus the estimated 115.000000 CCD exceeds the 2000.000000 CCD daily cap. Run again after the 01:00 WAT reset. Nothing was spent."
-  }
+    "passed": true,
+    "reason": "balance and cap cover the estimated cost"
+  },
+  "agentTokenId": 1905,
+  "agentTokenIdHex": "7107000000000000",
+  "registerTxHash": "2f0547f95432722f8104010a6587ecbb7ce18e745aae9fea33ec2703ac61c443",
+  "registerCostMicroCcd": "23269050",
+  "agentFingerprint": "4dc6163e20fde0521a3f79c228aa1424b4e38fa7299a7c7f9018458352a849d0",
+  "agentPassportId": "rl_4dc6163e20fde052",
+  "agentPassport": {
+    "version": "rootline/1",
+    "agent": {
+      "registryContract": {
+        "index": 12802,
+        "subindex": 0
+      },
+      "tokenId": "7107000000000000"
+    },
+    "agentPublicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+    "parentPassportHash": null,
+    "rootPrincipal": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2",
+    "grantedBy": {
+      "kind": "human",
+      "account": "3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2"
+    },
+    "permitted": [
+      "READ_DATA",
+      "MAKE_PURCHASE"
+    ],
+    "prohibited": [],
+    "expiry": "2027-12-09T23:59:00Z",
+    "issuedAt": "2026-12-07T05:43:28.669Z",
+    "depth": 0,
+    "maxDepth": 3,
+    "constraints": {
+      "maxSpendCcd": 10
+    },
+    "passportId": "rl_4dc6163e20fde052",
+    "signature": {
+      "algorithm": "ed25519",
+      "publicKey": "65c7a9b7a6aaefbb52fd4551fbbef59c783b364ed484c99d2efb08b99eed3cf1",
+      "signature": "8abad766ae4070b429da4ae91d2c915bc8e6cd1603ff570b7ac63b423d43a0a637706849a3d3840b7a30839c1e27233a2c3a7101f1a2ece186877db8ecd9ed01"
+    },
+    "fingerprint": "4dc6163e20fde0521a3f79c228aa1424b4e38fa7299a7c7f9018458352a849d0"
+  },
+  "agentIssuedAt": "2026-12-07T05:43:28.669Z",
+  "roleTxHash": "75c2fcc5b82a3e73e53b71c5b1788f93469e2d74c989e559e5f8d871e9bd91d3",
+  "fingerprintTxHash": "624d7b11ca2dce10510a5a6d05090223e1a464a5a8568b8eb8653ae3a0476b16",
+  "anchorTxHash": "617b38a1d76d3fc63c2946d71bdca9dcf499fab3f157cbc14f765d03884ce5ec",
+  "setBudgetTxHash": "23bacf5a8286080b8c143627fec7321efb8a33a7500791506e20880490162025"
 }

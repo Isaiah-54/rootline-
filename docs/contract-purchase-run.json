@@ -1,0 +1,59 @@
+{
+  "runAt": "2026-12-07T05:48:14.930Z",
+  "agentTokenId": 1905,
+  "agentTokenIdHex": "7107000000000000",
+  "agentPassportId": "rl_4dc6163e20fde052",
+  "agentFingerprint": "4dc6163e20fde0521a3f79c228aa1424b4e38fa7299a7c7f9018458352a849d0",
+  "contract": {
+    "index": 13266,
+    "subindex": 0
+  },
+  "amountCcd": 1,
+  "merchant": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+  "reservationId": "8",
+  "reserveTransactionHash": "f8e031a77a183b6a71b1f3b2b57b73b436e7ea4108f953e735af38fc2318fa9f",
+  "settleTransactionHash": "178ff0805e2a3dfb4e78ebc0ca98aafa16abf22b70fb2a69160acb895a69332f",
+  "reserveFeeMicroCcd": "20631392",
+  "settleFeeMicroCcd": "18207311",
+  "budgetAfterSpentMicroCcd": "1000000",
+  "contractBalanceAfterMicroCcd": "4000000",
+  "idempotencyKey": "contract-purchase-1",
+  "endpointResponse": {
+    "paid": true,
+    "decision": "ALLOW",
+    "reason": "ALLOW",
+    "explanation": "Agent 7107000000000000 may MAKE_PURCHASE; chain valid from root principal 3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2.",
+    "agentTokenId": "7107000000000000",
+    "amountCcd": 1,
+    "recipient": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+    "contract": {
+      "index": 13266,
+      "subindex": 0
+    },
+    "reservationId": "8",
+    "reserveTransactionHash": "f8e031a77a183b6a71b1f3b2b57b73b436e7ea4108f953e735af38fc2318fa9f",
+    "reserveCostMicroCcd": "20631392",
+    "settleTransactionHash": "178ff0805e2a3dfb4e78ebc0ca98aafa16abf22b70fb2a69160acb895a69332f",
+    "settleCostMicroCcd": "18207311",
+    "budgetBefore": {
+      "totalMicroCcd": "10000000",
+      "perTxMaxMicroCcd": "10000000",
+      "dailyLimitMicroCcd": "10000000",
+      "spentMicroCcd": "0",
+      "dailySpentMicroCcd": "0",
+      "reservedMicroCcd": "0",
+      "revoked": false
+    },
+    "budgetAfter": {
+      "totalMicroCcd": "10000000",
+      "perTxMaxMicroCcd": "10000000",
+      "dailyLimitMicroCcd": "10000000",
+      "spentMicroCcd": "1000000",
+      "dailySpentMicroCcd": "1000000",
+      "reservedMicroCcd": "0",
+      "revoked": false
+    },
+    "contractBalanceBeforeMicroCcd": "5000000",
+    "contractBalanceAfterMicroCcd": "4000000"
+  }
+}

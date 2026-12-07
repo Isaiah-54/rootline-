@@ -278,9 +278,10 @@ describe('contract-purchase endpoint', () => {
     expect(updates[0].message?.length).toBe(344);
     expect(updates[1].message?.length).toBe(8);
     // 40 CCD sizes the cap to 40,000,000 x 0.9 / 10,553 = 3,411 NRG,
-    // under the 5,000 NRG default and above the 1,700 NRG floor.
-    expect(updates[0].maxEnergy).toBe(3411n);
-    expect(updates[1].maxEnergy).toBe(3411n);
+    // minus the 1,000 NRG base energy allowance = 2,411 NRG, under
+    // the 5,000 NRG default and above the 1,700 NRG floor.
+    expect(updates[0].maxEnergy).toBe(2411n);
+    expect(updates[1].maxEnergy).toBe(2411n);
   });
 
   test('the same idempotency key with the same request replays without a second spend', async () => {
@@ -633,13 +634,19 @@ describe('energyCapForBalance', () => {
     expect(energyCapForBalance(118_615_559n)).toBe(5000n);
   });
 
-  test('the cap tracks the balance: 38.91 CCD sizes 3,318 NRG, 20.76 CCD sizes 1,770 NRG', () => {
-    expect(energyCapForBalance(38_910_000n)).toBe(3318n);
-    expect(energyCapForBalance(20_760_000n)).toBe(1770n);
+  test('the cap tracks the balance, minus the base energy allowance', () => {
+    // 38.91 CCD: 3,318 NRG at 90% of balance, minus 1,000 base = 2,318.
+    expect(energyCapForBalance(38_910_000n)).toBe(2318n);
+    // 36.46 CCD was refused live on 2026-12-07 when the cap ignored
+    // base energy (3,109 NRG); with the allowance it sizes 2,109.
+    expect(energyCapForBalance(36_463_746n)).toBe(2109n);
   });
 
   test('a balance below the viable floor returns null', () => {
     expect(energyCapForBalance(1_000_000n)).toBeNull();
     expect(energyCapForBalance(19_000_000n)).toBeNull();
+    // 20.76 CCD cannot cover base plus a viable execution cap; the
+    // node would refuse the submission, so sizing refuses first.
+    expect(energyCapForBalance(20_760_000n)).toBeNull();
   });
 });

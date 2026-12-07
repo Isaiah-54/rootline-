@@ -23,6 +23,7 @@ import {
   encodeSetMetadataParam,
   encodeTokenAddress,
   parseAgentView,
+  parseOptionalAddress,
   revocationPayload,
   tokenAddressString,
   tokenIdFromHex,
@@ -84,6 +85,28 @@ describe('badges', () => {
     expect(tokenAddressString(12802, 0, 0)).toBe(
       'ccd:4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796/cis-2:JyP9TtQC3HCNrTYR3sc2T',
     );
+  });
+});
+
+describe('optional address parsing (getAgentWallet)', () => {
+  it('encodes the raw account bytes as the base58 address', () => {
+    // The facilitator account: registry bytes to the address every
+    // other surface shows. Returning hex here broke authorisation
+    // signing live on 2026-12-07.
+    const bytes = Buffer.concat([
+      Buffer.from([0x01]),
+      Buffer.from(
+        '3db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca66224',
+        'hex',
+      ),
+    ]);
+    expect(parseOptionalAddress(bytes)).toBe(
+      '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2',
+    );
+  });
+
+  it('returns undefined for the None tag', () => {
+    expect(parseOptionalAddress(Buffer.from([0x00]))).toBeUndefined();
   });
 });
 

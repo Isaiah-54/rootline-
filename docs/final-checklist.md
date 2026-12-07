@@ -22,7 +22,7 @@ Open: https://rootline-fawn.vercel.app/app/ (or https://isaiah-54.github.io/root
 2. Lede starts "A human owns a registered agent on Concordium." and ends with the merchant sentence: "Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason."
 3. "Start here" sits near the top, with four steps in order: Evidence page, Live Flow page, Rogue Subagent Test, Contract wallet section. Each step is a link and each link opens.
 4. Spending guard panel shows real per agent remaining, and shows unknown, never 0, when the ledger cannot be read.
-5. Contract wallet panel shows contract 13266, 0, balance 5 CCD, test agent token 1825 with budget 10 CCD, spent 10 CCD, 0 CCD left, revoked.
+5. Contract wallet panel shows contract 13266, 0, balance 4 CCD, test agent token 1825 with budget 10 CCD, spent 10 CCD, 0 CCD left, revoked.
 
 ## 3. Evidence page
 
@@ -31,7 +31,7 @@ Open: https://isaiah-54.github.io/rootline-/app/evidence.html
 1. Summary line reads "19 of 19 checks read live, 0 failed, 0 shown from the on chain record." No FAILED badge anywhere on the page.
 2. Four agent cards, tokens 1703, 1704, 1705, 1754. Each shows registry LIVE, metadata LIVE, badge check LIVE with badge valid true, anchor LIVE.
 3. Two payment cards, both LIVE: Merchant A and x402 settlement, each 1 test CCD, finalised, success.
-4. Contract wallet card shows LIVE: contract 13266, 0, test agent token 1825, budget 10 CCD, spent 10 CCD, 0 CCD left, revoked true, balance 5 CCD, and the line "19 of 19 tests passed on chain on 6 Dec 2026".
+4. Contract wallet card shows LIVE: contract 13266, 0, test agent token 1825, budget 10 CCD, spent 10 CCD, 0 CCD left, revoked true, balance 4 CCD, and the line "19 of 19 tests passed on chain on 6 Dec 2026, and on 7 Dec 2026 a merchant purchase settled through the contract wallet end to end".
 5. Press "Recheck live now": the page reads again and still shows 19 of 19.
 
 ## 4. Live flow page
@@ -44,7 +44,7 @@ Open: https://isaiah-54.github.io/rootline-/app/flow.html
 4. Step 4 Verify allow and deny: token 1705 READ_DATA ALLOW, MAKE_PURCHASE DENY ACTION_NOT_PERMITTED, both from the live verifier.
 5. Step 5 Merchant pays: budget panel reads live; Merchant A allowed with a 1 test CCD payment, Merchant B denied with no payment. If the daily cap is hit the trigger is hidden with a plain reason; that is correct behaviour, not a failure.
 6. Step 6 Revocation kills the branch: revocation transaction 59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f finalised, both children DENY REVOKED_ANCESTOR.
-7. Step 7 Contract wallet enforces the spending: 19 of 19 tests passed, contract 13266, 0, budget 10 CCD spent in full, balance 5 CCD, live state read from the contract.
+7. Step 7 Contract wallet enforces the spending: 19 of 19 tests passed, contract 13266, 0, budget 10 CCD spent in full, balance 4 CCD, live state read from the contract.
 
 ## 5. Rogue Subagent Test
 
@@ -76,7 +76,7 @@ Call: POST https://rootline-fawn.vercel.app/api/verify-authority with agent toke
 
 1. Open the contract: https://testnet.ccdscan.io/?dcount=1&dentity=contract&daddress=13266. Contract 13266, subindex 0.
 2. Module ref 1d9154722270e3160b8664ef9271216cf980e30652f3ea562fb27b35735f7b3b, deploy transaction 0bd104eb516e875fccbbc38897a55d75a1b52b2ef5b1389ea87b02b56d85d147, fee 493.311570 CCD.
-3. Test agent token 1825, passport rl_3be2f9e9ab2671b8, budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, contract balance 5 CCD.
+3. Test agent token 1825, passport rl_3be2f9e9ab2671b8, budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, contract balance 4 CCD.
 4. 19 of 19 tests passed on chain, 6 Dec 2026. Full record in docs/on-chain-evidence.md and docs/contract-wallet-test-branch.json.
 5. The evidence page contract wallet card and the flow page step 7 both read this state live and match it.
 
