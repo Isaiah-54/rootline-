@@ -14,8 +14,12 @@ import {
   IdentityProofError,
   bindPresentationToRoot,
   consumeIdentityChallenge,
+  identityChallengeKeyFromEnv,
   identityCredentialStatements,
   issueIdentityChallenge,
+  issueSignedIdentityChallenge,
+  recordIdentityProof,
+  verifySignedIdentityChallenge,
   parseAndGuardPresentation,
   readIdentityProofRecord,
   verifyIdentityPresentation,
@@ -333,11 +337,11 @@ describe('identity endpoint handlers', () => {
     expect((second.out.body as { verified: boolean }).verified).toBe(true);
   });
 
-  test('handlers fail closed without a store', async () => {
+  test('handlers fail closed without a store and without a signing key', async () => {
     const challengeHandler = createIdentityChallengeHandler({ store: null, env: {} });
     const first = mockRes();
     await challengeHandler({ method: 'POST', body: {} }, first.res as never);
-    expect(first.out.status).toBe(503);
+    expect(first.out.status).toBe(502);
 
     const verifyHandler = createIdentityVerifyHandler({
       store: null,
@@ -349,7 +353,8 @@ describe('identity endpoint handlers', () => {
       { method: 'POST', body: { challenge: 'a'.repeat(64), presentation: '{}' } },
       second.res as never,
     );
-    expect(second.out.status).toBe(503);
+    expect(second.out.status).toBe(400);
+    expect((second.out.body as { error: string }).error).toBe('CHALLENGE_INVALID');
   });
 
   test('status handler reads the root credential live and reports no proof yet', async () => {
@@ -380,5 +385,132 @@ describe('identity endpoint handlers', () => {
     const { res, out } = mockRes();
     await handler({ method: 'GET' }, res as never);
     expect(out.status).toBe(502);
+  });
+});
+
+describe('signed stateless challenges (store outage fallback)', () => {
+  const ENV = { ROOTLINE_VERIFIER_SIGNING_KEY: 'ab'.repeat(64) } as NodeJS.ProcessEnv;
+  const key = identityChallengeKeyFromEnv(ENV)!;
+
+  test('key derivation requires a well formed signing key', () => {
+    expect(key).not.toBeNull();
+    expect(identityChallengeKeyFromEnv({})).toBeNull();
+    expect(identityChallengeKeyFromEnv({ ROOTLINE_VERIFIER_SIGNING_KEY: 'nope' })).toBeNull();
+  });
+
+  test('signed challenge verifies with the store down and reports not recorded', async () => {
+    const issued = issueSignedIdentityChallenge(key, '1703', NOW);
+    const result = await verifyIdentityPresentation(
+      null,
+      stubChain(),
+      {
+        challenge: issued.challenge,
+        challengeToken: issued.challengeToken,
+        presentation: presentation(issued.challenge),
+      },
+      NOW,
+      { challengeKey: key },
+    );
+    expect(result.record.agent).toBe('1703');
+    expect(result.recorded).toBe(false);
+    expect(result.recordSignature).toBeTruthy();
+  });
+
+  test('tampered token, wrong challenge, and expired token are rejected', async () => {
+    const issued = issueSignedIdentityChallenge(key, null, NOW);
+    const tampered = issued.challengeToken.slice(0, -2) + 'zz';
+    expect(verifySignedIdentityChallenge(key, tampered, issued.challenge, NOW)).toBeNull();
+    expect(
+      verifySignedIdentityChallenge(key, issued.challengeToken, 'f'.repeat(64), NOW),
+    ).toBeNull();
+    const later = new Date(NOW.getTime() + 301_000);
+    expect(
+      verifySignedIdentityChallenge(key, issued.challengeToken, issued.challenge, later),
+    ).toBeNull();
+    await expect(
+      verifyIdentityPresentation(
+        null,
+        stubChain(),
+        {
+          challenge: issued.challenge,
+          challengeToken: tampered,
+          presentation: presentation(issued.challenge),
+        },
+        NOW,
+        { challengeKey: key },
+      ),
+    ).rejects.toMatchObject({ code: 'CHALLENGE_INVALID' });
+  });
+
+  test('replay of a recorded proof is rejected when the store can be read', async () => {
+    const store = createMemoryKvStore();
+    const issued = issueSignedIdentityChallenge(key, null, NOW);
+    const first = await verifyIdentityPresentation(
+      store,
+      stubChain(),
+      {
+        challenge: issued.challenge,
+        challengeToken: issued.challengeToken,
+        presentation: presentation(issued.challenge),
+      },
+      NOW,
+      { challengeKey: key },
+    );
+    expect(first.recorded).toBe(true);
+    await expect(
+      verifyIdentityPresentation(
+        store,
+        stubChain(),
+        {
+          challenge: issued.challenge,
+          challengeToken: issued.challengeToken,
+          presentation: presentation(issued.challenge),
+        },
+        NOW,
+        { challengeKey: key },
+      ),
+    ).rejects.toMatchObject({ code: 'CHALLENGE_INVALID' });
+  });
+
+  test('challenge handler falls back to signed mode when the store throws', async () => {
+    const downStore = {
+      get: async () => { throw new Error('Upstash get failed: HTTP 401'); },
+      set: async () => { throw new Error('Upstash set failed: HTTP 401'); },
+      del: async () => { throw new Error('Upstash del failed: HTTP 401'); },
+      incrBy: async () => { throw new Error('down'); },
+      keys: async () => { throw new Error('Upstash keys failed: HTTP 401'); },
+      expire: async () => { throw new Error('down'); },
+    };
+    const handler = createIdentityChallengeHandler({ store: downStore, env: ENV, now: () => NOW });
+    const { res, out } = mockRes();
+    await handler({ method: 'POST', body: {} }, res as never);
+    expect(out.status).toBe(200);
+    const body = out.body as { mode: string; challenge: string; challengeToken: string };
+    expect(body.mode).toBe('signed');
+    expect(body.challenge).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.challengeToken).toBeTruthy();
+
+    const verifyHandler = createIdentityVerifyHandler({
+      store: downStore,
+      env: ENV,
+      chain: stubChain(),
+      now: () => NOW,
+    });
+    const second = mockRes();
+    await verifyHandler(
+      {
+        method: 'POST',
+        body: {
+          challenge: body.challenge,
+          challengeToken: body.challengeToken,
+          presentation: presentation(body.challenge),
+        },
+      },
+      second.res as never,
+    );
+    expect(second.out.status).toBe(200);
+    const verified = second.out.body as { verified: boolean; recorded: boolean };
+    expect(verified.verified).toBe(true);
+    expect(verified.recorded).toBe(false);
   });
 });

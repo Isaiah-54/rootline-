@@ -24,6 +24,7 @@ import {
   IDENTITY_MAX_PRESENTATION_BYTES,
   IdentityProofError,
   createIdentityChainReader,
+  identityChallengeKeyFromEnv,
   verifyIdentityPresentation,
   type IdentityChainReader,
 } from '../src/identity/proof.js';
@@ -47,6 +48,7 @@ export interface IdentityVerifyDeps {
 const verifyBody = z
   .object({
     challenge: z.string().regex(/^[0-9a-f]{64}$/),
+    challengeToken: z.string().min(1).max(2048).optional(),
     presentation: z.union([z.string().min(1), z.record(z.string(), z.unknown())]),
   })
   .strict();
@@ -87,25 +89,26 @@ export function createIdentityVerifyHandler(deps: IdentityVerifyDeps = {}) {
       res.status(400).json({ error: 'INVALID_INPUT', explanation: 'Request body failed validation.' });
       return;
     }
-    const store = deps.store ?? spendLedgerStoreFromEnv(deps.env ?? process.env);
-    if (store === null) {
-      res.status(503).json({
-        error: 'STORE_NOT_CONFIGURED',
-        explanation: 'The challenge store is not configured, so no proof can be verified. Failing closed.',
-      });
-      return;
-    }
+    const env = deps.env ?? process.env;
+    const store = deps.store ?? spendLedgerStoreFromEnv(env);
     const chain = deps.chain ?? createIdentityChainReader();
     try {
       const result = await verifyIdentityPresentation(
         store,
         chain,
-        { challenge: parsed.data.challenge, presentation: parsed.data.presentation },
+        {
+          challenge: parsed.data.challenge,
+          presentation: parsed.data.presentation,
+          challengeToken: parsed.data.challengeToken,
+        },
         deps.now ? deps.now() : new Date(),
+        { challengeKey: identityChallengeKeyFromEnv(env) },
       );
       res.status(200).json({
         verified: true,
+        recorded: result.recorded,
         record: result.record,
+        recordSignature: result.recordSignature,
         rootCredential: {
           account: result.root.account,
           credId: result.root.credId,
@@ -129,7 +132,7 @@ export function createIdentityVerifyHandler(deps: IdentityVerifyDeps = {}) {
       res.status(502).json({
         verified: false,
         error: 'CHAIN_OR_STORE_UNAVAILABLE',
-        explanation: 'The chain or the challenge store could not be reached, so nothing was verified or recorded. Failing closed.',
+        explanation: 'The chain could not be reached, so nothing was verified or recorded. Failing closed.',
       });
     }
   };

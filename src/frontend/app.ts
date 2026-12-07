@@ -2267,6 +2267,7 @@ function initIdentity(): void {
         log('Requesting a fresh single use challenge.');
         const challengeData = (await postJson(IDENTITY_CHALLENGE_URL, {})) as {
           challenge?: string;
+          challengeToken?: string;
           credentialStatements?: unknown;
           explanation?: string;
         };
@@ -2318,6 +2319,9 @@ function initIdentity(): void {
         log('Sending the presentation to the backend for verification.');
         const verifyData = await postJson(IDENTITY_VERIFY_URL, {
           challenge: challengeData.challenge,
+          ...(typeof challengeData.challengeToken === 'string'
+            ? { challengeToken: challengeData.challengeToken }
+            : {}),
           presentation,
         });
         resultBox.innerHTML = identityVerifyResultHtml(verifyData);

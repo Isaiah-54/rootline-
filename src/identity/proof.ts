@@ -23,7 +23,7 @@
  * the constants below are the expected values a proof must match,
  * never a substitute for the live read.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   AccountAddress,
   AttributeKeyString,
@@ -199,6 +199,126 @@ export async function consumeIdentityChallenge(
   if (stored.account !== IDENTITY_ROOT_ACCOUNT) return null;
   if (new Date(stored.expiresAt).getTime() <= now.getTime()) return null;
   return stored;
+}
+
+
+/**
+ * Stateless signed challenges: the fallback that keeps the proof
+ * flow alive when the KV store is down (observed live 7 Dec 2026:
+ * store env present, every store call throwing, wallet already
+ * connected). The challenge itself stays 32 random bytes hex, so
+ * the wallet request is unchanged. A token carries the binding
+ * (challenge, agent, expiry) under an HMAC keyed from the verifier
+ * signing key with domain separation. Verification checks the MAC
+ * and expiry exactly as strictly as the store path checks
+ * consumption. Replay tradeoff, stated plainly: within the
+ * 5-minute TTL the same presentation could be resubmitted and
+ * would re-verify the same proof. Mitigations: short TTL, the
+ * recorded proof carries the challenge hash and a resubmission
+ * matching the recorded hash is rejected whenever the store can
+ * be read, and re-verifying an identical proof grants nothing
+ * new. The store path remains primary whenever it works.
+ */
+const CHALLENGE_TOKEN_DOMAIN = 'rootline/identity-challenge/1';
+const RECORD_SIGNATURE_DOMAIN = 'rootline/identity-proof-record/1';
+
+/** Derive the challenge HMAC key from the verifier signing key env. Null when unset or malformed. */
+export function identityChallengeKeyFromEnv(
+  env: NodeJS.ProcessEnv,
+): Buffer | null {
+  const raw = env['ROOTLINE_VERIFIER_SIGNING_KEY'];
+  if (typeof raw !== 'string' || !/^[0-9a-fA-F]{64,}$/.test(raw.trim())) return null;
+  return createHash('sha256')
+    .update(CHALLENGE_TOKEN_DOMAIN, 'utf8')
+    .update(Buffer.from(raw.trim(), 'hex'))
+    .digest();
+}
+
+function b64url(data: Buffer): string {
+  return data.toString('base64url');
+}
+
+export interface SignedIdentityChallenge extends IdentityChallenge {
+  challengeToken: string;
+}
+
+/** Issue a signed stateless challenge. No store involved. */
+export function issueSignedIdentityChallenge(
+  key: Buffer,
+  agent: string | null,
+  now: Date = new Date(),
+): SignedIdentityChallenge {
+  const challenge = randomBytes(32).toString('hex');
+  const issuedAt = now.toISOString();
+  const expiresAt = new Date(
+    now.getTime() + IDENTITY_CHALLENGE_TTL_SECONDS * 1000,
+  ).toISOString();
+  const payload = b64url(
+    Buffer.from(
+      JSON.stringify({ challenge, account: IDENTITY_ROOT_ACCOUNT, agent, issuedAt, expiresAt }),
+      'utf8',
+    ),
+  );
+  const mac = b64url(
+    createHmac('sha256', key).update(`${CHALLENGE_TOKEN_DOMAIN}.${payload}`, 'utf8').digest(),
+  );
+  return {
+    challenge,
+    account: IDENTITY_ROOT_ACCOUNT,
+    agent,
+    issuedAt,
+    expiresAt,
+    credentialStatements: identityCredentialStatements(),
+    challengeToken: `${payload}.${mac}`,
+  };
+}
+
+/** Verify a signed challenge token. Null on any mismatch, tamper, or expiry. */
+export function verifySignedIdentityChallenge(
+  key: Buffer,
+  token: string,
+  challenge: string,
+  now: Date = new Date(),
+): StoredChallenge | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, mac] = parts as [string, string];
+  const expected = createHmac('sha256', key)
+    .update(`${CHALLENGE_TOKEN_DOMAIN}.${payload}`, 'utf8')
+    .digest();
+  let given: Buffer;
+  try {
+    given = Buffer.from(mac, 'base64url');
+  } catch {
+    return null;
+  }
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let data: StoredChallenge & { challenge?: unknown };
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as typeof data;
+  } catch {
+    return null;
+  }
+  if (data.challenge !== challenge) return null;
+  if (data.account !== IDENTITY_ROOT_ACCOUNT) return null;
+  if (typeof data.expiresAt !== 'string' || new Date(data.expiresAt).getTime() <= now.getTime()) {
+    return null;
+  }
+  return {
+    account: data.account,
+    agent: typeof data.agent === 'string' ? data.agent : null,
+    issuedAt: typeof data.issuedAt === 'string' ? data.issuedAt : '',
+    expiresAt: data.expiresAt,
+  };
+}
+
+/** HMAC signature over a proof record, so an unrecorded record is still verifiable later. */
+export function signIdentityProofRecord(key: Buffer, record: IdentityProofRecord): string {
+  return b64url(
+    createHmac('sha256', key)
+      .update(`${RECORD_SIGNATURE_DOMAIN}.${JSON.stringify(record)}`, 'utf8')
+      .digest(),
+  );
 }
 
 /** Count one verify attempt against the hourly cap. Throws when over. */
@@ -535,27 +655,76 @@ export async function readIdentityProofRecord(
 export interface IdentityVerifyResult {
   record: IdentityProofRecord;
   root: RootCredentialFact;
+  /** True only when the record was persisted to the store. */
+  recorded: boolean;
+  /** HMAC over the record when a challenge key is configured, else null. */
+  recordSignature: string | null;
 }
 
 /**
- * Full verify path: rate limit, consume the challenge once, guard
- * the presentation, bind it to the live root credential, verify
- * the cryptography, then record metadata only. Every failure
- * throws IdentityProofError; nothing is recorded on failure.
+ * Full verify path: rate limit (best effort when the store is
+ * down), consume the challenge once or verify its signed token,
+ * guard the presentation, bind it to the live root credential,
+ * verify the cryptography, then record metadata only when the
+ * store allows. A store outage never blocks verification of a
+ * signed challenge, and never fakes a recording: `recorded`
+ * reports exactly what happened. Every proof failure throws
+ * IdentityProofError; nothing is recorded on failure.
  */
 export async function verifyIdentityPresentation(
-  store: KvStore,
+  store: KvStore | null,
   chain: IdentityChainReader,
-  input: { challenge: string; presentation: unknown },
+  input: { challenge: string; presentation: unknown; challengeToken?: string },
   now: Date = new Date(),
+  opts: { challengeKey?: Buffer | null } = {},
 ): Promise<IdentityVerifyResult> {
-  await recordIdentityVerifyAttempt(store, now);
-  const stored = await consumeIdentityChallenge(store, input.challenge, now);
+  if (store !== null) {
+    try {
+      await recordIdentityVerifyAttempt(store, now);
+    } catch (error) {
+      if (error instanceof IdentityProofError) throw error;
+      // Store down: attempt counting is best effort on the signed
+      // path. The challenge MAC and expiry still fail closed.
+      if (!input.challengeToken) throw error;
+    }
+  }
+  let stored: StoredChallenge | null = null;
+  if (input.challengeToken && opts.challengeKey) {
+    stored = verifySignedIdentityChallenge(
+      opts.challengeKey,
+      input.challengeToken,
+      input.challenge,
+      now,
+    );
+  }
+  if (stored === null && store !== null) {
+    try {
+      stored = await consumeIdentityChallenge(store, input.challenge, now);
+    } catch (error) {
+      if (!input.challengeToken) throw error;
+    }
+  }
   if (stored === null) {
     throw new IdentityProofError(
       'CHALLENGE_INVALID',
       'Challenge is unknown, already used, or expired. Request a fresh challenge.',
     );
+  }
+  // Replay guard for the signed path: a presentation whose
+  // challenge hash already matches the recorded proof is a
+  // resubmission, rejected whenever the store can be read.
+  if (store !== null) {
+    try {
+      const existing = await readIdentityProofRecord(store);
+      if (existing !== null && existing.challengeHash === challengeHash(input.challenge)) {
+        throw new IdentityProofError(
+          'CHALLENGE_INVALID',
+          'This proof was already recorded. Request a fresh challenge.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof IdentityProofError) throw error;
+    }
   }
   const parsed = parseAndGuardPresentation(input.presentation, input.challenge);
   const root = await chain.getRootCredential();
@@ -581,6 +750,21 @@ export async function verifyIdentityPresentation(
     provedAt: now.toISOString(),
     claim: IDENTITY_CLAIM,
   };
-  await recordIdentityProof(store, record);
-  return { record, root };
+  let recorded = false;
+  if (store !== null) {
+    try {
+      await recordIdentityProof(store, record);
+      recorded = true;
+    } catch {
+      recorded = false;
+    }
+  }
+  return {
+    record,
+    root,
+    recorded,
+    recordSignature: opts.challengeKey
+      ? signIdentityProofRecord(opts.challengeKey, record)
+      : null,
+  };
 }

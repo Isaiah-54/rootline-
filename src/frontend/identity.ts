@@ -312,6 +312,9 @@ export function identityVerifyResultHtml(data: unknown): string {
   }
   if (data.verified === true) {
     const record = parseProofRecord(data.record);
+    if (data.recorded === false) {
+      return `<p>${badge('PROOF VERIFIED', 'ok')} The backend verified the presentation against the root credential read live. The proof record store is unavailable just now, so the record below is signed by the backend but not yet stored. Screenshot this panel. It proves control of the root testnet credential, issued without real world document verification.</p>${record !== null ? proofRecordHtml(record) : ''}`;
+    }
     if (record !== null) return proofRecordHtml(record);
     return `<p>${badge('PROOF RECORDED', 'ok')} The backend verified the presentation and recorded the proof. It proves control of the root testnet credential, issued without real world document verification.</p>`;
   }

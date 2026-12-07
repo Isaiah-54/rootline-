@@ -12,8 +12,10 @@
  * attribute proof against a testnet identity. Testnet credentials
  * are issued without real-world document verification.
  *
- * Fail closed: no store configured answers 503, a store failure
- * answers 502, and no challenge is issued either way.
+ * Store first (single-use). When the store is missing or down, a
+ * signed stateless challenge is issued instead so an outage never
+ * blocks the proof; only when neither path is available does the
+ * endpoint fail closed with 502.
  */
 import { z } from 'zod';
 import {
@@ -22,7 +24,9 @@ import {
   IDENTITY_ROOT_ACCOUNT,
   IDENTITY_ROOT_ISSUER,
   IdentityProofError,
+  identityChallengeKeyFromEnv,
   issueIdentityChallenge,
+  issueSignedIdentityChallenge,
 } from '../src/identity/proof.js';
 import {
   spendLedgerStoreFromEnv,
@@ -96,34 +100,39 @@ export function createIdentityChallengeHandler(deps: IdentityChallengeDeps = {})
       res.status(400).json({ error: 'INVALID_INPUT', explanation: 'Request body failed validation.' });
       return;
     }
-    const store = deps.store ?? spendLedgerStoreFromEnv(deps.env ?? process.env);
-    if (store === null) {
-      res.status(503).json({
-        error: 'STORE_NOT_CONFIGURED',
-        explanation: 'The challenge store is not configured, so no challenge can be issued. Failing closed.',
-      });
+    const env = deps.env ?? process.env;
+    const store = deps.store ?? spendLedgerStoreFromEnv(env);
+    const now = deps.now ? deps.now() : new Date();
+    const agent = parsed.data.agent ?? null;
+    let storeError: string | null = null;
+    if (store !== null) {
+      try {
+        const issued = await issueIdentityChallenge(store, agent, now);
+        res.status(200).json({ ...issued, mode: 'store', claim: IDENTITY_CLAIM });
+        return;
+      } catch (error) {
+        if (error instanceof IdentityProofError) {
+          res.status(error.status).json({ error: error.code, explanation: error.message });
+          return;
+        }
+        storeError = error instanceof Error ? error.message : String(error);
+        console.error(`[rootline-identity-challenge] store failure, trying signed fallback: ${storeError}`);
+      }
+    }
+    // Store missing or down: signed stateless challenge, so a store
+    // outage never blocks the proof. See src/identity/proof.ts.
+    const key = identityChallengeKeyFromEnv(env);
+    if (key !== null) {
+      const issued = issueSignedIdentityChallenge(key, agent, now);
+      res.status(200).json({ ...issued, mode: 'signed', claim: IDENTITY_CLAIM });
       return;
     }
-    try {
-      const issued = await issueIdentityChallenge(
-        store,
-        parsed.data.agent ?? null,
-        deps.now ? deps.now() : new Date(),
-      );
-      res.status(200).json({ ...issued, claim: IDENTITY_CLAIM });
-    } catch (error) {
-      if (error instanceof IdentityProofError) {
-        res.status(error.status).json({ error: error.code, explanation: error.message });
-        return;
-      }
-      console.error(
-        `[rootline-identity-challenge] store failure: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      res.status(502).json({
-        error: 'STORE_UNAVAILABLE',
-        explanation: 'The challenge store could not be reached, so no challenge was issued. Failing closed.',
-      });
-    }
+    res.status(502).json({
+      error: store === null ? 'STORE_NOT_CONFIGURED' : 'STORE_UNAVAILABLE',
+      explanation:
+        'The challenge store could not be reached and no signing key is configured, so no challenge was issued. Failing closed.',
+      ...(storeError ? { storeError: storeError.slice(0, 200) } : {}),
+    });
   };
 }
 
