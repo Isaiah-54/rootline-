@@ -42,8 +42,18 @@ if (!buyerAddress || !buyerSeed || !/^[0-9a-fA-F]{64}$/.test(buyerSeed)) {
 // Public passport chain for token 1703 (procurement, depth 0, root last = itself).
 const passportsRes = await fetch(`${BASE}/app/live-passports.json`);
 if (!passportsRes.ok) throw new Error(`live-passports fetch failed: ${passportsRes.status}`);
-const live = (await passportsRes.json()) as { agents: unknown[] };
-const chain = [live.agents[0]];
+const live = (await passportsRes.json()) as {
+  agents: Array<{
+    body: Record<string, unknown>;
+    passportId: string;
+    signature: unknown;
+    fingerprint: string;
+  }>;
+};
+const entry = live.agents[0];
+const chain = [
+  { ...entry.body, passportId: entry.passportId, signature: entry.signature, fingerprint: entry.fingerprint },
+];
 const agent = { registryContract: { index: 12802, subindex: 0 }, tokenId: 'a706000000000000' };
 const body = { agent, action: 'MAKE_PURCHASE', datasetId: DATASET_ID, passports: chain };
 const idempotencyKey = `outside-buyer-${Date.now()}`;
