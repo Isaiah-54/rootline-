@@ -20,6 +20,22 @@ dataset is delivered only after the payment settles.
   paste it into chat, an issue, or a commit.
 - A clone of this repo with `npm install` done (Node 20+).
 
+## No account yet? No KYC on testnet
+
+Testnet identities are issued without document verification: no KYC,
+no passport, no selfie. One command creates your account, claims the
+20,000 test CCD faucet drop, and prints the exact buyer command:
+
+```bash
+npx tsx scripts/create-testnet-account.ts
+```
+
+It generates your seeds locally into `buyer-account-seed.json`
+(chmod 600), submits plain test attributes to the mock testnet
+identity provider, and never prints the seed. Keep that file private:
+never paste it into chat, an issue, or a commit. Then run the buyer
+command it prints, which reads the seed from the file.
+
 ## Run it
 
 ```bash

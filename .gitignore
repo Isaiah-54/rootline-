@@ -12,6 +12,8 @@ keys/
 wallets/
 demo-accounts/
 *-account.json
+buyer-account-seed.json
+.proof-buyer/
 *-keypair.json
 
 # Local runtime state (anchor index, passport store, demo data).
