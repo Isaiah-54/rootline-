@@ -43,7 +43,7 @@ export const REVOCATION_CLOCK_SKEW_SEC = 300;
 export interface ChainFacts {
   /** Passports in chain order, leaf first, root last. */
   chain: Passport[];
-  /** Fingerprint -> true when a finalised RegisterData anchor exists. */
+  /** Fingerprint -> true when a finalised RegisterData anchor exists, or the token metadata links the fingerprint on chain. */
   anchors: Map<string, boolean>;
   /** Fingerprint -> revocation record, when one exists. */
   revocations: Map<string, { revokedBy: string; revokedAt: string }>;
@@ -191,6 +191,54 @@ function verifySignature(passport: Passport, expectedPublicKeyHex: string): bool
   } catch {
     return false;
   }
+}
+
+function accountAddressBytes(address: string): Buffer | null {
+  if (/^[0-9a-fA-F]{64}$/.test(address)) return Buffer.from(address, 'hex');
+  const decoded = base58Decode(address);
+  if (decoded === null || (decoded.length !== 36 && decoded.length !== 37)) return null;
+  const payload = decoded.length === 37 ? decoded.subarray(1, 33) : decoded.subarray(0, 32);
+  const checksum = decoded.subarray(decoded.length - 4);
+  const expect = createHash('sha256')
+    .update(createHash('sha256').update(decoded.subarray(0, decoded.length - 4)).digest())
+    .digest()
+    .subarray(0, 4);
+  return checksum.equals(expect) ? Buffer.from(payload) : null;
+}
+
+/**
+ * Root passport signature. Two valid forms: a raw Ed25519 signature over
+ * the canonical passport bytes (seed signer), and the Concordium wallet
+ * account signature, which signs sha256(account address bytes, eight
+ * zero bytes, canonical bytes). The wallet form is how any wallet owner
+ * signs as their own root, so accepting it is what makes the live demo
+ * runnable by anyone. The recorded publicKey may be null for a wallet
+ * signature because the page cannot read the wallet key; the expected
+ * key here comes from the root account on chain, so a null recorded key
+ * is not a weakness. A recorded key that differs still denies.
+ */
+function verifyRootSignature(passport: Passport, expectedPublicKeyHex: string): boolean {
+  if (!passport?.signature || passport.signature.algorithm !== 'ed25519') return false;
+  const recorded = passport.signature.publicKey;
+  if (typeof recorded === 'string' && recorded.toLowerCase() !== expectedPublicKeyHex.toLowerCase()) return false;
+  if (recorded !== null && typeof recorded !== 'string') return false;
+  const keyBytes = hexToBytes(expectedPublicKeyHex);
+  const sigBytes = hexToBytes(passport.signature.signature);
+  if (!keyBytes || !sigBytes || keyBytes.length !== 32 || sigBytes.length !== 64) return false;
+  const body = canonicalBytes(passportBody(passport));
+  try {
+    if (nacl.sign.detached.verify(body, sigBytes, keyBytes)) return true;
+  } catch { return false; }
+  const accountBytes = accountAddressBytes(passport.rootPrincipal);
+  if (!accountBytes) return false;
+  const walletHash = createHash('sha256')
+    .update(accountBytes)
+    .update(Buffer.alloc(8))
+    .update(body)
+    .digest();
+  try {
+    return nacl.sign.detached.verify(new Uint8Array(walletHash), sigBytes, keyBytes);
+  } catch { return false; }
 }
 
 /**
@@ -455,7 +503,7 @@ export function verifyChain(
     // Root: one of the keys on the root principal account, else BAD_ROOT.
     // Delegated: the parent passport's agentPublicKey.
     if (passport.parentPassportHash === null) {
-      const rootOk = facts.rootAccountKeys.some((key) => verifySignature(passport, key));
+      const rootOk = facts.rootAccountKeys.some((key) => verifyRootSignature(passport, key));
       if (!rootOk) {
         return deny(
           'BAD_ROOT',
@@ -563,7 +611,7 @@ export function verifyChain(
   // not conceal an ownership mismatch: the registry owner is resolved
   // independently of the passport's own claims.
   const root = walked[walked.length - 1]!;
-  const rootSignatureOk = facts.rootAccountKeys.some((key) => verifySignature(root, key));
+  const rootSignatureOk = facts.rootAccountKeys.some((key) => verifyRootSignature(root, key));
   if (
     root.grantedBy.kind !== 'human' ||
     root.grantedBy.account !== root.rootPrincipal ||

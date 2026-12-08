@@ -98,7 +98,7 @@ export function signBody(body: PassportBody, privateKey: Uint8Array): PassportSi
  */
 export function verifyPassportSignature(passport: Passport, expectedPublicKeyHex: string): boolean {
   if (passport.signature.algorithm !== 'ed25519') return false;
-  if (passport.signature.publicKey.toLowerCase() !== expectedPublicKeyHex.toLowerCase()) {
+  if (!passport.signature.publicKey || passport.signature.publicKey.toLowerCase() !== expectedPublicKeyHex.toLowerCase()) {
     return false;
   }
   const keyBytes = hexToBytes(expectedPublicKeyHex);

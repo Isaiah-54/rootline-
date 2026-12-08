@@ -48,8 +48,8 @@ export interface PassportConstraints {
 
 export interface PassportSignature {
   algorithm: 'ed25519';
-  /** Hex encoded Ed25519 public key of the signer. */
-  publicKey: string;
+  /** Hex encoded Ed25519 public key of the signer, or null when a wallet signed and the page could not read the key. Root verification then uses the keys on the root account. */
+  publicKey: string | null;
   /** Hex encoded Ed25519 signature over the canonical passport bytes. */
   signature: string;
 }

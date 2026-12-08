@@ -505,7 +505,7 @@ export function validateAnchorAuth(
     );
   }
   const issuerKey = passport.signature.publicKey;
-  if (!verifyPassportSignature(passport, issuerKey)) {
+  if (!issuerKey || !verifyPassportSignature(passport, issuerKey)) {
     throw new AnchorRequestError(
       401,
       'INVALID_SIGNATURE',

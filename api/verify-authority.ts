@@ -82,6 +82,8 @@ export interface PublicVerifierClient {
    */
   getBadgeFact(token: TokenAddress): Promise<BadgeFact>;
   hasAnchor(fingerprint: string, sender?: string): Promise<boolean>;
+  /** Optional on chain metadata read. A token whose rootline passport fingerprint metadata equals the passport fingerprint is anchored by that link. */
+  getMetadata?(tokenId: string, key: string): Promise<Buffer | Uint8Array | undefined>;
   getRevocation(
     fingerprint: string,
     sender?: string,
@@ -173,6 +175,10 @@ export async function verifyChainAgainstRegistry(
         const found = await client.getRevocation(passport.fingerprint, sender);
         if (found !== null) revocation = found;
       }
+    }
+    if (!anchored && client.getMetadata) {
+      const linked = await client.getMetadata(passport.agent.tokenId, 'rootline-passport-fingerprint');
+      if (linked && Buffer.from(linked).toString('utf8').toLowerCase() === passport.fingerprint.toLowerCase()) anchored = true;
     }
     anchors.set(passport.fingerprint, anchored);
     if (revocation !== null) {

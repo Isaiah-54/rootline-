@@ -401,7 +401,7 @@ function localVerifyChain(
       i === facts.chain.length - 1
         ? passport.signature.publicKey
         : facts.chain[i + 1]!.agentPublicKey;
-    if (passport.signature.publicKey !== expectedKey || !verifySignature(passport, expectedKey)) {
+    if (!expectedKey || passport.signature.publicKey !== expectedKey || !verifySignature(passport, expectedKey)) {
       return deny('BAD_SIGNATURE', 'Signature does not verify against the expected key.', passport.fingerprint);
     }
     if (facts.revocations.has(passport.fingerprint)) {
@@ -432,7 +432,7 @@ function localVerifyChain(
   if (
     root.grantedBy.kind !== 'human' ||
     root.grantedBy.account !== root.rootPrincipal ||
-    !facts.rootAccountKeys.includes(root.signature.publicKey)
+    !root.signature.publicKey || !facts.rootAccountKeys.includes(root.signature.publicKey)
   ) {
     return deny('BAD_ROOT', 'Root passport not granted by its stated human.', root.fingerprint);
   }

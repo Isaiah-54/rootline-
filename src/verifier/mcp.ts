@@ -156,7 +156,7 @@ export const passportSchema = z.object({
     .optional(),
   signature: z.object({
     algorithm: z.literal('ed25519'),
-    publicKey: z.string().min(1),
+    publicKey: z.string().min(1).nullable(),
     signature: z.string().min(1),
   }),
   fingerprint: z.string().min(1),
@@ -431,6 +431,10 @@ export async function verifyAuthority(
           const found = await client.getRevocation(passport.fingerprint, sender);
           if (found !== null) revocation = found;
         }
+      }
+      if (!anchored && typeof client.getMetadata === 'function') {
+        const linked = await client.getMetadata(passport.agent.tokenId, 'rootline-passport-fingerprint');
+        if (linked && Buffer.from(linked).toString('utf8').toLowerCase() === passport.fingerprint.toLowerCase()) anchored = true;
       }
       facts.anchors.set(passport.fingerprint, anchored);
       if (revocation) {

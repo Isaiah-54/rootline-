@@ -206,7 +206,7 @@ describe('REST path carries a finalized snapshot', () => {
         return true;
       },
       getRevocation: async () => null,
-      getAccountKeys: async () => [chain.root.signature.publicKey],
+      getAccountKeys: async () => [chain.root.signature.publicKey!],
       getConsensusStatus: async () => {
         calls.push('getConsensusStatus');
         if (opts.throwOnSnapshot) throw new Error('consensus unreachable');

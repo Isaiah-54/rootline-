@@ -217,7 +217,7 @@ export function validateRevokeInput(body: unknown): ValidatedRevokeInput {
         'a passport fingerprint does not match its contents; the passport was tampered with.',
       );
     }
-    if (!verifyPassportSignature(passport, passport.signature.publicKey)) {
+    if (!passport.signature.publicKey || !verifyPassportSignature(passport, passport.signature.publicKey)) {
       throw new RevokeRequestError(
         401,
         'INVALID_SIGNATURE',

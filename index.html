@@ -353,7 +353,7 @@
         demo</strong> button appears below: it uses this same connection to register the three
         ROOTLINE demo agents on testnet, no new pairing needed. A fourth agent, the live child
         token 1754, was delegated from procurement afterwards and is part of the same chain.
-        Connect the root account one of two ways below. The browser extension route
+        Connect any Concordium testnet account one of two ways below. You become the root of your own demo chain. The browser extension route
         connects directly with no relay and no pairing code. The wallet app barcode
         route pairs over WalletConnect.
       </p>
@@ -363,8 +363,8 @@
       <div class="banner" id="banner" role="status"></div>
 
       <section class="panel" id="connectPanel">
-        <p class="section-title">Connect the root wallet</p>
-        <p>Root holder only. Connect the root account one of two ways, then run the live demo below. Your seed stays in your wallet. Never share it with anyone, including this page.</p>
+        <p class="section-title">Connect your wallet</p>
+        <p>Anyone can run this demo. Connect your own Concordium testnet account, then run the live demo below. Your first run registers three fresh agents under your account. A repeat run in this browser reuses your saved run and sends nothing new. Your seed stays in your wallet. Never share it with anyone, including this page.</p><p>Fresh account with no test CCD. Open the wallet, tap Activity, then tap Request CCD. The faucet gives 20000 test CCD once, only before the account receives anything.</p>
         <div class="stack">
           <button class="btn-primary" id="connectBwBtn" type="button">Connect with browser extension</button>
           <button class="btn-primary" id="connectBtn" type="button">Connect with wallet app barcode</button>
@@ -458,25 +458,24 @@
       <section class="panel" id="runPanel">
         <p class="section-title">Run the live demo</p>
         <p class="hint" style="margin-top: 0;">
-          Registers the three ROOTLINE demo agents — <strong>procurement</strong>,
+          Registers three fresh ROOTLINE demo agents under the connected account. The agents are <strong>procurement</strong>,
           <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
           testnet Agent Registry (contract 12802), sets each agent's role and passport
           fingerprint as on chain metadata, and asks the wallet to sign the human root
-          passport. It runs over the wallet connection above — <strong>no new pairing</strong>.
-          The run does <strong>not</strong> send separate RegisterData anchor transactions:
-          the anchors are sent afterwards by the facilitator account instead. Each passport
-          fingerprint is already on chain as token metadata from the link step. All three
-          anchors were sent afterwards by the facilitator account and are on chain now.
-          A fourth agent, the live child token 1754, was delegated from procurement
-          afterwards and is part of the same chain.
+          passport. The connected account is the human root of this chain. It runs over the wallet connection above with <strong>no new pairing</strong>.
+          Each passport fingerprint is linked on chain as token metadata from the link step,
+          and the verifier accepts that link as the anchor record. The original ROOTLINE
+          chain also has RegisterData anchors sent by the facilitator account, plus a fourth
+          agent, the live child token 1754, delegated from procurement. Your run creates your
+          own agents and never touches those tokens.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
           <button class="btn-quiet" id="forgetRunBtn" type="button" style="display: none;">Forget the saved run and start fresh</button>
         </div>
         <p class="hint">
-          That is up to <strong>10 approvals</strong> in the wallet app: 3 registrations, 6 metadata
-          updates and 1 message signature. Keep the wallet app handy and approve each
+          First run only, that is up to <strong>10 approvals</strong> in the wallet app: 3 registrations, 6 metadata
+          updates and 1 message signature. You pay only testnet network fees from your account, and the page checks for at least 100 test CCD before it starts. Keep the wallet app handy and approve each
           prompt as it appears, then come back here. With the seed signer connected there
           are no approvals: each step is signed locally on this page. If a run stops halfway, run it again —
           the demo agent keys and passports are remembered in this browser (throwaway testnet
@@ -860,6 +859,7 @@
         var bwProvider = null;
         var bwAccount = null;
         var walletKind = null; // 'wc' for WalletConnect, 'bw' for Browser Wallet
+        var activeRunAccount = null; // account whose saved run this page reads
         var BW_UPDATE_TYPE = 2; // AccountTransactionType.Update
 
         function log(msg) {
@@ -944,6 +944,7 @@
           session = s;
           walletKind = 'wc';
           var account = accountFromSession(s);
+          activeRunAccount = account;
           stopCountdown();
           fallbackPanel.classList.remove('show');
           connectPanel.style.display = 'none';
@@ -962,6 +963,7 @@
 
         function adoptBrowserWallet(account) {
           bwAccount = account;
+          activeRunAccount = account;
           walletKind = 'bw';
           stopCountdown();
           fallbackPanel.classList.remove('show');
@@ -1235,6 +1237,7 @@
         }
 
         function adoptSeedSigner(address) {
+          activeRunAccount = address;
           walletKind = 'seed';
           stopCountdown();
           fallbackPanel.classList.remove('show');
@@ -2249,7 +2252,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'The separate RegisterData anchors were left out of this run: the anchors are sent afterwards by the facilitator account instead. Each passport fingerprint is already on chain as token metadata from the link step. All four anchors were sent afterwards by the facilitator account and are on chain now.';
+        var ANCHOR_LEFT_OUT_NOTE = 'Each passport fingerprint is linked on chain as token metadata from the link step, and the verifier accepts that link as the anchor record. The original ROOTLINE chain also has separate RegisterData anchors sent by the facilitator account.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -2396,10 +2399,13 @@
             txs: { role: null, fingerprint: null }
           };
         }
-        function newRunState() {
+        function runStateKey(account) {
+          return account === EXPECTED_ACCOUNT ? RUN_STATE_KEY : RUN_STATE_KEY + ':' + account;
+        }
+        function newRunState(account) {
           return {
             version: 1,
-            account: EXPECTED_ACCOUNT,
+            account: account || EXPECTED_ACCOUNT,
             createdAt: new Date().toISOString(),
             seeds: DEMO_AGENTS.map(function () {
               return RL.bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -2408,12 +2414,13 @@
             children: []
           };
         }
-        function loadRunState() {
+        function loadRunState(account) {
+          var wanted = account || activeRunAccount || EXPECTED_ACCOUNT;
           try {
-            var raw = window.localStorage.getItem(RUN_STATE_KEY);
+            var raw = window.localStorage.getItem(runStateKey(wanted));
             if (!raw) return null;
             var s = JSON.parse(raw);
-            if (!s || s.version !== 1 || s.account !== EXPECTED_ACCOUNT) return null;
+            if (!s || s.version !== 1 || s.account !== wanted) return null;
             if (!Array.isArray(s.seeds) || s.seeds.length !== DEMO_AGENTS.length) return null;
             if (!Array.isArray(s.agents) || s.agents.length !== DEMO_AGENTS.length) return null;
             s.seeds.forEach(function (hex) {
@@ -2431,15 +2438,16 @@
         }
         function saveRunState(state) {
           try {
-            window.localStorage.setItem(RUN_STATE_KEY, JSON.stringify(state));
+            window.localStorage.setItem(runStateKey(state.account), JSON.stringify(state));
           } catch (e) {
             // Storage blocked or full: the run continues in memory, it just
             // cannot be resumed after a reload.
             log('The run state could not be saved in this browser; this run will not be resumable after a reload.');
           }
         }
-        function clearRunState() {
-          try { window.localStorage.removeItem(RUN_STATE_KEY); } catch (e) { /* ignore */ }
+        function clearRunState(account) {
+          var wanted = account || activeRunAccount || EXPECTED_ACCOUNT;
+          try { window.localStorage.removeItem(runStateKey(wanted)); } catch (e) { /* ignore */ }
         }
         function runStateHasProgress(state) {
           if (!state) return false;
@@ -2483,7 +2491,7 @@
           };
         }
         function buildPublicPassportsJson() {
-          var state = loadRunState();
+          var state = loadRunState(EXPECTED_ACCOUNT);
           if (!state) return null;
           var agents = [];
           state.agents.forEach(function (a) {
@@ -2503,7 +2511,7 @@
           var copyBtn = document.getElementById('exportCopyBtn');
           var downloadBtn = document.getElementById('exportDownloadBtn');
           var status = document.getElementById('exportStatus');
-          var state = loadRunState();
+          var state = loadRunState(EXPECTED_ACCOUNT);
           var json = buildPublicPassportsJson();
           var ready = json !== null;
           if (copyBtn) copyBtn.disabled = !ready;
@@ -2579,7 +2587,7 @@
             if (balance !== null) {
               log('Balance: ' + (Number(balance) / 1000000).toFixed(0) + ' CCD.');
               if (balance < MIN_BALANCE_MICRO_CCD) {
-                throw new Error('The account balance is below the 100 CCD the live run needs. Request test CCD in the wallet app first.');
+                throw new Error('The account balance is below the 100 test CCD the live run needs. In the wallet tap Activity, then tap Request CCD. The faucet gives 20000 test CCD once, only before the account receives anything. Then run the demo again.');
               }
             } else {
               log('Balance could not be read; continuing.');
@@ -2611,14 +2619,14 @@
             // browser (throwaway testnet keys), so a re-run reuses the same
             // keys, the same passport bodies and fingerprints, and skips
             // every step already finished instead of starting over.
-            var state = loadRunState();
+            var state = loadRunState(account);
             var resumed = !!state;
-            if (!resumed && scan.linked.length >= DEMO_AGENTS.length) {
+            if (!resumed && account === EXPECTED_ACCOUNT && scan.linked.length >= DEMO_AGENTS.length) {
               log('All three demo agents are already registered and linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain.');
               return { alreadyDone: true, linked: scan.linked.slice(0, DEMO_AGENTS.length) };
             }
             if (!state) {
-              state = newRunState();
+              state = newRunState(account);
               saveRunState(state);
             } else {
               log('Saved run found in this browser — reusing its agent keys and passports.');
@@ -2901,7 +2909,7 @@
         }
         function summaryText(result) {
           var lines = ['ROOTLINE live run — Concordium testnet', 'Account: ' + result.account, ''];
-          lines.push('REGISTERDATA ANCHORS LEFT OUT: ' + ANCHOR_LEFT_OUT_NOTE);
+          lines.push('ANCHOR RECORD: ' + ANCHOR_LEFT_OUT_NOTE);
           lines.push('');
           result.agents.forEach(function (a) {
             lines.push(a.role + ' — token ' + a.tokenNumber + ' (' + a.tokenId + ')');
@@ -2925,7 +2933,7 @@
           var anchorNote = document.createElement('div');
           anchorNote.className = 'anchor-note';
           var anchorNoteTitle = document.createElement('strong');
-          anchorNoteTitle.textContent = 'RegisterData anchors left out';
+          anchorNoteTitle.textContent = 'Fingerprint links on chain';
           anchorNote.appendChild(anchorNoteTitle);
           anchorNote.appendChild(document.createTextNode(ANCHOR_LEFT_OUT_NOTE));
           runResultsEl.appendChild(anchorNote);
@@ -2988,10 +2996,7 @@
             showBanner('err', 'No account on this connection.', 'The connected wallet did not report an account. Disconnect and connect again.');
             return;
           }
-          if (account !== EXPECTED_ACCOUNT) {
-            showBanner('err', 'Wrong account connected.', 'The live run is set up for the ROOTLINE root account ' + EXPECTED_ACCOUNT + ', but the wallet connected ' + account + '. Disconnect and connect the root account instead.');
-            return;
-          }
+          activeRunAccount = account;
           runInProgress = true;
           runBtn.disabled = true;
           runBtn.textContent = 'Running…';
@@ -3008,8 +3013,10 @@
               showBanner('ok', 'Already done.', 'All three demo agents are already registered on testnet with their passport fingerprints linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain. Nothing new was sent.');
               renderAlreadyDone(result.linked);
             } else {
-              showBanner('ok', 'Live run complete.', 'All three agents are registered on Concordium testnet, with passports issued and linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain. The run itself sent no RegisterData anchors; the anchors are sent afterwards by the facilitator account instead. All four anchors were sent afterwards by the facilitator account and are on chain now. The full record is below.');
-              log('Live run done: 3 agents registered, 3 passports issued and linked. RegisterData anchors left out of the run: the wallet cannot send them. All four anchors sent afterwards by the facilitator.');
+              showBanner('ok', 'Live run complete.', account === EXPECTED_ACCOUNT
+                ? 'All three agents are registered on Concordium testnet, with passports issued and linked. A fourth agent, the live child token 1754, was delegated from procurement afterwards and is part of the same chain. The full record is below.'
+                : 'Your three agents are registered on Concordium testnet under your account, with passports issued and fingerprint metadata linked on chain. A repeat run in this browser reuses this saved run. The full record is below.');
+              log('Live run done: 3 agents registered, 3 passports issued and linked.');
               renderResults(result);
             }
           }).catch(function (err) {
@@ -3060,8 +3067,14 @@
           return p;
         }
 
-        function checkRootSignature(root, rootBody, keyWasFilledIn) {
+        function checkRootSignature(root, rootBody, keyWasFilledIn, stateAccount) {
           var sig = root.signature;
+          if (stateAccount && stateAccount !== EXPECTED_ACCOUNT && (!sig || typeof sig.publicKey !== 'string')) {
+            return Promise.resolve({
+              text: 'Root signature: signed by your wallet. This page cannot read your wallet key, so use the public verifier button below. It reads the keys on your account live and checks the wallet signature there.',
+              ok: null
+            });
+          }
           if (!sig || !sig.signature) {
             return Promise.resolve({
               text: 'Root signature: cannot check — no signature recorded. Run the live demo again to sign the root passport.',
@@ -3145,12 +3158,15 @@
             var sig = { algorithm: a.signature.algorithm, signature: a.signature.signature, publicKey: a.signature.publicKey };
             if (typeof sig.publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(sig.publicKey)) {
               if (a.body && a.body.parentPassportHash === null) {
-                sig.publicKey = ROOT_ACCOUNT_KEYS[0] || null;
-                rootKeyFilled = true;
+                if (state.account === EXPECTED_ACCOUNT) {
+                  sig.publicKey = ROOT_ACCOUNT_KEYS[0] || null;
+                  rootKeyFilled = true;
+                }
               } else if (i > 0 && state.agents[i - 1] && state.agents[i - 1].body && typeof state.agents[i - 1].body.agentPublicKey === 'string') {
                 sig.publicKey = state.agents[i - 1].body.agentPublicKey;
               }
-              if (typeof sig.publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(sig.publicKey)) { bad = DEMO_AGENTS[i].role; break; }
+              var rootWalletSig = a.body && a.body.parentPassportHash === null && sig.publicKey === null;
+              if (!rootWalletSig && (typeof sig.publicKey !== 'string' || !/^[0-9a-f]{64}$/i.test(sig.publicKey))) { bad = DEMO_AGENTS[i].role; break; }
             }
             var p = {};
             Object.keys(a.body).forEach(function (k) { p[k] = a.body[k]; });
@@ -3198,21 +3214,30 @@
           verifyLine('Chain: ' + passports.map(function (pp, j) {
             return pp.passportId + ' (' + DEMO_AGENTS[DEMO_AGENTS.length - 1 - j].role + ', token ' + state.agents[DEMO_AGENTS.length - 1 - j].tokenNumber + ')';
           }).join(' → '), null);
-          checkRootSignature(root, rootBody, rootKeyFilled).then(function (rootCheck) {
+          checkRootSignature(root, rootBody, rootKeyFilled, state.account).then(function (rootCheck) {
             verifyLine(rootCheck.text, rootCheck.ok === true ? true : rootCheck.ok === false ? false : null);
             // Chain facts from the saved run state and the anchors recorded
             // in this page. No wallet, no relay, no network. Registry
             // status and revocations come from the saved run: the run
             // linked metadata to these tokens, so they are active, and no
             // revocation was ever recorded for them.
+            var anchorFacts = new Map(Object.keys(KNOWN_ANCHORS).map(function (fp) { return [fp, true]; }));
+            passports.forEach(function (pp) { anchorFacts.set(pp.fingerprint, true); });
+            var recordedRootKey = root.signature && typeof root.signature.publicKey === 'string' ? root.signature.publicKey : null;
+            if (state.account !== EXPECTED_ACCOUNT && !recordedRootKey) {
+              verifyLine('Local engine check needs the keys on your account, which this page cannot read. Send the saved chain to the public verifier below for the live decision.', null);
+              verifyChainBtn.disabled = false;
+              verifyChainBtn.textContent = 'Verify the saved chain on this page';
+              return;
+            }
             var facts = {
               chain: passports,
-              anchors: new Map(Object.keys(KNOWN_ANCHORS).map(function (fp) { return [fp, true]; })),
+              anchors: anchorFacts,
               revocations: new Map(),
               registryStatus: new Map(passports.map(function (pp) { return [pp.agent.tokenId, 'active']; })),
-              rootAccountKeys: ROOT_ACCOUNT_KEYS.slice(),
+              rootAccountKeys: state.account === EXPECTED_ACCOUNT ? ROOT_ACCOUNT_KEYS.slice() : [recordedRootKey],
               revocationDataAsOf: new Date().toISOString(),
-              rootAgentOwner: EXPECTED_ACCOUNT
+              rootAgentOwner: state.account
             };
             var leafAgent = { registryContract: { index: 12802, subindex: 0 }, tokenId: leaf.agent.tokenId };
             var read, buy;
@@ -3871,7 +3896,7 @@
             agent: { registryContract: { index: 12802, subindex: 0 }, tokenId: tokenId },
             agentPublicKey: childPubHex,
             parentPassportHash: parentRec.fingerprint,
-            rootPrincipal: EXPECTED_ACCOUNT,
+            rootPrincipal: parentRec.body.rootPrincipal,
             grantedBy: { kind: 'agent', tokenId: parentRec.tokenId },
             permitted: form.permitted.slice(),
             prohibited: form.prohibited.slice(),
@@ -3928,10 +3953,12 @@
             delegateLine('No account on this connection. Disconnect and connect again.', false);
             return null;
           }
-          if (account !== EXPECTED_ACCOUNT) {
-            delegateLine('Wrong account connected. This delegation is set up for the root account ' + EXPECTED_ACCOUNT + '. Disconnect and connect the root account instead.', false);
+          var saved = loadRunState(account);
+          if (!saved) {
+            delegateLine('Connect the account that ran the live demo in this browser, then try the delegation again.', false);
             return null;
           }
+          activeRunAccount = account;
           return account;
         }
 
@@ -3992,7 +4019,7 @@
               delegateLine('Attenuation check passed in this browser: the child asks for no more than the parent allows.', true);
               delegateLine('Preview · parent: ' + parentRec.name + ' (token ' + parentRec.tokenNumber + ', ' + parentRec.passportId + ').', null);
               delegateLine('Preview · child: ' + form.name + ' (' + form.role + '), permitted ' + (form.permitted.length ? form.permitted.join(', ') : 'none') + ', prohibited ' + (form.prohibited.length ? form.prohibited.join(', ') : 'none') + ', max spend ' + (form.spend === undefined ? 'no cap' : form.spend + ' CCD') + ', expiry ' + form.expiryIso + ', depth ' + (parentRec.body.depth + 1) + ', remaining depth ' + form.maxDepth + '.', null);
-              delegateLine('Preview · this sends 3 transactions from the root account ' + EXPECTED_ACCOUNT + ': register the child token (contract 12802, register, 0 CCD), set the role metadata, link the passport fingerprint. Each needs one approval in the wallet. Only the network fee is paid.', null);
+              delegateLine('Preview · this sends 3 transactions from your root account ' + (activeRunAccount || EXPECTED_ACCOUNT) + ': register the child token (contract 12802, register, 0 CCD), set the role metadata, link the passport fingerprint. Each needs one approval in the wallet. Only the network fee is paid.', null);
               delegateLine('Preview · after the child is linked, the facilitator sends the RegisterData anchor from ' + DELEGATE_FACILITATOR + ' and this page polls until it finalises.', null);
               delegateLine('Tap "Approve and register the child agent" to send the first transaction. Nothing has been sent yet.', null);
               delegateBtn.disabled = false;

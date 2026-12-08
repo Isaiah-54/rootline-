@@ -161,7 +161,7 @@ export function factsFor(
       overrides.registryStatus ??
       new Map(chain.map((p) => [p.agent.tokenId, 'active' as const])),
     rootAccountKeys:
-      overrides.rootAccountKeys ?? [chain[chain.length - 1]!.signature.publicKey],
+      overrides.rootAccountKeys ?? [chain[chain.length - 1]!.signature.publicKey!],
     revocationDataAsOf: overrides.revocationDataAsOf ?? FRESH_AS_OF,
     ...(overrides.revocationSnapshot !== undefined
       ? { revocationSnapshot: overrides.revocationSnapshot }

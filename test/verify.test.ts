@@ -234,19 +234,19 @@ describe('verifyChain root and registry', () => {
     expect(decision.failedOn).toBe(c.root.fingerprint);
   });
 
-  test('root signature with a null public key fails BAD_ROOT, never throws', () => {
+  test('root signature with a null public key verifies against the account key', () => {
     // The live-run dApp records publicKey null for a wallet signature
-    // (the page cannot read the wallet key). The old verifySignature
-    // crashed on null.toLowerCase(); the engine must deny instead.
+    // (the page cannot read the wallet key). The expected key comes
+    // from the root account on chain, so a valid signature allows and
+    // a null recorded key never throws. This is what lets anyone run
+    // the live demo as their own root.
     const c = CHAIN();
     const root = clone(c.root);
     root.signature.publicKey = null as unknown as string;
     const decision = verifyChain(c.priceAgent, 'READ_DATA', factsFor([c.price, c.research, root], {
       rootAccountKeys: [hex(c.human.publicKey)],
     }), { now: NOW });
-    expect(decision.decision).toBe('DENY');
-    expect(decision.reason).toBe('BAD_ROOT');
-    expect(decision.failedOn).toBe(c.root.fingerprint);
+    expect(decision.decision).toBe('ALLOW');
   });
 
   test('root signature missing entirely fails BAD_ROOT, never throws', () => {
