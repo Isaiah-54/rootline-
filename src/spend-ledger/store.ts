@@ -42,6 +42,12 @@
  * path segments; the bearer token goes in the Authorization header.
  */
 import { randomUUID } from 'node:crypto';
+import {
+  evaluateBranchCaps,
+  type BranchCap,
+  type BranchCapViolation,
+  type BranchSpendEntry,
+} from './branch-cap.js';
 
 /** One settled payment, recorded by transaction hash. Amounts are microCCD (CCD has 6 decimals). */
 export interface SettledPayment {
@@ -54,6 +60,15 @@ export interface SettledPayment {
   timestamp: string;
   datasetId?: string;
   source: 'merchant-pay' | 'contract-wallet' | 'dataset';
+  /**
+   * Ledger agent keys of every ancestor above this agent, nearest
+   * first, recorded so branch cumulative caps can sum sibling spend
+   * against the ancestor limit. Entries recorded before branch caps
+   * shipped have none: only the ancestor's own spend counts from
+   * those, descendant spend counts from the first entry that carries
+   * ancestors.
+   */
+  ancestors?: string[];
 }
 
 /** Low-level KV operations both backends implement. Every call throws on store failure. */
@@ -70,6 +85,52 @@ const LEDGER_ENTRY_PREFIX = 'ledger:entry:';
 const RESERVATION_PREFIX = 'resv:';
 /** Default reservation lifetime: 5 minutes. A stuck reservation frees its amount on its own. */
 export const RESERVATION_TTL_SECONDS = 300;
+
+/**
+ * Reservation value: JSON amount plus ancestor keys, so a live
+ * reservation counts against branch caps before it settles. Values
+ * written before branch caps shipped are a plain microCCD integer
+ * with no ancestors; both shapes parse.
+ */
+function reservationToValue(amountMicroCcd: bigint, ancestors: readonly string[]): string {
+  return JSON.stringify({ amountMicroCcd: amountMicroCcd.toString(), ancestors: [...ancestors] });
+}
+
+function reservationFromValue(
+  raw: string,
+): { amountMicroCcd: bigint; ancestors: string[] } | null {
+  try {
+    return { amountMicroCcd: BigInt(raw), ancestors: [] };
+  } catch {
+    // Not a plain integer: try the JSON shape below.
+  }
+  try {
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof data.amountMicroCcd !== 'string') return null;
+    return {
+      amountMicroCcd: BigInt(data.amountMicroCcd),
+      ancestors: Array.isArray(data.ancestors)
+        ? data.ancestors.filter((a): a is string => typeof a === 'string')
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Outcome of a branch aware reservation attempt. */
+export type ReserveOutcome =
+  | { ok: true; reservationId: string }
+  | { ok: false; reason: 'SPEND_LIMIT_EXCEEDED' }
+  | { ok: false; reason: 'BRANCH_SPEND_LIMIT_EXCEEDED'; violation: BranchCapViolation };
+
+export interface ReserveBranchOptions {
+  ttlSeconds?: number;
+  /** Every ancestor key above the agent, recorded on the reservation. */
+  ancestorKeys?: readonly string[];
+  /** Ancestor caps the branch total must stay within. */
+  branchCaps?: readonly BranchCap[];
+}
 
 function ledgerEntryKey(agent: string, txHash: string): string {
   return `${LEDGER_ENTRY_PREFIX}${agent}:${txHash}`;
@@ -89,6 +150,7 @@ function entryToJson(entry: SettledPayment): string {
     timestamp: entry.timestamp,
     datasetId: entry.datasetId,
     source: entry.source,
+    ancestors: entry.ancestors,
   });
 }
 
@@ -111,6 +173,9 @@ function entryFromJson(text: string): SettledPayment | null {
       timestamp: data.timestamp,
       datasetId: typeof data.datasetId === 'string' ? data.datasetId : undefined,
       source: data.source,
+      ancestors: Array.isArray(data.ancestors)
+        ? data.ancestors.filter((a): a is string => typeof a === 'string')
+        : undefined,
     };
   } catch {
     return null;
@@ -312,6 +377,29 @@ export interface SpendLedger {
   reservedMicroCcd(agent: string): Promise<bigint>;
   /** Agent keys that have at least one settled entry, sorted. */
   listAgents(): Promise<string[]>;
+  /**
+   * Settled plus live reserved microCCD counting against an ancestor
+   * branch cap: the ancestor's own spend plus every recorded
+   * descendant spend carrying the ancestor key. Throws on store
+   * failure: the caller must deny, not pay.
+   */
+  branchMicroCcd(ancestor: string): Promise<bigint>;
+  /**
+   * Reserve against the per-agent budget and every ancestor branch
+   * cap in one check-after-write step: the reservation (with its
+   * ancestor keys) is written first, then settled plus all live
+   * reservations are summed per agent and per branch. Two siblings
+   * reserving at once can never both pass when their sum breaks the
+   * parent cap: the last to read sees both reservations. A refusal
+   * releases the reservation and names the reason. Throws on store
+   * failure: the caller must deny, not pay.
+   */
+  reserveWithBranchCaps(
+    agent: string,
+    amountMicroCcd: bigint,
+    limitMicroCcd: bigint | null,
+    options?: ReserveBranchOptions,
+  ): Promise<ReserveOutcome>;
 }
 
 export function createSpendLedger(store: KvStore): SpendLedger {
@@ -324,13 +412,50 @@ export function createSpendLedger(store: KvStore): SpendLedger {
     for (const key of keys) {
       const raw = await store.get(key);
       if (raw === null) continue;
-      try {
-        total += BigInt(raw);
-      } catch {
-        // A malformed reservation value is ignored, never trusted.
-      }
+      const parsed = reservationFromValue(raw);
+      // A malformed reservation value is ignored, never trusted.
+      if (parsed !== null) total += parsed.amountMicroCcd;
     }
     return total;
+  };
+
+  /**
+   * Every recorded spend entry, settled and reserved, across all
+   * agents, with ancestry. Branch caps sum from this. The ledger is
+   * small (one entry per settled payment), so a full scan is the
+   * honest simple read; a store failure throws and the caller fails
+   * closed.
+   */
+  const readBranchEntries = async (): Promise<BranchSpendEntry[]> => {
+    const entries: BranchSpendEntry[] = [];
+    const settledKeys = await store.keys(`${LEDGER_ENTRY_PREFIX}*`);
+    for (const key of settledKeys) {
+      const raw = await store.get(key);
+      if (raw === null) continue;
+      const entry = entryFromJson(raw);
+      if (entry !== null) {
+        entries.push({
+          agent: entry.agent,
+          ancestors: entry.ancestors ?? [],
+          amountMicroCcd: entry.amountMicroCcd,
+        });
+      }
+    }
+    const reservationKeys = await store.keys(`${RESERVATION_PREFIX}*`);
+    for (const key of reservationKeys) {
+      const raw = await store.get(key);
+      if (raw === null) continue;
+      const parsed = reservationFromValue(raw);
+      if (parsed === null) continue;
+      // resv:<agent>:<reservationId>; the agent key itself has commas, no colons.
+      const agent = key.slice(RESERVATION_PREFIX.length).split(':')[0] ?? '';
+      entries.push({
+        agent,
+        ancestors: parsed.ancestors,
+        amountMicroCcd: parsed.amountMicroCcd,
+      });
+    }
+    return entries;
   };
 
   return {
@@ -363,22 +488,69 @@ export function createSpendLedger(store: KvStore): SpendLedger {
       limitMicroCcd: bigint | null,
       ttlSeconds: number = RESERVATION_TTL_SECONDS,
     ): Promise<string | null> {
+      const outcome = await this.reserveWithBranchCaps(agent, amountMicroCcd, limitMicroCcd, {
+        ttlSeconds,
+      });
+      return outcome.ok ? outcome.reservationId : null;
+    },
+    async reserveWithBranchCaps(
+      agent: string,
+      amountMicroCcd: bigint,
+      limitMicroCcd: bigint | null,
+      options: ReserveBranchOptions = {},
+    ): Promise<ReserveOutcome> {
+      const ttlSeconds = options.ttlSeconds ?? RESERVATION_TTL_SECONDS;
+      const ancestorKeys = options.ancestorKeys ?? [];
+      const branchCaps = options.branchCaps ?? [];
       const reservationId = randomUUID().replace(/-/g, '');
       const key = reservationKey(agent, reservationId);
-      const created = await store.set(key, amountMicroCcd.toString(), {
-        exSeconds: ttlSeconds,
-        nx: true,
-      });
+      const created = await store.set(
+        key,
+        reservationToValue(amountMicroCcd, ancestorKeys),
+        { exSeconds: ttlSeconds, nx: true },
+      );
       if (!created) throw new Error(`reservation key collision for ${agent}`);
-      if (limitMicroCcd !== null) {
-        const settled = await this.settledMicroCcd(agent);
-        const reserved = await readReservations(agent);
-        if (settled + reserved > limitMicroCcd) {
+      try {
+        if (limitMicroCcd !== null) {
+          const settled = await this.settledMicroCcd(agent);
+          const reserved = await readReservations(agent);
+          if (settled + reserved > limitMicroCcd) {
+            await store.del(key);
+            return { ok: false, reason: 'SPEND_LIMIT_EXCEEDED' };
+          }
+        }
+        if (branchCaps.length > 0) {
+          // Check after write: this reservation is already visible, so
+          // the branch total includes it, and a sibling reserving at
+          // the same moment is seen by whichever of us reads last.
+          const entries = await readBranchEntries();
+          const violation = evaluateBranchCaps(entries, branchCaps);
+          if (violation !== null) {
+            await store.del(key);
+            return { ok: false, reason: 'BRANCH_SPEND_LIMIT_EXCEEDED', violation };
+          }
+        }
+      } catch (error) {
+        // Fail closed without leaking the reservation: a store failure
+        // mid check must not leave budget held by a denied payment.
+        try {
           await store.del(key);
-          return null;
+        } catch {
+          // The reservation expires on its own.
+        }
+        throw error;
+      }
+      return { ok: true, reservationId };
+    },
+    async branchMicroCcd(ancestor: string): Promise<bigint> {
+      const entries = await readBranchEntries();
+      let total = 0n;
+      for (const entry of entries) {
+        if (entry.agent === ancestor || entry.ancestors.includes(ancestor)) {
+          total += entry.amountMicroCcd;
         }
       }
-      return reservationId;
+      return total;
     },
     async release(agent: string, reservationId: string): Promise<void> {
       await store.del(reservationKey(agent, reservationId));

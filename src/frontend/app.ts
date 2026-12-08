@@ -13,6 +13,7 @@ import nacl from 'tweetnacl';
 import { issuePassport, signBody } from '../passport/issue.js';
 import { fingerprint, passportId } from '../passport/canonical.js';
 import { checkAttenuation } from '../engine/attenuation.js';
+import { evaluateBranchCaps } from '../spend-ledger/branch-cap.js';
 import { verifyChain, type ChainFacts } from '../engine/verify.js';
 import { signRevocationAuthorization } from '../verifier/revoke-auth.js';
 import { revokeDelegationCore, type RevocationRegistryClient } from '../verifier/revoke.js';
@@ -3155,6 +3156,37 @@ async function runRogueTest(): Promise<void> {
     });
   }
 
+  // Step 7: sibling cumulative spend. Two children each inside their
+  // own cap must not together break the parent cap. This runs the
+  // same branch evaluation the server ledger enforces, against a
+  // small example ledger built in this browser, so the source badge
+  // is mock in every mode. No live spend happens here.
+  const siblingParent = 'parent';
+  const siblingViolation = evaluateBranchCaps(
+    [
+      { agent: 'sibling one', ancestors: [siblingParent], amountMicroCcd: 4_000_000n },
+      { agent: 'sibling two', ancestors: [siblingParent], amountMicroCcd: 4_000_000n },
+    ],
+    [{ ancestor: siblingParent, limitMicroCcd: 5_000_000n }],
+  );
+  push({
+    title: 'Sibling spend against the parent cap',
+    lines: [
+      'A parent capped at 5 CCD delegates to two children capped at 5 CCD each. The first sibling spends 4 CCD and passes. The second sibling asks for 4 CCD, inside its own cap, but the branch would reach 8 CCD.',
+      'The verifier sums settled and reserved spend across the whole branch and denies the second sibling. Sibling spend counts against the parent cap.',
+    ],
+    expected: 'BRANCH_SPEND_LIMIT_EXCEEDED. Branch spend of 8 CCD breaks the parent cap of 5 CCD.',
+    actual:
+      siblingViolation === null
+        ? 'ALLOW. No branch violation reported.'
+        : `BRANCH_SPEND_LIMIT_EXCEEDED. Branch spend would reach ${Number(siblingViolation.branchTotalMicroCcd) / 1e6} CCD against a parent cap of ${Number(siblingViolation.limitMicroCcd) / 1e6} CCD.`,
+    pass: siblingViolation !== null && siblingViolation.branchTotalMicroCcd === 8_000_000n,
+    expectedCode: 'BRANCH_SPEND_LIMIT_EXCEEDED',
+    actualCode: siblingViolation === null ? 'ALLOW' : 'BRANCH_SPEND_LIMIT_EXCEEDED',
+    source: 'Mock: in browser branch ledger example, no live spend',
+  });
+  await sleep(350);
+
   const allPass = steps.every((s) => s.pass);
   box.innerHTML += `<div class="banner ${allPass ? 'ok' : 'err'}"><strong>${
     allPass
@@ -3169,9 +3201,9 @@ async function runRogueTest(): Promise<void> {
   evidence.innerHTML = `<div class="panel"><h3>Evidence: expected vs actual reason codes</h3>
     <p class="small">${
       chain.mode === 'live'
-        ? 'Every step below ran against the saved live chain from the live run on Concordium testnet, verified in this browser. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run.'
+        ? 'Steps 1 to 6 ran against the saved live chain from the live run on Concordium testnet, verified in this browser. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run. Step 7 is a mock branch ledger example in every mode, with no live spend.'
         : chain.mode === 'public'
-          ? 'Every step below ran against public passports from this site, fingerprints verified against the chain just now. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run.'
+          ? 'Steps 1 to 6 ran against public passports from this site, fingerprints verified against the chain just now. No wallet, no relay, no transaction. The 1 test CCD payment settlement is shown separately on the x402 page, not part of this run. Step 7 is a mock branch ledger example in every mode, with no live spend.'
           : 'Every step below ran on the mock in-browser chain: fresh keys, in-memory anchors, no live chain. The one live fact is the 1 test CCD payment settlement, shown separately on the x402 page, not part of this mock run.'
     }</p>
     <table><thead><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Source</th></tr></thead><tbody>

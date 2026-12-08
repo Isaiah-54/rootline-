@@ -82,6 +82,10 @@ import {
   spendLedgerStoreFromEnv,
   type SpendLedger,
 } from '../src/spend-ledger/store.js';
+import {
+  ancestorKeysFromChain,
+  branchCapsFromChain,
+} from '../src/spend-ledger/branch-cap.js';
 import { dailyCapMicroCcdFromEnv, fetchTodaysSpendMicroCcd, spendDisabled } from '../src/spend-ledger/spend-cap.js';
 import {
   MAX_ACTION_LENGTH,
@@ -468,9 +472,38 @@ export function createDatasetHandler(
       });
       return;
     }
-    let reservationId: string | null;
+    // Branch cumulative caps: every ancestor limit binds the whole
+    // branch, so sibling spend sums against the parent cap. An
+    // unreadable ancestor limit fails closed, like the leaf limit.
+    const branchCaps = branchCapsFromChain(passports as Passport[]);
+    if (branchCaps === null) {
+      res.status(502).json({
+        error: 'LEDGER_UNAVAILABLE',
+        explanation: 'An ancestor spend limit could not be read as a CCD amount. Failing closed.',
+      });
+      return;
+    }
+    const ancestorKeys = ancestorKeysFromChain(passports as Passport[]);
+    let reservationId: string;
     try {
-      reservationId = await ledger.reserve(agentKey, BigInt(MERCHANT_PRICE_MICROCCD), limitMicroCcd);
+      const outcome = await ledger.reserveWithBranchCaps(
+        agentKey,
+        BigInt(MERCHANT_PRICE_MICROCCD),
+        limitMicroCcd,
+        { ancestorKeys, branchCaps },
+      );
+      if (!outcome.ok) {
+        res.status(200).json({
+          decision: 'DENY',
+          reason: outcome.reason,
+          explanation:
+            outcome.reason === 'BRANCH_SPEND_LIMIT_EXCEEDED'
+              ? `Amount ${MERCHANT_PRICE_CCD} CCD would take branch spend to ${Number(outcome.violation.branchTotalMicroCcd) / 1e6} CCD, over the ancestor branch cap of ${Number(outcome.violation.limitMicroCcd) / 1e6} CCD. Sibling spend counts against the parent cap.`
+              : `Amount ${MERCHANT_PRICE_CCD} CCD exceeds the remaining spend budget for agent ${agent.tokenId}.`,
+        });
+        return;
+      }
+      reservationId = outcome.reservationId;
     } catch (error) {
       console.error(
         `[rootline-dataset] ledger reserve failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -481,15 +514,6 @@ export function createDatasetHandler(
       });
       return;
     }
-    if (reservationId === null) {
-      res.status(200).json({
-        decision: 'DENY',
-        reason: 'SPEND_LIMIT_EXCEEDED',
-        explanation: `Amount ${MERCHANT_PRICE_CCD} CCD exceeds the remaining spend budget for agent ${agent.tokenId}.`,
-      });
-      return;
-    }
-
     try {
       const { txHash, payer } = await facilitator.verifyAndSettle(payload, requirements);
       try {
@@ -500,6 +524,7 @@ export function createDatasetHandler(
           timestamp: new Date().toISOString(),
           datasetId: dataset,
           source: 'dataset',
+          ancestors: ancestorKeys,
         });
       } catch (error) {
         console.error(

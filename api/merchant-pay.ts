@@ -115,6 +115,10 @@ import {
   type SpendLedger,
 } from '../src/spend-ledger/store.js';
 import {
+  ancestorKeysFromChain,
+  branchCapsFromChain,
+} from '../src/spend-ledger/branch-cap.js';
+import {
   dailyCapMicroCcdFromEnv,
   fetchTodaysSpendMicroCcd,
   spendDisabled,
@@ -738,7 +742,8 @@ export function createMerchantPayHandler(
     // is the passport spend limit minus settled spend minus live
     // reservations. Fail closed: no ledger means no payment, and a
     // store failure means no payment. A reservation the budget cannot
-    // cover is a DENY with the verifier's SPEND_LIMIT_EXCEEDED reason.
+    // cover is a DENY: SPEND_LIMIT_EXCEEDED for the agent budget,
+    // BRANCH_SPEND_LIMIT_EXCEEDED when sibling spend breaks an ancestor cap.
     if (!ledger) {
       respond(503, {
         error: 'LEDGER_NOT_CONFIGURED',
@@ -760,12 +765,27 @@ export function createMerchantPayHandler(
       });
       return;
     }
-    let reservationId: string | null;
+    // Branch cumulative caps: every ancestor limit binds the whole
+    // branch, so sibling spend sums against the parent cap. An
+    // unreadable ancestor limit fails closed, like the leaf limit.
+    const branchCaps = branchCapsFromChain(passports as Passport[]);
+    if (branchCaps === null) {
+      respond(502, {
+        error: 'LEDGER_UNAVAILABLE',
+        explanation:
+          'An ancestor spend limit could not be read as a CCD amount, so no payment was taken. Failing closed.',
+      });
+      return;
+    }
+    const ancestorKeys = ancestorKeysFromChain(passports as Passport[]);
+    let reservationId: string;
+    let reserveOutcome;
     try {
-      reservationId = await ledger.reserve(
+      reserveOutcome = await ledger.reserveWithBranchCaps(
         agentKey,
         BigInt(MERCHANT_PRICE_MICROCCD),
         limitMicroCcd,
+        { ancestorKeys, branchCaps },
       );
     } catch (error) {
       console.error(
@@ -778,7 +798,15 @@ export function createMerchantPayHandler(
       });
       return;
     }
-    if (reservationId === null) {
+    if (!reserveOutcome.ok) {
+      if (reserveOutcome.reason === 'BRANCH_SPEND_LIMIT_EXCEEDED') {
+        respond(200, {
+          decision: 'DENY',
+          reason: 'BRANCH_SPEND_LIMIT_EXCEEDED',
+          explanation: `Amount ${MERCHANT_PRICE_CCD} CCD would take branch spend to ${Number(reserveOutcome.violation.branchTotalMicroCcd) / 1e6} CCD, over the ancestor branch cap of ${Number(reserveOutcome.violation.limitMicroCcd) / 1e6} CCD. Sibling spend counts against the parent cap.`,
+        });
+        return;
+      }
       let settledCcd = 'unknown';
       try {
         settledCcd = String(Number(await ledger.settledMicroCcd(agentKey)) / 1e6);
@@ -792,6 +820,7 @@ export function createMerchantPayHandler(
       });
       return;
     }
+    reservationId = reserveOutcome.reservationId;
 
     try {
       const requirements = await settler.buildRequirements(dataset);
@@ -804,6 +833,7 @@ export function createMerchantPayHandler(
           timestamp: new Date().toISOString(),
           datasetId: dataset,
           source: 'merchant-pay',
+          ancestors: ancestorKeys,
         });
       } catch (error) {
         // The payment is real and finalised; only the ledger write
