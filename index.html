@@ -2228,11 +2228,14 @@
           if (!client || !session) {
             return Promise.reject(new Error('the wallet session is not active. Connect the wallet first.'));
           }
+          // Match the upstream Concordium connector request shape exactly:
+          // topic, chainId and request only. A nonstandard expiry field
+          // made the wallet fail parsing the request (A.mod is not a
+          // function) for a fresh anyone account.
           var req = client.request({
             topic: session.topic,
             chainId: CHAIN_ID,
-            request: { method: method, params: params },
-            expiry: REQUEST_EXPIRY_SECONDS
+            request: { method: method, params: params }
           });
           // If the timeout below wins the race, swallow the late settle.
           req.then(function () {}, function () {});
@@ -2315,7 +2318,27 @@
             } catch (e) {
               return Promise.reject(new Error('the transaction payload could not be read'));
             }
-            return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, payloadObj).then(function (hash) {
+            // The Browser Wallet expects SDK typed values, not the plain
+            // JSON shapes used on the WalletConnect wire. Passing amount
+            // as the string "0", address index as a number, message as
+            // hex and energy as a number made the wallet fail inside its
+            // amount arithmetic (A.mod is not a function) before anything
+            // was submitted. Convert every field to the SDK type the
+            // extension documents: CcdAmount, bigint address parts,
+            // ReceiveName, Parameter and bigint energy.
+            return loadSeedSdk().then(function (S) {
+              var bwPayload = {
+                amount: S.CcdAmount.fromMicroCcd(BigInt(payloadObj.amount || '0')),
+                address: {
+                  index: BigInt(payloadObj.address.index),
+                  subindex: BigInt(payloadObj.address.subindex)
+                },
+                receiveName: S.ReceiveName.fromString(payloadObj.receiveName),
+                message: S.Parameter.fromHexString(payloadObj.message),
+                maxContractExecutionEnergy: BigInt(payloadObj.maxContractExecutionEnergy)
+              };
+              return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload);
+            }).then(function (hash) {
               if (typeof hash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(hash)) {
                 throw new Error('the Browser Wallet returned an unexpected result for this transaction');
               }
