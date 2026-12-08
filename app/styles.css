@@ -189,6 +189,8 @@
       .badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
       .badge.bad { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-line); }
       .badge.info { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0; overflow-wrap: anywhere; }
       .kv { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 10px 0; }
       .kv .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
       .kv .row:first-child { border-top: none; }

@@ -2735,10 +2735,24 @@ interface DemoStep {
   source: string;
 }
 
+/**
+ * Source badge for a Rogue Test step, same size and weight as the LIVE
+ * badge used across the site. A mock step must read as mock at a glance,
+ * not only in the small evidence line, so a tester never overclaims
+ * what they verified.
+ */
+function sourceBadge(source: string): string {
+  if (source.startsWith('Mock')) return badge('MOCK', 'warn');
+  if (source.startsWith('Live (public passports)')) {
+    return badge('LIVE (public passports)', 'ok');
+  }
+  return badge('LIVE', 'ok');
+}
+
 function stepHtml(step: DemoStep, index: number): string {
   const mark = step.pass ? badge('Pass', 'ok') : badge('Fail', 'bad');
   return `<div class="step">
-    <h3>Step ${index + 1}: ${esc(step.title)}</h3>
+    <h3>Step ${index + 1}: ${esc(step.title)} ${sourceBadge(step.source)}</h3>
     ${step.lines.map((line) => `<p>${esc(line)}</p>`).join('')}
     <p class="expect">Expected: ${esc(step.expected)}</p>
     <p>Actual: ${esc(step.actual)} ${mark}</p>
@@ -3164,7 +3178,7 @@ async function runRogueTest(): Promise<void> {
     ${steps
       .map(
         (s, i) =>
-          `<tr><td>${i + 1}. ${esc(s.title)}</td><td><code>${esc(s.expectedCode)}</code></td><td><code>${esc(s.actualCode)}</code></td><td>${esc(s.source)}</td></tr>`,
+          `<tr><td>${i + 1}. ${esc(s.title)}</td><td><code>${esc(s.expectedCode)}</code></td><td><code>${esc(s.actualCode)}</code></td><td>${sourceBadge(s.source)} ${esc(s.source)}</td></tr>`,
       )
       .join('')}
     </tbody></table></div>`;
