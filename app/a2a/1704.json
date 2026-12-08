@@ -1,0 +1,117 @@
+{
+  "name": "ROOTLINE Research Agent",
+  "description": "Research agent on the Concordium testnet, registered as CIS-8004 token 1704, delegated from procurement with narrower authority. It may not make purchases. Tasks are accepted only after ROOTLINE verifies the caller passport chain against the live registry. Testnet only.",
+  "url": "https://rootline-fawn.vercel.app/a2a",
+  "protocolVersion": "0.3.0",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "ROOTLINE",
+    "url": "https://rootline-fawn.vercel.app/app/"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge, on chain agent identity in a CIS-8004 registry.",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9X4JapkGqRADtmDW4F",
+          "badge": "JyP9X4JapkGqRADtmDW4F",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8"
+          },
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9X4JapkGqRADtmDW4F"
+          }
+        }
+      },
+      {
+        "uri": "https://isaiah-54.github.io/rootline-/extensions/rootline-passport/v1",
+        "description": "ROOTLINE delegation passport. Send a task with a data part carrying {agent, action, passports} and the endpoint verifies the chain against the live registry before accepting. Denied authority returns a rejected task with the reason.",
+        "required": false,
+        "params": {
+          "network": "testnet",
+          "registry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+          "registryContract": {
+            "index": 12802,
+            "subindex": 0
+          },
+          "tokenId": 1704,
+          "tokenIdHex": "a806000000000000",
+          "role": "research",
+          "passportId": "rl_ed39512499a283a6",
+          "passportFingerprint": "ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622",
+          "rootPrincipal": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+          "permittedActions": [
+            "READ_DATA",
+            "SEARCH_WEB",
+            "QUERY_PRICE_API",
+            "CREATE_SUBAGENTS"
+          ],
+          "prohibitedActions": [],
+          "delegationDepth": 1,
+          "maxDepth": 2,
+          "spendCapCCD": null,
+          "verifyAuthority": "https://rootline-fawn.vercel.app/api/verify-authority",
+          "publicPassports": "https://rootline-fawn.vercel.app/app/live-passports.json"
+        }
+      }
+    ]
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "read-data",
+      "name": "Read data",
+      "description": "Read data the root principal has authorised, subject to ROOTLINE passport verification.",
+      "tags": [
+        "data",
+        "read"
+      ]
+    },
+    {
+      "id": "search-web",
+      "name": "Search the web",
+      "description": "Search the web for information to support the root principal task.",
+      "tags": [
+        "search",
+        "web"
+      ]
+    },
+    {
+      "id": "query-price-api",
+      "name": "Query price APIs",
+      "description": "Query price APIs for current prices.",
+      "tags": [
+        "price",
+        "api"
+      ]
+    },
+    {
+      "id": "create-subagents",
+      "name": "Create subagents",
+      "description": "Delegate work to a child agent under a narrower passport.",
+      "tags": [
+        "delegation",
+        "subagents"
+      ]
+    }
+  ],
+  "registrations": [
+    {
+      "agentId": 1704,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

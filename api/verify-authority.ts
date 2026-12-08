@@ -66,6 +66,7 @@ import {
   requestBodyTooLarge,
 } from '../src/http/request-limits.js';
 import type { BadgeFact, Passport, TokenAddress, VerifyDecision } from '../src/passport/types.js';
+import { createA2aHandler, isA2aRpcBody } from '../src/a2a/handler.js';
 
 /** The chain-reading surface the handler needs from a registry client. */
 export interface PublicVerifierClient {
@@ -276,7 +277,20 @@ export interface PublicVerifierResponse {
 export function createPublicVerifyHandler(
   client: PublicVerifierClient,
 ): (req: PublicVerifierRequest, res: PublicVerifierResponse) => Promise<void> {
+  // A2A task endpoint, folded into this handler: Vercel Hobby allows
+  // 12 serverless functions and ROOTLINE already uses 12, so /a2a
+  // rewrites here with ?a2a=1 (vercel.json) and JSON-RPC bodies are
+  // dispatched by shape. Same verifyChainAgainstRegistry code path,
+  // so an A2A decision and a REST decision are the same decision.
+  const a2aHandler = createA2aHandler((agent, action, amountCcd, passports) =>
+    verifyChainAgainstRegistry(client, agent, action, amountCcd, passports),
+  );
   return async (req, res) => {
+    const a2aQuery = req.query?.a2a;
+    if (a2aQuery !== undefined || isA2aRpcBody(req.body)) {
+      await a2aHandler(req, res);
+      return;
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'content-type');
@@ -292,6 +306,7 @@ export function createPublicVerifyHandler(
         network: 'concordium-testnet',
         registryContract: { index: 12802, subindex: 0 },
         verify: 'POST /api/verify-authority with {agent, action, amountCcd?, passports} (passports leaf first, root last)',
+        a2a: 'POST /a2a JSON-RPC SendMessage with a data part {agent, action, passports}; Agent Card at /.well-known/agent-card.json',
         sources:
           'Fingerprints and signatures are recomputed by the verifier; registry status, root-agent ownership and root account keys are read live from the Concordium testnet registry; anchors and revocations are read live from the root principal and facilitator account transactions; the Verified by Concordium badge for every hop is read live from the hosted Agent Registry MCP badge check, and a presented badge that fails denies BADGE_INVALID (a hop with no Agent Card has no badge to check).',
       });

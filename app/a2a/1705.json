@@ -1,0 +1,100 @@
+{
+  "name": "ROOTLINE Price Comparison Agent",
+  "description": "Price comparison agent on the Concordium testnet, registered as CIS-8004 token 1705. It may only read data and query price APIs, with a 0 CCD spend cap. A purchase task sent as this agent is rejected with DENY ACTION_NOT_PERMITTED before any payment. Testnet only.",
+  "url": "https://rootline-fawn.vercel.app/a2a",
+  "protocolVersion": "0.3.0",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "ROOTLINE",
+    "url": "https://rootline-fawn.vercel.app/app/"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge, on chain agent identity in a CIS-8004 registry.",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9X5Q4kmmmFHTkYhrqE",
+          "badge": "JyP9X5Q4kmmmFHTkYhrqE",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8"
+          },
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9X5Q4kmmmFHTkYhrqE"
+          }
+        }
+      },
+      {
+        "uri": "https://isaiah-54.github.io/rootline-/extensions/rootline-passport/v1",
+        "description": "ROOTLINE delegation passport. Send a task with a data part carrying {agent, action, passports} and the endpoint verifies the chain against the live registry before accepting. Denied authority returns a rejected task with the reason.",
+        "required": false,
+        "params": {
+          "network": "testnet",
+          "registry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+          "registryContract": {
+            "index": 12802,
+            "subindex": 0
+          },
+          "tokenId": 1705,
+          "tokenIdHex": "a906000000000000",
+          "role": "price comparison",
+          "passportId": "rl_0f157c3faa5f21c0",
+          "passportFingerprint": "0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b",
+          "rootPrincipal": "2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8",
+          "permittedActions": [
+            "READ_DATA",
+            "QUERY_PRICE_API"
+          ],
+          "prohibitedActions": [
+            "MAKE_PURCHASE",
+            "TRANSFER_FUNDS"
+          ],
+          "delegationDepth": 2,
+          "maxDepth": 1,
+          "spendCapCCD": 0,
+          "verifyAuthority": "https://rootline-fawn.vercel.app/api/verify-authority",
+          "publicPassports": "https://rootline-fawn.vercel.app/app/live-passports.json"
+        }
+      }
+    ]
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "read-data",
+      "name": "Read data",
+      "description": "Read data the root principal has authorised, subject to ROOTLINE passport verification.",
+      "tags": [
+        "data",
+        "read"
+      ]
+    },
+    {
+      "id": "query-price-api",
+      "name": "Query price APIs",
+      "description": "Query price APIs for current prices.",
+      "tags": [
+        "price",
+        "api"
+      ]
+    }
+  ],
+  "registrations": [
+    {
+      "agentId": 1705,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}
