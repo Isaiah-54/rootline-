@@ -2192,7 +2192,14 @@
           function poll() {
             return fetchJson(WALLET_PROXY_URL + '/v0/submissionStatus/' + hash, 15000).then(function (data) {
               var status = (data && data.status) || '';
-              if (status === 'finalized' || status === 'finalised') return true;
+              if (status === 'finalized' || status === 'finalised') {
+                var outcome = (data && data.outcome) || '';
+                if (outcome === 'success') return true;
+                if (outcome === 'reject') {
+                  throw new Error('transaction ' + hash + ' was rejected on chain: ' + ((data && data.rejectReason) || 'contract logic rejected it') + '. The step was not recorded. Run the demo again to retry it.');
+                }
+                throw new Error('transaction ' + hash + ' finalised with unknown outcome ' + (outcome || 'missing') + '. The step was not recorded. Check it on CCDScan, then run the demo again.');
+              }
               if (Date.now() > deadline) {
                 throw new Error('transaction ' + hash + ' did not finalise within 150 seconds (last status: ' + (status || 'unknown') + '). Check it on CCDScan, then run the demo again to carry on.');
               }
@@ -2244,6 +2251,7 @@
         }
         function friendlyWalletError(err) {
           var msg = (err && err.message) ? err.message : String(err);
+          if (/was rejected on chain|finalised with unknown outcome/.test(msg)) return err;
           if ((err && err.code === 500) || /rejected|declined|user (reject|denied|cancel)/i.test(msg)) {
             return new Error('Declined in the wallet app — that step was not sent. Run the demo again when you are ready to approve it.');
           }
@@ -2321,7 +2329,7 @@
             // The Browser Wallet expects SDK typed values, not the plain
             // JSON shapes used on the WalletConnect wire. Passing amount
             // as the string "0", address index as a number, message as
-            // hex and energy as a number made the wallet fail inside its
+            // hex and energy as a plain number or bigint made the wallet fail inside its
             // amount arithmetic (A.mod is not a function) before anything
             // was submitted. Convert every field to the SDK type the
             // extension documents: CcdAmount, bigint address parts,
@@ -2335,7 +2343,7 @@
                 },
                 receiveName: S.ReceiveName.fromString(payloadObj.receiveName),
                 message: S.Parameter.fromHexString(payloadObj.message),
-                maxContractExecutionEnergy: BigInt(payloadObj.maxContractExecutionEnergy)
+                maxContractExecutionEnergy: S.Energy.create(BigInt(payloadObj.maxContractExecutionEnergy))
               };
               return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload);
             }).then(function (hash) {
@@ -2374,7 +2382,7 @@
           });
         }
 
-        function sendTxStep(step, params) {
+        function sendTxStep(step, params, options) {
           step.active();
           var hash = null;
           return walletSendTx(params).then(function (result) {
@@ -2387,7 +2395,7 @@
             log('Transaction submitted: ' + hash);
             return waitForFinalization(hash);
           }).then(function () {
-            step.done();
+            if (!options || !options.deferDone) step.done();
             return hash;
           }).catch(function (err) {
             step.failed();
@@ -2600,6 +2608,51 @@
         if (exportDownloadBtn) exportDownloadBtn.addEventListener('click', exportDownload);
         syncExportPanel();
 
+
+        // A saved step is only done when its transaction finalised with
+        // success. Earlier builds marked a step done on finalisation
+        // alone, so a rejected registration could sit in the saved run
+        // with no token. Repair that here: clear every recorded hash
+        // whose outcome is reject, and clear the agent built on it, so
+        // the resume redoes the step instead of trusting it. A hash
+        // whose status cannot be read is kept, never guessed at.
+        function repairSavedRun(state) {
+          if (!state) return Promise.resolve(state);
+          var chain = Promise.resolve();
+          var changed = false;
+          state.agents.forEach(function (agent) {
+            var checks = [];
+            if (agent.registerTx) checks.push({ key: 'registerTx', hash: agent.registerTx });
+            if (agent.txs && agent.txs.role) checks.push({ key: 'role', hash: agent.txs.role });
+            if (agent.txs && agent.txs.fingerprint) checks.push({ key: 'fingerprint', hash: agent.txs.fingerprint });
+            checks.forEach(function (check) {
+              chain = chain.then(function () {
+                return fetchJson(WALLET_PROXY_URL + '/v0/submissionStatus/' + check.hash, 15000).then(function (data) {
+                  if (!data || data.outcome !== 'reject') return;
+                  changed = true;
+                  log(agent.role + ': saved transaction ' + check.hash + ' was rejected on chain (' + (data.rejectReason || 'contract logic') + '), so that step will be redone.');
+                  if (check.key === 'registerTx') {
+                    agent.registerTx = null;
+                    agent.tokenNumber = null;
+                    agent.tokenId = null;
+                    agent.body = null;
+                    agent.fingerprint = null;
+                    agent.passportId = null;
+                    agent.signature = null;
+                    agent.txs = { role: null, fingerprint: null };
+                  } else {
+                    agent.txs[check.key] = null;
+                  }
+                }, function () { return null; });
+              });
+            });
+          });
+          return chain.then(function () {
+            if (changed) saveRunState(state);
+            return state;
+          });
+        }
+
         // -- the run itself -------------------------------------------------------
         function runLiveDemo(account) {
           var registrations = [];
@@ -2615,7 +2668,9 @@
             } else {
               log('Balance could not be read; continuing.');
             }
-            return fetchOwnedTokenNumbers(account);
+            return repairSavedRun(loadRunState(account)).then(function () {
+              return fetchOwnedTokenNumbers(account);
+            });
           }).then(function (owned) {
             // Split owned tokens: already linked to a passport (left alone)
             // vs registered but unlinked (reused). A token whose metadata
@@ -2654,6 +2709,20 @@
             } else {
               log('Saved run found in this browser — reusing its agent keys and passports.');
             }
+            state.agents.forEach(function (agent) {
+              if (agent.tokenNumber !== null && agent.tokenNumber !== undefined &&
+                  scan.owned.indexOf(agent.tokenNumber) === -1 && !agent.registerTx) {
+                log(agent.role + ': saved token ' + agent.tokenNumber + ' is not owned by this account and has no successful registration, so it will be registered again.');
+                agent.tokenNumber = null;
+                agent.tokenId = null;
+                agent.body = null;
+                agent.fingerprint = null;
+                agent.passportId = null;
+                agent.signature = null;
+                agent.txs = { role: null, fingerprint: null };
+                saveRunState(state);
+              }
+            });
             if (scan.linked.length) {
               log(scan.linked.length + ' token(s) already carry a passport fingerprint and are left alone: ' + scan.linked.join(', ') + '.');
             }
@@ -2727,7 +2796,7 @@
                     }
                     var step = addStep('Register the ' + def.role + ' agent');
                     var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
-                    return sendTxStep(step, params).then(function (hash) {
+                    return sendTxStep(step, params, { deferDone: true }).then(function (hash) {
                       log(def.role + ': register tx ' + hash);
                       return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
                         knownBefore.add(tokenNum);
@@ -4089,8 +4158,9 @@
             var assigned = new Set();
             (state.agents || []).forEach(function (a) { if (a && a.tokenNumber !== null && a.tokenNumber !== undefined) assigned.add(a.tokenNumber); });
             (state.children || []).forEach(function (c) { if (c && c.tokenNumber !== null && c.tokenNumber !== undefined) assigned.add(c.tokenNumber); });
-            return sendTxStep(registerStep, RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex())).then(function (hash) {
+            return sendTxStep(registerStep, RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex()), { deferDone: true }).then(function (hash) {
               return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                registerStep.done('token ' + tokenNum);
                 return { registerTx: hash, tokenNum: tokenNum };
               });
             });
@@ -4668,7 +4738,7 @@
                     }
                     var step = expStep('Register the ' + def.role + ' agent');
                     var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
-                    return sendTxStep(step, params).then(function (hash) {
+                    return sendTxStep(step, params, { deferDone: true }).then(function (hash) {
                       return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
                         knownBefore.add(tokenNum);
                         assigned.add(tokenNum);

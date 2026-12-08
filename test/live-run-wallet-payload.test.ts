@@ -21,7 +21,7 @@ describe('live run wallet payload shapes', () => {
     expect(html).toContain('subindex: BigInt(payloadObj.address.subindex)');
     expect(html).toContain('receiveName: S.ReceiveName.fromString(payloadObj.receiveName)');
     expect(html).toContain('message: S.Parameter.fromHexString(payloadObj.message)');
-    expect(html).toContain('maxContractExecutionEnergy: BigInt(payloadObj.maxContractExecutionEnergy)');
+    expect(html).toContain('maxContractExecutionEnergy: S.Energy.create(BigInt(payloadObj.maxContractExecutionEnergy))');
     expect(html).not.toContain('bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, payloadObj)');
   });
 
@@ -36,5 +36,25 @@ describe('live run wallet payload shapes', () => {
   test('saved run state compatibility is preserved for resume', () => {
     expect(html).toContain("var RUN_STATE_KEY = 'rootline-live-run-state-v1';");
     expect(html).toContain('RUN_STATE_KEY + \':\' + account');
+  });
+});
+
+describe('live run outcome handling', () => {
+  test('finalised reject is a failure with the reject reason, never done', () => {
+    expect(html).toContain("if (outcome === 'success') return true;");
+    expect(html).toContain("if (outcome === 'reject')");
+    expect(html).toContain('was rejected on chain: ');
+    expect(html).toContain('data.rejectReason');
+  });
+
+  test('register step is done only after the token is discovered', () => {
+    expect(html).toContain('sendTxStep(step, params, { deferDone: true })');
+    expect(html).toContain("step.done('token ' + tokenNum)");
+  });
+
+  test('saved rejected transactions are repaired before resume', () => {
+    expect(html).toContain('function repairSavedRun(state)');
+    expect(html).toContain('repairSavedRun(loadRunState(account))');
+    expect(html).toContain('agent.tokenNumber = null;');
   });
 });
