@@ -120,6 +120,7 @@
       #connectPanel .status-row { margin: 16px 0 0; }
       #connectPanel .relay-line { margin: 6px 0 0; }
 
+      [hidden] { display: none !important; }
       button, .btn {
         font-family: var(--sans);
         font-size: 17px;
@@ -367,6 +368,10 @@
         <div class="stack">
           <button class="btn-primary" id="connectBwBtn" type="button">Connect with browser extension</button>
           <button class="btn-primary" id="connectBtn" type="button">Connect with wallet app barcode</button>
+          <button class="btn-quiet" id="cancelAttemptBtn" type="button" hidden>Cancel this attempt</button>
+          <a class="btn btn-quiet" id="openWalletBtn" href="#" hidden>Open the wallet app</a>
+          <a class="btn btn-quiet" id="openWalletAltBtn" href="#" hidden>Open the wallet app with the backup link</a>
+          <button class="btn-quiet" id="copyBtn" type="button" hidden>Copy pairing link</button>
           <button class="btn-quiet" id="seedBtn" type="button">Sign with seed (testnet demo)</button>
         </div>
         <p class="hint" id="bwHint">Checking this browser for the Concordium Browser Wallet extension.</p>
@@ -423,17 +428,17 @@
           <hr style="border: none; border-top: 1px solid var(--line); margin: 20px 0;" />
           <p class="fallback-title">Waiting for the wallet</p>
           <p class="hint" style="margin-top: 0;">
-            Approve the connection in the Concordium Wallet app, then come back to this page.
-            The pairing expires in <span class="countdown" id="countdown">5:00</span>.
+            Pairing link ready. Best route with two phones: keep this page open here, open
+            Concordium Wallet for Testnet on the other phone, choose scan, and point it at
+            the QR code below. Approve the connection there and watch this page. On one
+            phone, tap Open the wallet app above instead. The pairing expires in
+            <span class="countdown" id="countdown">5:00</span>.
           </p>
           <div id="qrWrap"><canvas id="qrCanvas" width="212" height="212"></canvas></div>
-          <div class="stack">
-            <a class="btn btn-quiet" id="openWalletBtn" href="#">Open the wallet again</a>
-            <button class="btn-quiet" id="copyBtn" type="button">Copy the pairing code instead</button>
-          </div>
           <p class="hint">
-            On a computer? Scan the code above with the wallet app (QR icon, top right).
-            On the phone, the pairing code can also be pasted into the wallet app.
+            If the wallet app does not open, tap Open the wallet app once more, or use the
+            backup link button above. The wallet app pairs by scanning and offers no paste
+            option, so the QR code is the main fallback.
           </p>
         </div>
       </section>
@@ -776,7 +781,8 @@
         var CHAIN_ID = 'ccd:testnet';
         var METHODS = ['sign_and_send_transaction', 'sign_message'];
         var EVENTS = ['accounts_changed', 'chain_changed'];
-        var WALLET_SCHEME = 'concordiumwallettest://';
+        var WALLET_PACKAGE = 'com.pioneeringtechventures.wallet.testnet';
+        var DEMO_PAGE_URL = 'https://rootline-fawn.vercel.app/index.html';
         var PAIRING_TTL_SECONDS = 300; // pairing proposal lives ~5 minutes on the relay
 
         var connectBtn = document.getElementById('connectBtn');
@@ -786,6 +792,8 @@
         var copyBtn = document.getElementById('copyBtn');
         var copyAccountBtn = document.getElementById('copyAccountBtn');
         var openWalletBtn = document.getElementById('openWalletBtn');
+        var openWalletAltBtn = document.getElementById('openWalletAltBtn');
+        var cancelAttemptBtn = document.getElementById('cancelAttemptBtn');
         var fallbackPanel = document.getElementById('fallbackPanel');
         var connectedPanel = document.getElementById('connectedPanel');
         var connectPanel = document.getElementById('connectPanel');
@@ -1402,13 +1410,37 @@
           if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
         }
 
+        // Same deep links as the identity page. The Android wallet registers
+        // the cryptox-wc scheme, not the legacy scheme this page used before,
+        // which is why the old link did nothing on the root holder phone.
+        // Primary is a package pinned intent for the testnet build with this
+        // page as the browser fallback. Backup is the plain scheme form.
+        // Both are real tappable anchors: Chrome only honours intent links
+        // from a user tap, so tapping Open the wallet app with the backup
+        // link opens the Concordium app straight away.
         function deepLink(uri) {
-          return WALLET_SCHEME + 'wc?uri=' + encodeURIComponent(uri);
+          return 'intent://wc?uri=' + encodeURIComponent(uri) + '&go_back=true' +
+            '#Intent;scheme=cryptox-wc;package=' + WALLET_PACKAGE +
+            ';S.browser_fallback_url=' + encodeURIComponent(DEMO_PAGE_URL) + ';end';
+        }
+
+        function deepLinkBackup(uri) {
+          return 'cryptox-wc://wc?uri=' + encodeURIComponent(uri) + '&go_back=true';
+        }
+
+        function hidePairingButtons() {
+          cancelAttemptBtn.hidden = true;
+          openWalletBtn.hidden = true;
+          openWalletBtn.href = '#';
+          openWalletAltBtn.hidden = true;
+          openWalletAltBtn.href = '#';
+          copyBtn.hidden = true;
         }
 
         function resetToIdle(message) {
           stopCountdown();
           currentUri = null;
+          hidePairingButtons();
           fallbackPanel.classList.remove('show');
           connectBtn.disabled = false;
           connectBtn.textContent = 'Connect with wallet app barcode';
@@ -1525,6 +1557,7 @@
           hideBanner();
           var myAttempt = ++attemptSeq;
           connectBtn.disabled = true;
+          cancelAttemptBtn.hidden = false;
           connectBtn.textContent = 'Preparing…';
           setStatus('waiting', 'Contacting WalletConnect…');
           log('Starting a new pairing…');
@@ -1570,26 +1603,20 @@
             var approval = result.approval;
             if (!uri) throw new Error('WalletConnect returned no pairing URI.');
             currentUri = uri;
-            var link = deepLink(uri);
-            openWalletBtn.href = link;
+            openWalletBtn.href = deepLink(uri);
+            openWalletBtn.hidden = false;
+            openWalletAltBtn.href = deepLinkBackup(uri);
+            openWalletAltBtn.hidden = false;
+            copyBtn.hidden = false;
             fallbackPanel.classList.add('show');
             drawQr(uri);
             startCountdown();
             connectBtn.textContent = 'Waiting for approval…';
             setStatus('waiting', 'Waiting for approval in the wallet');
-            log('Pairing created. Opening the Concordium Wallet app…');
-            // Hand over to the wallet app via a temporary anchor click: the
-            // same navigation as assigning the deep link, without touching
-            // the page's own URL.
-            var handoff = document.createElement('a');
-            handoff.href = link;
-            handoff.style.display = 'none';
-            document.body.appendChild(handoff);
-            handoff.click();
-            document.body.removeChild(handoff);
+            log('Pairing link ready. Tap Open the wallet app, or scan the QR code with the wallet on a second phone.');
             return approval();
           }).then(function (approvedSession) {
-            if (!approvedSession) return;
+            if (!approvedSession || myAttempt !== attemptSeq) return;
             adoptSession(approvedSession);
             showBanner('ok', 'Wallet connected.', 'The account below is paired with this page. You can leave the wallet app open and come back here.');
           }).catch(function (err) {
@@ -1643,7 +1670,24 @@
         detectBrowserWallet();
 
         copyBtn.addEventListener('click', function () {
-          if (currentUri) copyText(currentUri, copyBtn, 'Copied');
+          if (currentUri) {
+            copyText(currentUri, copyBtn, 'Pairing link copied');
+            log('Pairing link copied as a backup. The wallet pairs by scanning, so the QR code is the main fallback.');
+          }
+        });
+
+        openWalletBtn.addEventListener('click', function () {
+          if (currentUri) log('Open the wallet app tapped. Waiting for the wallet to open.');
+        });
+
+        openWalletAltBtn.addEventListener('click', function () {
+          if (currentUri) log('Backup wallet link tapped. Waiting for the wallet to open.');
+        });
+
+        cancelAttemptBtn.addEventListener('click', function () {
+          attemptSeq += 1;
+          resetToIdle('Attempt cancelled on this page. Connect wallet is ready again.');
+          hideBanner();
         });
 
         copyAccountBtn.addEventListener('click', function () {
