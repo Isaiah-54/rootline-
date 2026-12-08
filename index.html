@@ -117,6 +117,8 @@
       .status-text { font-weight: 600; font-size: 16px; }
       .status-sub { color: var(--ink-2); font-size: 14.5px; margin-left: auto; text-align: right; font-family: var(--mono); }
       .relay-line { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); margin: -10px 0 18px; }
+      #connectPanel .status-row { margin: 16px 0 0; }
+      #connectPanel .relay-line { margin: 6px 0 0; }
 
       button, .btn {
         font-family: var(--sans);
@@ -350,9 +352,9 @@
         demo</strong> button appears below: it uses this same connection to register the three
         ROOTLINE demo agents on testnet, no new pairing needed. A fourth agent, the live child
         token 1754, was delegated from procurement afterwards and is part of the same chain.
-        If the Concordium Browser Wallet
-        extension is in this browser, use <strong>Connect Browser Wallet</strong> instead — it
-        connects directly with no relay and no pairing code.
+        Connect the root account one of two ways below. The browser extension route
+        connects directly with no relay and no pairing code. The wallet app barcode
+        route pairs over WalletConnect.
       </p>
 
       <p><a class="btn btn-quiet" href="./app/">See the product pages</a></p>
@@ -360,23 +362,20 @@
       <div class="banner" id="banner" role="status"></div>
 
       <section class="panel" id="connectPanel">
+        <p class="section-title">Connect the root wallet</p>
+        <p>Root holder only. Connect the root account one of two ways, then run the live demo below. Your seed stays in your wallet. Never share it with anyone, including this page.</p>
+        <div class="stack">
+          <button class="btn-primary" id="connectBwBtn" type="button">Connect with browser extension</button>
+          <button class="btn-primary" id="connectBtn" type="button">Connect with wallet app barcode</button>
+          <button class="btn-quiet" id="seedBtn" type="button">Sign with seed (testnet demo)</button>
+        </div>
+        <p class="hint" id="bwHint">Checking this browser for the Concordium Browser Wallet extension.</p>
         <div class="status-row">
           <span class="dot" id="statusDot"></span>
           <span class="status-text" id="statusText">Not connected</span>
           <span class="status-sub">Concordium Testnet</span>
         </div>
-
         <p class="relay-line" id="relayLine">WalletConnect relay: not checked yet</p>
-
-        <button class="btn-primary" id="connectBtn" type="button">Connect Wallet</button>
-        <button class="btn-primary" id="connectBwBtn" type="button" style="display: none; margin-top: 10px;">Connect Browser Wallet</button>
-        <p class="hint" id="bwHint" style="display: none;">
-          The Concordium Browser Wallet extension was found in this browser. Use it to connect
-          directly, with no relay and no pairing code. Concordium supports this extension
-          only on a computer, not on a phone or tablet, so on a mobile browser the
-          connection may fail without an error.
-        </p>
-        <button class="btn-quiet" id="seedBtn" type="button" style="margin-top: 10px;">Sign with seed (testnet demo)</button>
         <div id="seedPanel">
           <p class="seed-warn">
             <strong>Testnet demo path only.</strong> Use a throwaway testnet wallet only.
@@ -416,8 +415,8 @@
         </div>
         <p class="hint">
           Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
-          account. Best opened in <strong>Chrome</strong> on the phone — the button hands over to
-          the wallet app.
+          account. Best opened in <strong>Chrome</strong> on the phone. The barcode button
+          shows a QR code and hands over to the wallet app.
         </p>
 
         <div id="fallbackPanel">
@@ -744,9 +743,9 @@
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
-          <li><strong>Tap Connect Wallet</strong> for the wallet app, or <strong>Connect Browser Wallet</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code. Or use <strong>Sign with seed (testnet demo)</strong>: paste the root account's 24-word seed phrase on this page and the page signs locally — no relay, no extension, no wallet app. The seed never leaves this browser and is wiped once the account is derived.</li>
+          <li><strong>Tap Connect with wallet app barcode</strong> for the wallet app, or <strong>Connect with browser extension</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code. Or use <strong>Sign with seed (testnet demo)</strong>: paste the root account seed phrase of 24 words on this page and the page signs locally, with no relay, no extension and no wallet app. The seed never leaves this browser and is wiped once the account is derived.</li>
           <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve. The seed signer has no approvals to give: it signs each step locally on this page.</li>
-          <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The WalletConnect pairing code itself is only valid for about 5 minutes — if it expires, tap Connect Wallet again for a fresh one. The Browser Wallet has no pairing code to expire.</li>
+          <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The WalletConnect pairing code itself is only valid for about 5 minutes — if it expires, tap Connect with wallet app barcode again for a fresh one. The Browser Wallet has no pairing code to expire.</li>
           <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet as they come up.</li>
         </ol>
       </section>
@@ -1002,26 +1001,25 @@
               // The extension rejected the request without an error
               // message. That happens when its approval prompt is closed
               // without an answer, or the wallet is locked.
-              msg = 'the extension closed the request without an answer. Open the extension from the puzzle menu, unlock it if it asks for a password, make sure the root account is selected, then tap Connect Browser Wallet once and watch for the approval prompt. If a prompt opens in another tab, approve it there.';
+              msg = 'the extension closed the request without an answer. Open the extension from the puzzle menu, unlock it if it asks for a password, make sure the root account is selected, then tap Connect with browser extension once and watch for the approval prompt. If a prompt opens in another tab, approve it there.';
             } else if (/timed out/i.test(msg)) {
-              msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect Browser Wallet again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
+              msg = 'the extension did not show an approval within 30 seconds. It may have opened as a separate tab — check your open tabs for a Concordium Wallet page and approve it there, then tap Connect with browser extension again. If no tab opened, open the extension from the puzzle menu and make sure the root account is selected.';
             } else if (/another prompt is already open/i.test(msg)) {
-              msg = 'an earlier approval prompt is still open and stuck. The extension will not open a new one until that one is closed. To clear it, force stop Mises (Android Settings, Apps, Mises Browser, Force Stop), reopen Mises, open this page, and tap Connect Browser Wallet once. Do not tap it twice.';
+              msg = 'an earlier approval prompt is still open and stuck. The extension will not open a new one until that one is closed. To clear it, force stop Mises (Android Settings, Apps, Mises Browser, Force Stop), reopen Mises, open this page, and tap Connect with browser extension once. Do not tap it twice.';
             }
             log('Browser Wallet connection failed: ' + msg);
             showBanner('err', 'Browser Wallet did not connect.', msg);
             setStatus('', 'Not connected');
             connectBwBtn.disabled = false;
-            connectBwBtn.textContent = 'Connect Browser Wallet';
+            connectBwBtn.textContent = 'Connect with browser extension';
           });
         }
 
         function detectBrowserWallet() {
           var found = !!(window.concordium && typeof window.concordium.connect === 'function');
           if (found) {
-            connectBwBtn.style.display = '';
-            bwHint.style.display = '';
-            setRelayLine('not needed when you use Connect Browser Wallet');
+            bwHint.textContent = 'The Concordium Browser Wallet extension was found in this browser. Use it to connect directly, with no relay and no pairing code. Concordium supports this extension only on a computer, not on a phone or tablet, so on a mobile browser the connection may fail without an error.';
+            setRelayLine('not needed when you use Connect with browser extension');
             return;
           }
           // The extension injects window.concordium a moment after load.
@@ -1030,18 +1028,21 @@
           // stop) the extension can take much longer than a few seconds
           // to inject.
           window.addEventListener('concordium#initialized', function () {
-            connectBwBtn.style.display = '';
-            bwHint.style.display = '';
-            setRelayLine('not needed when you use Connect Browser Wallet');
+            bwHint.textContent = 'The Concordium Browser Wallet extension was found in this browser. Use it to connect directly, with no relay and no pairing code. Concordium supports this extension only on a computer, not on a phone or tablet, so on a mobile browser the connection may fail without an error.';
+            setRelayLine('not needed when you use Connect with browser extension');
           }, { once: true });
           var tries = 0;
           var poll = setInterval(function () {
             tries++;
             if (window.concordium && typeof window.concordium.connect === 'function') {
               clearInterval(poll);
-              connectBwBtn.style.display = '';
-              bwHint.style.display = '';
-              setRelayLine('not needed when you use Connect Browser Wallet');
+              bwHint.textContent = 'The Concordium Browser Wallet extension was found in this browser. Use it to connect directly, with no relay and no pairing code. Concordium supports this extension only on a computer, not on a phone or tablet, so on a mobile browser the connection may fail without an error.';
+              setRelayLine('not needed when you use Connect with browser extension');
+            } else if (tries === 10) {
+              // Five seconds with no injection: say so plainly, like the
+              // identity page, but keep listening. A late injection after
+              // a cold start still replaces this note with the found note.
+              bwHint.textContent = 'No Concordium Browser Wallet extension was found in this browser. On a phone that is expected. Use the wallet app barcode route instead. On a desktop browser, install the extension, restore the root account there, then reload this page.';
             } else if (tries >= 60) {
               clearInterval(poll);
             }
@@ -1410,7 +1411,7 @@
           currentUri = null;
           fallbackPanel.classList.remove('show');
           connectBtn.disabled = false;
-          connectBtn.textContent = 'Connect Wallet';
+          connectBtn.textContent = 'Connect with wallet app barcode';
           setStatus('', 'Not connected');
           if (message) log(message);
         }
@@ -1604,9 +1605,9 @@
               connectBtn.textContent = 'Try again';
               showBanner('warn', 'The pairing request timed out.', 'The relay connected but never returned a pairing code, so there was nothing to open the wallet with. Tap Try again — the relay connection has been restarted for the next attempt.');
             } else if (/expired/i.test(msg)) {
-              showBanner('warn', 'That pairing expired.', 'Pairings only live about 5 minutes. Tap Connect Wallet for a fresh one and approve it promptly in the wallet.');
+              showBanner('warn', 'That pairing expired.', 'Pairings only live about 5 minutes. Tap Connect with wallet app barcode for a fresh one and approve it promptly in the wallet.');
             } else if (/rejected|declined|user/i.test(msg)) {
-              showBanner('warn', 'Connection declined in the wallet.', 'Nothing was connected. Tap Connect Wallet to try again and approve the request in the wallet app.');
+              showBanner('warn', 'Connection declined in the wallet.', 'Nothing was connected. Tap Connect with wallet app barcode to try again and approve the request in the wallet app.');
             } else {
               showBanner('err', 'Could not connect.', msg + ' If the wallet app did not open, make sure this page is open in Chrome and the Concordium Wallet (testnet) app is installed, then try again.');
             }
@@ -2935,7 +2936,7 @@
           hideBanner();
           var connected = (walletKind === 'bw' && bwAccount) || (walletKind === 'wc' && session && client) || (walletKind === 'seed' && seedState);
           if (!connected) {
-            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that connection, with no new pairing. Use Connect Wallet for the wallet app, Connect Browser Wallet for the extension, or Sign with seed (testnet demo) to sign on this page.');
+            showBanner('err', 'Wallet not connected.', 'Connect the wallet first — the live demo runs over that connection, with no new pairing. Use Connect with wallet app barcode for the wallet app, Connect with browser extension for the extension, or Sign with seed (testnet demo) to sign on this page.');
             return;
           }
           var account = walletKind === 'bw' ? bwAccount : walletKind === 'seed' ? seedState.address : accountFromSession(session);
@@ -3396,7 +3397,7 @@
           if (!walletProofBtn || walletProofBtn.disabled) return;
           walletProofResultsEl.innerHTML = '';
           if (walletKind !== 'bw' || !bwAccount || !bwProvider) {
-            walletProofLine('The Browser Wallet is not connected. Connect the Browser Wallet with the root account first, using the Connect Browser Wallet button above, then tap this again.', false);
+            walletProofLine('The Browser Wallet is not connected. Connect the Browser Wallet with the root account first, using the Connect with browser extension button above, then tap this again.', false);
             return;
           }
           if (bwAccount !== EXPECTED_ACCOUNT) {
