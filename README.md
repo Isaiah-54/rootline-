@@ -16,6 +16,8 @@ Demo video (2:37, 1280x720): https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf
 
 Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
+New here? Start with the [onboarding guide](docs/onboarding.md): try the anyone live demo, integrate the verifier with copy and paste examples, or check an agent before payment as a merchant.
+
 ## Live versus mock
 
 | What | State | Evidence |

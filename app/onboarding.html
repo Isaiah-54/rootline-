@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Start with ROOTLINE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="onboarding">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="../index.html">Live demo</a>
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html">Evidence</a>
+        <a href="./flow.html">Live flow</a>
+        <a href="./identity.html">Identity</a>
+        <a href="./onboarding.html" aria-current="page">Start here</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<h1>Start with ROOTLINE</h1>
+      <p class="lede">
+        ROOTLINE is a working Concordium testnet project. It is not yet a self service
+        commercial platform with signup. There are three ways in today: try it as a visitor,
+        integrate the verifier as a developer, or check an agent before payment as a merchant.
+      </p>
+  <div class="panel">
+    <h2>Visitor: try it with your own account</h2>
+    <p>Open the live demo and connect any Concordium testnet account through the browser
+    extension. You become the root of your own demo chain. The first run signs the root
+    passport and registers three fresh agents under your account, with role and fingerprint
+    metadata included in registration. A repeat run in the same browser reuses the saved run.
+    Four approvals in total.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="../index.html">Run the live demo</a>
+      <a class="btn btn-primary" href="./rogue-test.html">Rogue Subagent Test</a>
+      <a class="btn btn-primary" href="./evidence.html">Evidence</a>
+    </div>
+    <p>No wallet is needed to explore the authority graph, verification, Attack Lab,
+    Merchant Playground, evidence and identity pages. Registration fees need test CCD,
+    which the Concordium testnet wallet can request from the account activity screen.</p>
+  </div>
+  <div class="panel">
+    <h2>Developer: integrate the verifier</h2>
+    <p>Before your agent acts, call the public verifier. No account and no API key.
+    Send the agent, the action, an optional amount, and the passport chain leaf first,
+    root last. You get ALLOW or DENY with a reason. Only act on ALLOW. If the verifier
+    cannot be reached, do not act.</p>
+    <p>Health check:</p>
+    <pre>curl https://rootline-fawn.vercel.app/api/verify-authority</pre>
+    <p>JavaScript with the published demo passports. The price agent reading data is
+    allowed. The same agent buying is denied with ACTION_NOT_PERMITTED.</p>
+    <pre>const pub = await (await fetch(
+  'https://isaiah-54.github.io/rootline-/app/live-passports.json'
+)).json();
+
+const flatten = (entry) =&gt; ({
+  ...entry.body,
+  passportId: entry.passportId,
+  fingerprint: entry.fingerprint,
+  signature: entry.signature,
+});
+const byRole = Object.fromEntries(pub.agents.map((a) =&gt; [a.role, flatten(a)]));
+const price = byRole['price comparison'];
+const chain = [price, byRole.research, byRole.procurement];
+
+async function check(action) {
+  const res = await fetch('https://rootline-fawn.vercel.app/api/verify-authority', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ agent: price.agent, action, passports: chain }),
+  });
+  return res.json();
+}
+
+console.log(await check('READ_DATA'));
+console.log(await check('MAKE_PURCHASE'));</pre>
+    <p>Your own agents send their passport chain with each request. The verifier recomputes
+    fingerprints and signatures and reads registry status, badge validity, anchors and
+    revocations live from Concordium testnet.</p>
+    <ul>
+      <li>A2A Agent Card: <a href="https://rootline-fawn.vercel.app/.well-known/agent-card.json">/.well-known/agent-card.json</a>, tasks by SendMessage to /a2a with agent, action and passports in a data part.</li>
+      <li>MCP server in the repo exposes verify_authority, trace_authority, check_attenuation, revoke_delegation and simulate_revocation.</li>
+      <li>GitHub Action Isaiah-54/rootline-@v1 checks authority in CI before a deploy or payment.</li>
+      <li>Tester script with no seed and no wallet: node termux-tester.mjs from the repo scripts folder. An outside tester ran it on 9 December 2026: 19 passed, 0 failed.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h2>Merchant: check before payment</h2>
+    <p>Call the verifier before serving a resource or accepting a purchase. Serve only on
+    ALLOW, answer 403 on DENY, answer 502 when the verifier cannot be reached. A verifier
+    you cannot reach is never a reason to serve.</p>
+    <ul>
+      <li>Dataset merchant at POST /api/dataset verifies first. DENY takes no payment.
+      ALLOW answers 402, the buyer signs 1 test CCD from their own account, and rows are
+      delivered only after settlement.</li>
+      <li>Sponsored merchant endpoint at POST /api/merchant-pay settles 1 test CCD on ALLOW
+      from sponsored ROOTLINE accounts. That is a sponsored payment, not proof the agent
+      controls its own wallet.</li>
+      <li>Contract wallet 13266 holds funds and enforces budget, per transaction maximum,
+      daily limit, reservations and single use nonces against a signed verifier authorisation.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h2>Honest limits today</h2>
+    <ul>
+      <li>Testnet only. Test CCD has no value.</li>
+      <li>The identity proof is a ZK attribute proof against a testnet credential issued
+      without real world document verification.</li>
+      <li>Enforcement is real for flows routed through ROOTLINE endpoints and for funds held
+      by the contract wallet. It is advisory for an agent spending directly from its own
+      wallet outside those flows.</li>
+      <li>The contract trusts signed authorisations from the verifier. Contract limits cap
+      exposure if that key were compromised.</li>
+      <li>Passport creation is not self service yet.</li>
+    </ul>
+    <h2>Roadmap</h2>
+    <ul>
+      <li>SDK package with a typed client for verifier, A2A and merchant checks.</li>
+      <li>Self service passport creation and management for developers.</li>
+      <li>Mainnet identity with document verified credentials.</li>
+      <li>Shared branch spend pool inside the contract wallet.</li>
+      <li>Mainnet fee on settlement or hosted verification. Verification stays free to call.</li>
+    </ul>
+    <p>Full guide with copy and paste examples:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/onboarding.md">docs/onboarding.md</a></p>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The identity page shows the recorded ZK attribute proof against the root testnet identity credential, issued without real world document verification. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js?v=9cf28ee6aafb"></script>
+  </body>
+</html>
+
