@@ -162,6 +162,18 @@
       .panel p:first-child { margin-top: 0; }
       .panel p:last-child { margin-bottom: 0; }
       .small { color: var(--ink-2); font-size: 14.5px; }
+      pre {
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-family: var(--mono);
+        font-size: 13px;
+        line-height: 1.55;
+        overflow-x: auto;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
       .mono {
         font-family: var(--mono);
         font-size: 13.5px;

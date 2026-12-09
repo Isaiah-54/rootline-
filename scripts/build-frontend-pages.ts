@@ -43,6 +43,7 @@ const PAGES: PageDef[] = [
   { file: 'flow.html', page: 'flow', title: 'Live flow · ROOTLINE', partial: 'flow.html' },
   { file: 'identity.html', page: 'identity', title: 'Identity proof · ROOTLINE', partial: 'identity.html' },
   { file: 'onboarding.html', page: 'onboarding', title: 'Start with ROOTLINE', partial: 'onboarding.html' },
+  { file: 'docs.html', page: 'docs', title: 'Documentation · ROOTLINE', partial: 'docs.html' },
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
@@ -59,6 +60,7 @@ const NAV: { href: string; label: string; page: string }[] = [
   { href: './flow.html', label: 'Live flow', page: 'flow' },
   { href: './identity.html', label: 'Identity', page: 'identity' },
   { href: './onboarding.html', label: 'Start here', page: 'onboarding' },
+  { href: './docs.html', label: 'Docs', page: 'docs' },
 ];
 
 function header(activePage: string): string {
