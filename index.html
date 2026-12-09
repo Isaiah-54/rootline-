@@ -2303,6 +2303,240 @@
         // the JSON inside updateParams().payload, so both paths build it
         // byte-for-byte the same way.
 
+
+        // Browser Wallet parameter handling. The extension API documents
+        // that the payload should not contain the message field: contract
+        // parameters go in the argument after the payload, as JSON, with
+        // the module schema (base64) after that, and the wallet serialises
+        // them itself. Sending the parameter only as payload.message made
+        // the extension submit an empty parameter, so register trapped on
+        // chain (reject reason -2147483648, 801 energy) even though the
+        // energy cap was fine. The schema below is the embedded schema of
+        // the CIS-8004 registry module, read from testnet; serialising the
+        // JSON built here with it reproduces the exact parameter bytes the
+        // WalletConnect and seed paths send.
+        var CIS8004_MODULE_SCHEMA_BASE64 = [
+          '//8DAQAAAAgAAABDSVMtODAwNAEEFAADAAAABQAAAGFkbWluCw0AAABjaXM4X2NvbnRyYWN0DAwAAABnZW5lc2lzX2hhc2gTIAAAAAIVDgAAAAsAAABQYXJz',
+          'ZVBhcmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5vdEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZl',
+          'cmVuY2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVmZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdl',
+          'bnRXYWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVwZ3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAhYA',
+          'AAAYAAAAYWdlbnRCeUV4dGVybmFsUmVmZXJlbmNlBhQAAgAAABAAAABjb250cmFjdF9hZGRyZXNzDAQAAABraW5kFQEAAAAEAAAAQ2lzOAEBAAAAFAADAAAA',
+          'CQAAAG5hbWVzcGFjZRYCCAAAAGtleV90eXBlFgIKAAAAcHVibGljX2tleRACAhUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABQACwAAAAgAAAB0b2tlbl9p',
+          'ZB0ADQAAAG93bmVyX2FjY291bnQLCQAAAGFnZW50X3VyaRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABYCDQAAAG1ldGFkYXRhX2hhc2gVAgAAAAQAAABO',
+          'b25lAgQAAABTb21lAQEAAAATIAAAAAISAAAAZXh0ZXJuYWxfcmVmZXJlbmNlFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAAFAACAAAAEAAAAGNvbnRyYWN0',
+          'X2FkZHJlc3MMBAAAAGtpbmQVAQAAAAQAAABDaXM4AQEAAAAUAAMAAAAJAAAAbmFtZXNwYWNlFgIIAAAAa2V5X3R5cGUWAgoAAABwdWJsaWNfa2V5EAICDAAA',
+          'AGFnZW50X3dhbGxldBUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAAsGAAAAc3RhdHVzFQIAAAAGAAAAQWN0aXZlAgcAAABSZXZva2VkAg0AAAByZWdpc3Rl',
+          'cmVkX2F0DQoAAAByZXZva2VkX2F0FQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAADREAAAByZXZvY2F0aW9uX3JlYXNvbhUCAAAABAAAAE5vbmUCBAAAAFNv',
+          'bWUBAQAAABYCEQAAAG9uX2NoYWluX21ldGFkYXRhEAIUAAIAAAADAAAAa2V5FgIFAAAAdmFsdWUQAgIVDgAAAAsAAABQYXJzZVBhcmFtcwIJAAAATG9nRmFp',
+          'bGVkAg0AAABBZ2VudE5vdEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZlcmVuY2VUYWtlbgIYAAAASW52',
+          'YWxpZEV4dGVybmFsUmVmZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdlbnRXYWxsZXRQcm9vZgIIAAAA',
+          'Tm90QWRtaW4CDQAAAFVwZ3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAgcAAABhZ2VudE9mBh0AFQIAAAAE',
+          'AAAATm9uZQIEAAAAU29tZQEBAAAAFAALAAAACAAAAHRva2VuX2lkHQANAAAAb3duZXJfYWNjb3VudAsJAAAAYWdlbnRfdXJpFQIAAAAEAAAATm9uZQIEAAAA',
+          'U29tZQEBAAAAFgINAAAAbWV0YWRhdGFfaGFzaBUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABMgAAAAAhIAAABleHRlcm5hbF9yZWZlcmVuY2UVAgAAAAQA',
+          'AABOb25lAgQAAABTb21lAQEAAAAUAAIAAAAQAAAAY29udHJhY3RfYWRkcmVzcwwEAAAAa2luZBUBAAAABAAAAENpczgBAQAAABQAAwAAAAkAAABuYW1lc3Bh',
+          'Y2UWAggAAABrZXlfdHlwZRYCCgAAAHB1YmxpY19rZXkQAgIMAAAAYWdlbnRfd2FsbGV0FQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAACwYAAABzdGF0dXMV',
+          'AgAAAAYAAABBY3RpdmUCBwAAAFJldm9rZWQCDQAAAHJlZ2lzdGVyZWRfYXQNCgAAAHJldm9rZWRfYXQVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAANEQAA',
+          'AHJldm9jYXRpb25fcmVhc29uFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAAFgIRAAAAb25fY2hhaW5fbWV0YWRhdGEQAhQAAgAAAAMAAABrZXkWAgUAAAB2',
+          'YWx1ZRACAhUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZv',
+          'a2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2',
+          'ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJ',
+          'bnZhbGlkR2VuZXNpc0hhc2gCCQAAAGJhbGFuY2VPZgYQARQAAgAAAAgAAAB0b2tlbl9pZB0ABwAAAGFkZHJlc3MVAgAAAAcAAABBY2NvdW50AQEAAAALCAAA',
+          'AENvbnRyYWN0AQEAAAAMEAEbJQAAABUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXpl',
+          'ZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRh',
+          'ZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxp',
+          'ZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCCAAAAGdldEFkbWluBRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAAsVDgAAAAsAAABQYXJzZVBh',
+          'cmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5vdEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZlcmVu',
+          'Y2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVmZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdlbnRX',
+          'YWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVwZ3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAg4AAABn',
+          'ZXRBZ2VudFdhbGxldAYdABUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAAsVDgAAAAsAAABQYXJzZVBhcmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5v',
+          'dEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZlcmVuY2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVm',
+          'ZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdlbnRXYWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVw',
+          'Z3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAhMAAABnZXRBZ2VudFdhbGxldE5vbmNlBh0AFQIAAAAEAAAA',
+          'Tm9uZQIEAAAAU29tZQEBAAAABRUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIM',
+          'AAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0',
+          'YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRy',
+          'YW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCCwAAAGdldE1ldGFkYXRhBhQAAgAAAAgAAAB0b2tlbl9pZB0AAwAAAGtleRYCFQIAAAAEAAAATm9uZQIE',
+          'AAAAU29tZQEBAAAAEAICFQ4AAAALAAAAUGFyc2VQYXJhbXMCCQAAAExvZ0ZhaWxlZAINAAAAQWdlbnROb3RGb3VuZAIMAAAAVW5hdXRob3JpemVkAgwAAABB',
+          'Z2VudFJldm9rZWQCFgAAAEV4dGVybmFsUmVmZXJlbmNlVGFrZW4CGAAAAEludmFsaWRFeHRlcm5hbFJlZmVyZW5jZQIPAAAASW52YWxpZE1ldGFkYXRhAgsA',
+          'AABSZXNlcnZlZEtleQIXAAAASW52YWxpZEFnZW50V2FsbGV0UHJvb2YCCAAAAE5vdEFkbWluAg0AAABVcGdyYWRlRmFpbGVkAg8AAABJbnZhbGlkVHJhbnNm',
+          'ZXICEgAAAEludmFsaWRHZW5lc2lzSGFzaAIHAAAAbWlncmF0ZQMVDgAAAAsAAABQYXJzZVBhcmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5vdEZvdW5k',
+          'AgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZlcmVuY2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVmZXJlbmNl',
+          'Ag8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdlbnRXYWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVwZ3JhZGVG',
+          'YWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAgoAAABvcGVyYXRvck9mBhABFAACAAAABQAAAG93bmVyFQIAAAAHAAAA',
+          'QWNjb3VudAEBAAAACwgAAABDb250cmFjdAEBAAAADAcAAABhZGRyZXNzFQIAAAAHAAAAQWNjb3VudAEBAAAACwgAAABDb250cmFjdAEBAAAADBABARUOAAAA',
+          'CwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRl',
+          'cm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAElu',
+          'dmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNp',
+          'c0hhc2gCCAAAAHJlZ2lzdGVyBhQABAAAAAkAAABhZ2VudF91cmkVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAAWAg0AAABtZXRhZGF0YV9oYXNoFQIAAAAE',
+          'AAAATm9uZQIEAAAAU29tZQEBAAAAEyAAAAACEgAAAGV4dGVybmFsX3JlZmVyZW5jZRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABQAAgAAABAAAABjb250',
+          'cmFjdF9hZGRyZXNzDAQAAABraW5kFQEAAAAEAAAAQ2lzOAEBAAAAFAADAAAACQAAAG5hbWVzcGFjZRYCCAAAAGtleV90eXBlFgIKAAAAcHVibGljX2tleRAC',
+          'AhAAAABpbml0aWFsX21ldGFkYXRhEAIUAAIAAAADAAAAa2V5FgIFAAAAdmFsdWUQAgIdABUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAA',
+          'AEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0',
+          'ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1p',
+          'bgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCBgAAAHJldm9rZQQUAAIAAAAIAAAAdG9rZW5f',
+          'aWQdAAYAAAByZWFzb24VAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAAWAhUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90',
+          'Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZl',
+          'cmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBn',
+          'cmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCCwAAAHNldEFnZW50VVJJBBQAAwAAAAgAAAB0b2tlbl9pZB0A',
+          'CQAAAGFnZW50X3VyaRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABYCDQAAAG1ldGFkYXRhX2hhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAATIAAA',
+          'AAIVDgAAAAsAAABQYXJzZVBhcmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5vdEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIW',
+          'AAAARXh0ZXJuYWxSZWZlcmVuY2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVmZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5',
+          'AhcAAABJbnZhbGlkQWdlbnRXYWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVwZ3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxp',
+          'ZEdlbmVzaXNIYXNoAg4AAABzZXRBZ2VudFdhbGxldAQUAAQAAAAIAAAAdG9rZW5faWQdAAoAAABuZXdfd2FsbGV0CwgAAABkZWFkbGluZQ0JAAAAc2lnbmF0',
+          'dXJlEAICFQ4AAAALAAAAUGFyc2VQYXJhbXMCCQAAAExvZ0ZhaWxlZAINAAAAQWdlbnROb3RGb3VuZAIMAAAAVW5hdXRob3JpemVkAgwAAABBZ2VudFJldm9r',
+          'ZWQCFgAAAEV4dGVybmFsUmVmZXJlbmNlVGFrZW4CGAAAAEludmFsaWRFeHRlcm5hbFJlZmVyZW5jZQIPAAAASW52YWxpZE1ldGFkYXRhAgsAAABSZXNlcnZl',
+          'ZEtleQIXAAAASW52YWxpZEFnZW50V2FsbGV0UHJvb2YCCAAAAE5vdEFkbWluAg0AAABVcGdyYWRlRmFpbGVkAg8AAABJbnZhbGlkVHJhbnNmZXICEgAAAElu',
+          'dmFsaWRHZW5lc2lzSGFzaAIUAAAAc2V0RXh0ZXJuYWxSZWZlcmVuY2UEFAACAAAACAAAAHRva2VuX2lkHQASAAAAZXh0ZXJuYWxfcmVmZXJlbmNlFQIAAAAE',
+          'AAAATm9uZQIEAAAAU29tZQEBAAAAFAACAAAAEAAAAGNvbnRyYWN0X2FkZHJlc3MMBAAAAGtpbmQVAQAAAAQAAABDaXM4AQEAAAAUAAMAAAAJAAAAbmFtZXNw',
+          'YWNlFgIIAAAAa2V5X3R5cGUWAgoAAABwdWJsaWNfa2V5EAICFQ4AAAALAAAAUGFyc2VQYXJhbXMCCQAAAExvZ0ZhaWxlZAINAAAAQWdlbnROb3RGb3VuZAIM',
+          'AAAAVW5hdXRob3JpemVkAgwAAABBZ2VudFJldm9rZWQCFgAAAEV4dGVybmFsUmVmZXJlbmNlVGFrZW4CGAAAAEludmFsaWRFeHRlcm5hbFJlZmVyZW5jZQIP',
+          'AAAASW52YWxpZE1ldGFkYXRhAgsAAABSZXNlcnZlZEtleQIXAAAASW52YWxpZEFnZW50V2FsbGV0UHJvb2YCCAAAAE5vdEFkbWluAg0AAABVcGdyYWRlRmFp',
+          'bGVkAg8AAABJbnZhbGlkVHJhbnNmZXICEgAAAEludmFsaWRHZW5lc2lzSGFzaAIVAAAAc2V0RXh0ZXJuYWxSZWdpc3RyaWVzBBQAAQAAAA0AAABjaXM4X2Nv',
+          'bnRyYWN0DBUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZv',
+          'a2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2',
+          'ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJ',
+          'bnZhbGlkR2VuZXNpc0hhc2gCCwAAAHNldE1ldGFkYXRhBBQAAwAAAAgAAAB0b2tlbl9pZB0AAwAAAGtleRYCBQAAAHZhbHVlEAICFQ4AAAALAAAAUGFyc2VQ',
+          'YXJhbXMCCQAAAExvZ0ZhaWxlZAINAAAAQWdlbnROb3RGb3VuZAIMAAAAVW5hdXRob3JpemVkAgwAAABBZ2VudFJldm9rZWQCFgAAAEV4dGVybmFsUmVmZXJl',
+          'bmNlVGFrZW4CGAAAAEludmFsaWRFeHRlcm5hbFJlZmVyZW5jZQIPAAAASW52YWxpZE1ldGFkYXRhAgsAAABSZXNlcnZlZEtleQIXAAAASW52YWxpZEFnZW50',
+          'V2FsbGV0UHJvb2YCCAAAAE5vdEFkbWluAg0AAABVcGdyYWRlRmFpbGVkAg8AAABJbnZhbGlkVHJhbnNmZXICEgAAAEludmFsaWRHZW5lc2lzSGFzaAIIAAAA',
+          'c3VwcG9ydHMGEAEWABABFQMAAAAJAAAATm9TdXBwb3J0AgcAAABTdXBwb3J0AgkAAABTdXBwb3J0QnkBAQAAABAADBUOAAAACwAAAFBhcnNlUGFyYW1zAgkA',
+          'AABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2Vu',
+          'AhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFBy',
+          'b29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCDQAAAHRva2VuTWV0',
+          'YWRhdGEGEAEdABABFAACAAAAAwAAAHVybBYBBAAAAGhhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAAeIAAAABUOAAAACwAAAFBhcnNlUGFyYW1zAgkA',
+          'AABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2Vu',
+          'AhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVuY2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFBy',
+          'b29mAggAAABOb3RBZG1pbgINAAAAVXBncmFkZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCCAAAAHRyYW5zZmVy',
+          'BBABFAAFAAAACAAAAHRva2VuX2lkHQAGAAAAYW1vdW50GyUAAAAEAAAAZnJvbRUCAAAABwAAAEFjY291bnQBAQAAAAsIAAAAQ29udHJhY3QBAQAAAAwCAAAA',
+          'dG8VAgAAAAcAAABBY2NvdW50AQEAAAALCAAAAENvbnRyYWN0AQIAAAAMFgEEAAAAZGF0YR0BFQ4AAAALAAAAUGFyc2VQYXJhbXMCCQAAAExvZ0ZhaWxlZAIN',
+          'AAAAQWdlbnROb3RGb3VuZAIMAAAAVW5hdXRob3JpemVkAgwAAABBZ2VudFJldm9rZWQCFgAAAEV4dGVybmFsUmVmZXJlbmNlVGFrZW4CGAAAAEludmFsaWRF',
+          'eHRlcm5hbFJlZmVyZW5jZQIPAAAASW52YWxpZE1ldGFkYXRhAgsAAABSZXNlcnZlZEtleQIXAAAASW52YWxpZEFnZW50V2FsbGV0UHJvb2YCCAAAAE5vdEFk',
+          'bWluAg0AAABVcGdyYWRlRmFpbGVkAg8AAABJbnZhbGlkVHJhbnNmZXICEgAAAEludmFsaWRHZW5lc2lzSGFzaAINAAAAdHJhbnNmZXJBZG1pbgQUAAEAAAAJ',
+          'AAAAbmV3X2FkbWluFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAACxUOAAAACwAAAFBhcnNlUGFyYW1zAgkAAABMb2dGYWlsZWQCDQAAAEFnZW50Tm90Rm91',
+          'bmQCDAAAAFVuYXV0aG9yaXplZAIMAAAAQWdlbnRSZXZva2VkAhYAAABFeHRlcm5hbFJlZmVyZW5jZVRha2VuAhgAAABJbnZhbGlkRXh0ZXJuYWxSZWZlcmVu',
+          'Y2UCDwAAAEludmFsaWRNZXRhZGF0YQILAAAAUmVzZXJ2ZWRLZXkCFwAAAEludmFsaWRBZ2VudFdhbGxldFByb29mAggAAABOb3RBZG1pbgINAAAAVXBncmFk',
+          'ZUZhaWxlZAIPAAAASW52YWxpZFRyYW5zZmVyAhIAAABJbnZhbGlkR2VuZXNpc0hhc2gCDgAAAHVwZGF0ZU9wZXJhdG9yBBABFAACAAAABgAAAHVwZGF0ZRUC',
+          'AAAABgAAAFJlbW92ZQIDAAAAQWRkAggAAABvcGVyYXRvchUCAAAABwAAAEFjY291bnQBAQAAAAsIAAAAQ29udHJhY3QBAQAAAAwVDgAAAAsAAABQYXJzZVBh',
+          'cmFtcwIJAAAATG9nRmFpbGVkAg0AAABBZ2VudE5vdEZvdW5kAgwAAABVbmF1dGhvcml6ZWQCDAAAAEFnZW50UmV2b2tlZAIWAAAARXh0ZXJuYWxSZWZlcmVu',
+          'Y2VUYWtlbgIYAAAASW52YWxpZEV4dGVybmFsUmVmZXJlbmNlAg8AAABJbnZhbGlkTWV0YWRhdGECCwAAAFJlc2VydmVkS2V5AhcAAABJbnZhbGlkQWdlbnRX',
+          'YWxsZXRQcm9vZgIIAAAATm90QWRtaW4CDQAAAFVwZ3JhZGVGYWlsZWQCDwAAAEludmFsaWRUcmFuc2ZlcgISAAAASW52YWxpZEdlbmVzaXNIYXNoAgcAAAB1',
+          'cGdyYWRlBBQAAgAAAAoAAABuZXdfbW9kdWxlHiAAAAAHAAAAbWlncmF0ZRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAA8WAR0BFQ4AAAALAAAAUGFyc2VQ',
+          'YXJhbXMCCQAAAExvZ0ZhaWxlZAINAAAAQWdlbnROb3RGb3VuZAIMAAAAVW5hdXRob3JpemVkAgwAAABBZ2VudFJldm9rZWQCFgAAAEV4dGVybmFsUmVmZXJl',
+          'bmNlVGFrZW4CGAAAAEludmFsaWRFeHRlcm5hbFJlZmVyZW5jZQIPAAAASW52YWxpZE1ldGFkYXRhAgsAAABSZXNlcnZlZEtleQIXAAAASW52YWxpZEFnZW50',
+          'V2FsbGV0UHJvb2YCCAAAAE5vdEFkbWluAg0AAABVcGdyYWRlRmFpbGVkAg8AAABJbnZhbGlkVHJhbnNmZXICEgAAAEludmFsaWRHZW5lc2lzSGFzaAIBHw0A',
+          'AADwCgAAAFJlZ2lzdGVyZWQBAQAAABQABgAAAAgAAAB0b2tlbl9pZB0ADQAAAG93bmVyX2FjY291bnQLCQAAAGFnZW50X3VyaRUCAAAABAAAAE5vbmUCBAAA',
+          'AFNvbWUBAQAAABYCDQAAAG1ldGFkYXRhX2hhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAATIAAAAAISAAAAZXh0ZXJuYWxfcmVmZXJlbmNlFQIAAAAE',
+          'AAAATm9uZQIEAAAAU29tZQEBAAAAFAACAAAAEAAAAGNvbnRyYWN0X2FkZHJlc3MMBAAAAGtpbmQVAQAAAAQAAABDaXM4AQEAAAAUAAMAAAAJAAAAbmFtZXNw',
+          'YWNlFgIIAAAAa2V5X3R5cGUWAgoAAABwdWJsaWNfa2V5EAICDQAAAHJlZ2lzdGVyZWRfYXQN8QoAAABVUklVcGRhdGVkAQEAAAAUAAQAAAAIAAAAdG9rZW5f',
+          'aWQdAAkAAABhZ2VudF91cmkVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAAWAg0AAABtZXRhZGF0YV9oYXNoFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAA',
+          'EyAAAAACCgAAAHVwZGF0ZWRfYXQN8hQAAABFeHRlcm5hbFJlZmVyZW5jZVNldAEBAAAAFAADAAAACAAAAHRva2VuX2lkHQASAAAAZXh0ZXJuYWxfcmVmZXJl',
+          'bmNlFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAAFAACAAAAEAAAAGNvbnRyYWN0X2FkZHJlc3MMBAAAAGtpbmQVAQAAAAQAAABDaXM4AQEAAAAUAAMAAAAJ',
+          'AAAAbmFtZXNwYWNlFgIIAAAAa2V5X3R5cGUWAgoAAABwdWJsaWNfa2V5EAICCgAAAHVwZGF0ZWRfYXQN8wsAAABNZXRhZGF0YVNldAEBAAAAFAAEAAAACAAA',
+          'AHRva2VuX2lkHQADAAAAa2V5FgIFAAAAdmFsdWUQAgIKAAAAdXBkYXRlZF9hdA30BwAAAFJldm9rZWQBAQAAABQABAAAAAgAAAB0b2tlbl9pZB0ADQAAAG93',
+          'bmVyX2FjY291bnQLBgAAAHJlYXNvbhUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABYCCgAAAHJldm9rZWRfYXQN9Q4AAABBZ2VudFdhbGxldFNldAEBAAAA',
+          'FAADAAAACAAAAHRva2VuX2lkHQAKAAAAbmV3X3dhbGxldBUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAAsKAAAAdXBkYXRlZF9hdA33EAAAAEFkbWluVHJh',
+          'bnNmZXJyZWQBAQAAABQAAwAAAAgAAABwcmV2aW91cxUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAAAsDAAAAbmV3FQIAAAAEAAAATm9uZQIEAAAAU29tZQEB',
+          'AAAACwoAAAB1cGRhdGVkX2F0DfgZAAAARXh0ZXJuYWxSZWdpc3RyaWVzVXBkYXRlZAEBAAAAFAACAAAAFgAAAHByZXZpb3VzX2NpczhfY29udHJhY3QMEQAA',
+          'AG5ld19jaXM4X2NvbnRyYWN0DPsNAAAAVG9rZW5NZXRhZGF0YQACAAAACAAAAHRva2VuX2lkHQAMAAAAbWV0YWRhdGFfdXJsFAACAAAAAwAAAHVybBYBBAAA',
+          'AGhhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAAeIAAAAPwOAAAAVXBkYXRlT3BlcmF0b3IAAwAAAAYAAAB1cGRhdGUVAgAAAAYAAABSZW1vdmUCAwAA',
+          'AEFkZAIFAAAAb3duZXIVAgAAAAcAAABBY2NvdW50AQEAAAALCAAAAENvbnRyYWN0AQEAAAAMCAAAAG9wZXJhdG9yFQIAAAAHAAAAQWNjb3VudAEBAAAACwgA',
+          'AABDb250cmFjdAEBAAAADP0EAAAAQnVybgADAAAACAAAAHRva2VuX2lkHQAGAAAAYW1vdW50GyUAAAAFAAAAb3duZXIVAgAAAAcAAABBY2NvdW50AQEAAAAL',
+          'CAAAAENvbnRyYWN0AQEAAAAM/gQAAABNaW50AAMAAAAIAAAAdG9rZW5faWQdAAYAAABhbW91bnQbJQAAAAUAAABvd25lchUCAAAABwAAAEFjY291bnQBAQAA',
+          'AAsIAAAAQ29udHJhY3QBAQAAAAz/CAAAAFRyYW5zZmVyAAQAAAAIAAAAdG9rZW5faWQdAAYAAABhbW91bnQbJQAAAAQAAABmcm9tFQIAAAAHAAAAQWNjb3Vu',
+          'dAEBAAAACwgAAABDb250cmFjdAEBAAAADAIAAAB0bxUCAAAABwAAAEFjY291bnQBAQAAAAsIAAAAQ29udHJhY3QBAQAAAAw='
+        ].join('');
+
+        function bwParametersFromMessage(receiveName, messageHex) {
+          var bytes = [];
+          for (var i = 0; i + 1 < messageHex.length; i += 2) {
+            bytes.push(parseInt(messageHex.substr(i, 2), 16));
+          }
+          var pos = 0;
+          function take(n) {
+            if (pos + n > bytes.length) throw new Error('the transaction parameter is truncated');
+            var out = bytes.slice(pos, pos + n);
+            pos += n;
+            return out;
+          }
+          function u32() {
+            var b = take(4);
+            return (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0;
+          }
+          function u64String() {
+            var b = take(8);
+            var v = 0n;
+            for (var j = 7; j >= 0; j--) v = (v << 8n) | BigInt(b[j]);
+            return v.toString();
+          }
+          function text() {
+            var len = u32();
+            return new TextDecoder().decode(new Uint8Array(take(len)));
+          }
+          function byteList() {
+            var len = u32();
+            return take(len);
+          }
+          function optionalString() {
+            var tag = take(1)[0];
+            if (tag === 0) return { None: [] };
+            if (tag === 1) return { Some: [text()] };
+            throw new Error('the transaction parameter has a bad optional tag');
+          }
+          function optionalHash() {
+            var tag = take(1)[0];
+            if (tag === 0) return { None: [] };
+            if (tag === 1) return { Some: [take(32)] };
+            throw new Error('the transaction parameter has a bad optional tag');
+          }
+          function tokenId() {
+            var tag = take(1)[0];
+            if (tag !== 0x08) throw new Error('the transaction parameter has a bad token id');
+            return take(8).map(function (b) {
+              return (b < 16 ? '0' : '') + b.toString(16);
+            }).join('');
+          }
+          var result;
+          if (receiveName === 'CIS-8004.register') {
+            var agentUri = optionalString();
+            var metadataHash = optionalHash();
+            var extTag = take(1)[0];
+            var externalReference;
+            if (extTag === 0) {
+              externalReference = { None: [] };
+            } else if (extTag === 1) {
+              var extIndex = u64String();
+              var extSubindex = u64String();
+              var kindTag = take(1)[0];
+              if (kindTag !== 0) throw new Error('the transaction parameter has an unknown external reference kind');
+              externalReference = { Some: [{
+                contract_address: { index: extIndex, subindex: extSubindex },
+                kind: { Cis8: [{ key_type: text(), namespace: text(), public_key: byteList() }] }
+              }] };
+            } else {
+              throw new Error('the transaction parameter has a bad optional tag');
+            }
+            var count = u32();
+            var initialMetadata = [];
+            for (var k = 0; k < count; k++) {
+              initialMetadata.push({ key: text(), value: byteList() });
+            }
+            result = {
+              agent_uri: agentUri,
+              metadata_hash: metadataHash,
+              external_reference: externalReference,
+              initial_metadata: initialMetadata
+            };
+          } else if (receiveName === 'CIS-8004.setMetadata') {
+            result = { token_id: tokenId(), key: text(), value: byteList() };
+          } else if (receiveName === 'CIS-8004.setAgentURI') {
+            result = { token_id: tokenId(), agent_uri: optionalString(), metadata_hash: optionalHash() };
+          } else {
+            throw new Error('the Browser Wallet path does not know how to send ' + receiveName + ' parameters. Connect with the wallet app barcode route instead.');
+          }
+          if (pos !== bytes.length) throw new Error('the transaction parameter has trailing bytes');
+          return result;
+        }
+
         function walletSendTx(params) {
           if (walletKind === 'seed') {
             if (!seedState) {
@@ -2328,12 +2562,21 @@
             }
             // The Browser Wallet expects SDK typed values, not the plain
             // JSON shapes used on the WalletConnect wire. Passing amount
-            // as the string "0", address index as a number, message as
-            // hex and energy as a plain number or bigint made the wallet fail inside its
+            // as the string "0", address index as a number and energy as
+            // a plain number or bigint made the wallet fail inside its
             // amount arithmetic (A.mod is not a function) before anything
             // was submitted. Convert every field to the SDK type the
             // extension documents: CcdAmount, bigint address parts,
-            // ReceiveName, Parameter and bigint energy.
+            // ReceiveName and Energy. The contract parameter must not go
+            // in the payload as message: the extension ignores that field
+            // and submits an empty parameter. It goes in the next
+            // argument as JSON, with the registry module schema after it.
+            var bwParameters;
+            try {
+              bwParameters = bwParametersFromMessage(payloadObj.receiveName, payloadObj.message);
+            } catch (e) {
+              return Promise.reject(e);
+            }
             return loadSeedSdk().then(function (S) {
               var bwPayload = {
                 amount: S.CcdAmount.fromMicroCcd(BigInt(payloadObj.amount || '0')),
@@ -2342,10 +2585,9 @@
                   subindex: BigInt(payloadObj.address.subindex)
                 },
                 receiveName: S.ReceiveName.fromString(payloadObj.receiveName),
-                message: S.Parameter.fromHexString(payloadObj.message),
                 maxContractExecutionEnergy: S.Energy.create(BigInt(payloadObj.maxContractExecutionEnergy))
               };
-              return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload);
+              return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, CIS8004_MODULE_SCHEMA_BASE64);
             }).then(function (hash) {
               if (typeof hash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(hash)) {
                 throw new Error('the Browser Wallet returned an unexpected result for this transaction');
