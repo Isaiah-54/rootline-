@@ -101,8 +101,8 @@ See docs/github-action.md.
 
 ```bash
 pkg install nodejs curl
-curl -L -o termux-tester.mjs https://raw.githubusercontent.com/Isaiah-54/rootline-/main/scripts/termux-tester.mjs
-node termux-tester.mjs
+curl -L -o tester.mjs https://raw.githubusercontent.com/Isaiah-54/rootline-/main/scripts/tester.mjs
+node tester.mjs
 ```
 
 An outside tester ran this script on 9 December 2026: 19 passed, 0 failed.
