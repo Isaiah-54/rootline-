@@ -459,11 +459,11 @@
         <p class="section-title">Run the live demo</p>
         <p class="hint" style="margin-top: 0;">
           Registers three fresh ROOTLINE demo agents under the connected account. The agents are <strong>procurement</strong>,
-          <strong>research</strong> and <strong>price comparison</strong> — on the Concordium
-          testnet Agent Registry (contract 12802), sets each agent's role and passport
-          fingerprint as on chain metadata, and asks the wallet to sign the human root
+          <strong>research</strong> and <strong>price comparison</strong> on the Concordium
+          testnet Agent Registry (contract 12802). Each registration carries the agent role and
+          passport fingerprint as on chain metadata, and the wallet signs the human root
           passport. The connected account is the human root of this chain. It runs over the wallet connection above with <strong>no new pairing</strong>.
-          Each passport fingerprint is linked on chain as token metadata from the link step,
+          Each passport fingerprint is linked on chain as token metadata from the registration,
           and the verifier accepts that link as the anchor record. The original ROOTLINE
           chain also has RegisterData anchors sent by the facilitator account, plus a fourth
           agent, the live child token 1754, delegated from procurement. Your run creates your
@@ -474,14 +474,16 @@
           <button class="btn-quiet" id="forgetRunBtn" type="button" style="display: none;">Forget the saved run and start fresh</button>
         </div>
         <p class="hint">
-          First run only, that is up to <strong>10 approvals</strong> in the wallet app: 3 registrations, 6 metadata
-          updates and 1 message signature. You pay only testnet network fees from your account, and the page checks for at least 100 test CCD before it starts. Keep the wallet app handy and approve each
+          First run only, that is <strong>4 approvals</strong>: 1 message signature for the root
+          passport, then 3 registrations. The role and fingerprint metadata ride inside each
+          registration, so there are no separate metadata approvals. You pay only testnet network fees from your account, and the page checks for at least 100 test CCD before it starts. Keep the wallet handy and approve each
           prompt as it appears, then come back here. With the seed signer connected there
-          are no approvals: each step is signed locally on this page. If a run stops halfway, run it again —
-          the demo agent keys and passports are remembered in this browser (throwaway testnet
+          are no approvals: each step is signed locally on this page. If a run stops halfway, run it again.
+          The demo agent keys and passports are remembered in this browser (throwaway testnet
           keys, kept only on this device), so the resumed run reuses the same keys, the same
           passports and the same fingerprints, skips every step already finished, and goes
-          straight to the step that failed.
+          straight to the step that failed. A saved run from an older version that already
+          registered its agents resumes on those same tokens.
         </p>
         <div id="runStepsWrap">
           <p class="field-label">PROGRESS</p>
@@ -1725,8 +1727,8 @@
 
         // --- Live run -------------------------------------------------------
         // The ROOTLINE stage-3 demo, run over the already-connected wallet:
-        // 3x CIS-8004.register, 6x CIS-8004.setMetadata and 1x sign_message
-        // for the root passport — 10 wallet approvals, with payloads built
+        // 1x sign_message for the root passport and 3x CIS-8004.register
+        // carrying role and fingerprint metadata, 4 wallet approvals, with payloads built
         // byte-for-byte the same way as
         // scripts/register-demo-agents-wallet.ts (cross-checked against the
         // project code). The script's RegisterData anchors are NOT sent:
@@ -1753,7 +1755,7 @@
         };
         var INDEXER_URL = 'https://agent-registry-indexer.concordium.com';
         var WALLET_PROXY_URL = 'https://wallet-proxy.testnet.concordium.com';
-        var CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
+        var CCDSCAN_TX = 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=';
         var REQUEST_EXPIRY_SECONDS = 3600;
         var DEMO_EXPIRY = '2027-12-09T23:59:00Z';
         var MIN_BALANCE_MICRO_CCD = 100000000n; // 100 CCD, as in the script
@@ -1875,9 +1877,20 @@
             return concatBytes([u32le(bytes.length), bytes]);
           }
           // register param: agent_uri absent, metadata_hash absent, external
-          // reference absent, zero initial metadata entries.
-          function encodeRegisterParamHex() {
-            return bytesToHex(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]));
+          // reference absent, then the initial metadata entries. Folding
+          // the role and passport fingerprint into initial_metadata means
+          // a fresh run never sends setMetadata, the call the Browser
+          // Wallet extension fails on. Register itself is proven in the
+          // extension, and initial metadata was proven on testnet token
+          // 2090, read back through the registry getMetadata view.
+          function encodeRegisterParamHex(entries) {
+            var list = entries || [];
+            var parts = [new Uint8Array([0x00, 0x00, 0x00]), u32le(list.length)];
+            list.forEach(function (entry) {
+              parts.push(encodeStringBytes(entry.key));
+              parts.push(encodeBytestringBytes(entry.valueBytes));
+            });
+            return bytesToHex(concatBytes(parts));
           }
           function encodeSetMetadataParamHex(tokenNum, key, valueBytes) {
             return bytesToHex(concatBytes([
@@ -2187,6 +2200,22 @@
           return fetchJson(INDEXER_URL + '/agents/' + tokenNum + '?network=testnet', 20000)
             .then(function (data) { return data.metadata || {}; });
         }
+        // Registry token numbers are sequential from 0 with no gaps, so
+        // the indexer total is the next token number a register will
+        // mint. That lets the passport, whose fingerprint depends on
+        // the token id, be built before registering and folded into
+        // initial_metadata. A race with another registration, or indexer
+        // lag, can still move the actual token: the run checks the
+        // discovered token against the prediction and never claims the
+        // fingerprint is linked when they differ. Returns null when the
+        // total cannot be read, and the run falls back to registering
+        // first and setting metadata after.
+        function fetchNextTokenPrediction() {
+          return fetchJson(INDEXER_URL + '/agents?network=testnet&limit=1&offset=0', 20000)
+            .then(function (data) {
+              return typeof data.total === 'number' && data.total >= 0 ? data.total : null;
+            }, function () { return null; });
+        }
         function waitForFinalization(hash) {
           var deadline = Date.now() + 150000;
           function poll() {
@@ -2267,7 +2296,7 @@
         // so an anchor request can never succeed from here. The passport
         // fingerprints are already on chain as token metadata from the
         // link steps, so the run is complete without the separate anchors.
-        var ANCHOR_LEFT_OUT_NOTE = 'Each passport fingerprint is linked on chain as token metadata from the link step, and the verifier accepts that link as the anchor record. The original ROOTLINE chain also has separate RegisterData anchors sent by the facilitator account.';
+        var ANCHOR_LEFT_OUT_NOTE = 'Each passport fingerprint is linked on chain as token metadata from its registration, and the verifier accepts that link as the anchor record. The original ROOTLINE chain also has separate RegisterData anchors sent by the facilitator account.';
 
         // -- progress list -------------------------------------------------------
         function addStep(label) {
@@ -3029,220 +3058,285 @@
                   return inSavedState && !assigned.has(n);
                 });
 
-                // Pass 1: register the three agents (or reuse unlinked tokens).
-                var pass1 = Promise.resolve();
+                // One agent at a time, in chain order. A fresh agent is
+                // registered with its role and passport fingerprint folded
+                // into the register initial_metadata, so the run never
+                // sends setMetadata, the call the Browser Wallet extension
+                // fails on. The fingerprint depends on the token id, so
+                // the next token number is predicted from the indexer
+                // total, the passport is built and signed for that token,
+                // then the register carries the metadata. The discovered
+                // token is checked against the prediction: on a mismatch
+                // the passport is rebuilt for the real token and the
+                // metadata is set with setMetadata instead, and nothing
+                // is claimed linked until that lands. An agent already
+                // registered in an earlier run keeps the old path: its
+                // saved passport is reused and any metadata step not yet
+                // recorded is sent with setMetadata, so a saved run is
+                // never stranded. Every finished step is written to the
+                // saved run state as soon as it finalises.
+                var parent = null;
+                var agentChain = Promise.resolve();
                 DEMO_AGENTS.forEach(function (def, i) {
-                  pass1 = pass1.then(function () {
+                  agentChain = agentChain.then(function () {
                     var savedAgent = state.agents[i];
-                    if (savedAgent.tokenNumber !== null && savedAgent.tokenNumber !== undefined) {
-                      assigned.add(savedAgent.tokenNumber);
-                      var savedStep = addStep('Register the ' + def.role + ' agent');
-                      savedStep.skipped('saved token ' + savedAgent.tokenNumber);
-                      registrations.push({
-                        role: def.role,
-                        tokenNumber: savedAgent.tokenNumber,
-                        tokenId: savedAgent.tokenId || RL.tokenIdToHex(savedAgent.tokenNumber),
-                        transactionHash: savedAgent.registerTx || null
-                      });
-                      log(def.role + ': reusing the token saved in this browser, ' + savedAgent.tokenNumber + '.');
-                      return null;
-                    }
-                    if (reusableQueue.length) {
-                      var reusedNum = reusableQueue.shift();
-                      assigned.add(reusedNum);
-                      var reuseStep = addStep('Register the ' + def.role + ' agent');
-                      reuseStep.skipped('reusing token ' + reusedNum);
-                      registrations.push({
-                        role: def.role,
-                        tokenNumber: reusedNum,
-                        tokenId: RL.tokenIdToHex(reusedNum),
-                        transactionHash: null
-                      });
-                      savedAgent.tokenNumber = reusedNum;
-                      savedAgent.tokenId = RL.tokenIdToHex(reusedNum);
-                      saveRunState(state);
-                      log(def.role + ': reusing token ' + reusedNum + ' (' + RL.tokenIdToHex(reusedNum) + ').');
-                      return null;
-                    }
-                    var step = addStep('Register the ' + def.role + ' agent');
-                    var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
-                    return sendTxStep(step, params, { deferDone: true }).then(function (hash) {
-                      log(def.role + ': register tx ' + hash);
-                      return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
-                        knownBefore.add(tokenNum);
-                        assigned.add(tokenNum);
-                        registrations.push({
-                          role: def.role,
-                          tokenNumber: tokenNum,
-                          tokenId: RL.tokenIdToHex(tokenNum),
-                          transactionHash: hash
-                        });
-                        savedAgent.tokenNumber = tokenNum;
-                        savedAgent.tokenId = RL.tokenIdToHex(tokenNum);
-                        savedAgent.registerTx = hash;
+
+                    function recordedStep(label, key, makeParams) {
+                      var step = addStep(label);
+                      if (savedAgent.txs[key]) {
+                        step.skipped('done in an earlier run');
+                        return Promise.resolve(savedAgent.txs[key]);
+                      }
+                      return sendTxStep(step, makeParams()).then(function (hash) {
+                        savedAgent.txs[key] = hash;
                         saveRunState(state);
-                        step.done('token ' + tokenNum);
-                        log(def.role + ': token ' + tokenNum + ' (' + RL.tokenIdToHex(tokenNum) + ').');
+                        return hash;
+                      });
+                    }
+
+                    // Build or reuse the passport for a known token id.
+                    // A saved passport is reused only when its body names
+                    // this exact token; a body built for a predicted token
+                    // that did not land is discarded and rebuilt, never
+                    // linked as if it matched.
+                    function buildPassport(tokenId) {
+                      if (savedAgent.body && savedAgent.fingerprint && savedAgent.signature &&
+                          savedAgent.body.agent && savedAgent.body.agent.tokenId === tokenId) {
+                        if (parent === null) {
+                          var savedSignStep = addStep('Sign the root passport in the wallet');
+                          savedSignStep.skipped('saved signature reused');
+                        }
+                        log(def.role + ': reusing the saved passport ' + savedAgent.passportId + '.');
+                        return Promise.resolve({
+                          passportId: savedAgent.passportId,
+                          fingerprint: savedAgent.fingerprint,
+                          signature: savedAgent.signature
+                        });
+                      }
+                      if (savedAgent.body) {
+                        log(def.role + ': the saved passport was built for a different token, so it is rebuilt for token ' + tokenId + '.');
+                        savedAgent.body = null;
+                        savedAgent.fingerprint = null;
+                        savedAgent.passportId = null;
+                        savedAgent.signature = null;
+                      }
+                      var body = {
+                        version: 'rootline/1',
+                        agent: {
+                          registryContract: { index: 12802, subindex: 0 },
+                          tokenId: tokenId
+                        },
+                        agentPublicKey: pubHex[i],
+                        parentPassportHash: parent ? parent.fingerprint : null,
+                        rootPrincipal: account,
+                        grantedBy: parent === null
+                          ? { kind: 'human', account: account }
+                          : { kind: 'agent', tokenId: registrations[i - 1].tokenId },
+                        permitted: def.permitted.slice(),
+                        prohibited: def.prohibited.slice(),
+                        expiry: DEMO_EXPIRY,
+                        issuedAt: new Date().toISOString(),
+                        depth: i,
+                        maxDepth: 3 - i
+                      };
+                      if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
+
+                      return RL.fingerprintOf(body).then(function (fp) {
+                        var passportId = 'rl_' + fp.slice(0, 16);
+                        var signaturePromise;
+                        if (parent === null) {
+                          var signStep = addStep('Sign the root passport in the wallet');
+                          signStep.active();
+                          signaturePromise = walletSignMessage(RL.canonicalText(body)).then(function (sigHex) {
+                            signStep.done('signed');
+                            log('Root passport signed by the wallet.');
+                            return { algorithm: 'ed25519', publicKey: (walletKind === 'seed' && seedState) ? seedState.publicKeyHex : null, signature: sigHex };
+                          }).catch(function (err) {
+                            signStep.failed();
+                            throw friendlyWalletError(err);
+                          });
+                        } else {
+                          signaturePromise = RL.ed25519Sign(
+                            seeds[i - 1],
+                            RL.utf8Encode(RL.canonicalText(body))
+                          ).then(function (sigBytes) {
+                            return {
+                              algorithm: 'ed25519',
+                              publicKey: pubHex[i - 1],
+                              signature: RL.bytesToHex(sigBytes)
+                            };
+                          });
+                        }
+                        return signaturePromise.then(function (signature) {
+                          savedAgent.body = body;
+                          savedAgent.fingerprint = fp;
+                          savedAgent.passportId = passportId;
+                          savedAgent.signature = signature;
+                          saveRunState(state);
+                          return { passportId: passportId, fingerprint: fp, signature: signature };
+                        });
+                      });
+                    }
+
+                    function finishAgent(reg, pp, txs) {
+                      var passport = {
+                        role: def.role,
+                        tokenNumber: reg.tokenNumber,
+                        tokenId: reg.tokenId,
+                        passportId: pp.passportId,
+                        fingerprint: pp.fingerprint,
+                        signature: pp.signature,
+                        txs: txs
+                      };
+                      return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
+                        passport.badge = addr.badge;
+                        passport.tokenAddress = addr.address;
+                        passports.push(passport);
+                        parent = passport;
+                        log(def.role + ': passport ' + pp.passportId + ' issued and linked. The fingerprint is on chain as token metadata.');
+                      });
+                    }
+
+                    // Metadata after registration, the original path. Used
+                    // for agents registered in an earlier run and when a
+                    // predicted token did not land.
+                    function linkWithSetMetadata(reg, pp) {
+                      var txs = { register: reg.transactionHash };
+                      return recordedStep('Set the ' + def.role + ' role metadata', 'role', function () {
+                        return RL.updateParams(
+                          account,
+                          'CIS-8004.setMetadata',
+                          RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-role', RL.utf8Encode(def.role))
+                        );
+                      }).then(function (roleHash) {
+                        txs.role = roleHash;
+                        return recordedStep('Link the ' + def.role + ' passport fingerprint', 'fingerprint', function () {
+                          return RL.updateParams(
+                            account,
+                            'CIS-8004.setMetadata',
+                            RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(pp.fingerprint))
+                          );
+                        });
+                      }).then(function (fpHash) {
+                        txs.fingerprint = fpHash;
+                        return finishAgent(reg, pp, txs);
+                      });
+                    }
+
+                    // Already registered: saved token, or an unlinked token
+                    // from an earlier partial run in this browser.
+                    var existingNum = null;
+                    var existingTx = null;
+                    if (savedAgent.tokenNumber !== null && savedAgent.tokenNumber !== undefined) {
+                      existingNum = savedAgent.tokenNumber;
+                      existingTx = savedAgent.registerTx || null;
+                      var savedStep = addStep('Register the ' + def.role + ' agent');
+                      savedStep.skipped('saved token ' + existingNum);
+                      log(def.role + ': reusing the token saved in this browser, ' + existingNum + '.');
+                    } else if (reusableQueue.length) {
+                      existingNum = reusableQueue.shift();
+                      var reuseStep = addStep('Register the ' + def.role + ' agent');
+                      reuseStep.skipped('reusing token ' + existingNum);
+                      savedAgent.tokenNumber = existingNum;
+                      savedAgent.tokenId = RL.tokenIdToHex(existingNum);
+                      saveRunState(state);
+                      log(def.role + ': reusing token ' + existingNum + ' (' + RL.tokenIdToHex(existingNum) + ').');
+                    }
+                    if (existingNum !== null) {
+                      assigned.add(existingNum);
+                      var existingReg = {
+                        role: def.role,
+                        tokenNumber: existingNum,
+                        tokenId: RL.tokenIdToHex(existingNum),
+                        transactionHash: existingTx
+                      };
+                      registrations.push(existingReg);
+                      return buildPassport(existingReg.tokenId).then(function (pp) {
+                        if (savedAgent.txs.role && savedAgent.txs.fingerprint) {
+                          return finishAgent(existingReg, pp, {
+                            register: existingTx,
+                            role: savedAgent.txs.role,
+                            fingerprint: savedAgent.txs.fingerprint
+                          });
+                        }
+                        return linkWithSetMetadata(existingReg, pp);
+                      });
+                    }
+
+                    // Fresh registration. Predict the token, build and
+                    // sign the passport for it, then register with the
+                    // role and fingerprint as initial metadata.
+                    return fetchNextTokenPrediction().then(function (predicted) {
+                      if (predicted === null) {
+                        log(def.role + ': the next token number could not be read, so this agent registers first and its metadata is set after.');
+                        var plainStep = addStep('Register the ' + def.role + ' agent');
+                        var plainParams = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex());
+                        return sendTxStep(plainStep, plainParams, { deferDone: true }).then(function (hash) {
+                          return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                            knownBefore.add(tokenNum);
+                            assigned.add(tokenNum);
+                            var reg = {
+                              role: def.role,
+                              tokenNumber: tokenNum,
+                              tokenId: RL.tokenIdToHex(tokenNum),
+                              transactionHash: hash
+                            };
+                            registrations.push(reg);
+                            savedAgent.tokenNumber = tokenNum;
+                            savedAgent.tokenId = reg.tokenId;
+                            savedAgent.registerTx = hash;
+                            saveRunState(state);
+                            plainStep.done('token ' + tokenNum);
+                            return buildPassport(reg.tokenId).then(function (pp) {
+                              return linkWithSetMetadata(reg, pp);
+                            });
+                          });
+                        });
+                      }
+                      var predictedId = RL.tokenIdToHex(predicted);
+                      log(def.role + ': next registry token predicted as ' + predicted + '. The passport is built for it and its fingerprint rides inside the registration.');
+                      return buildPassport(predictedId).then(function (pp) {
+                        var step = addStep('Register the ' + def.role + ' agent with its role and fingerprint');
+                        var params = RL.updateParams(account, 'CIS-8004.register', RL.encodeRegisterParamHex([
+                          { key: 'rootline-role', valueBytes: RL.utf8Encode(def.role) },
+                          { key: 'rootline-passport-fingerprint', valueBytes: RL.utf8Encode(pp.fingerprint) }
+                        ]));
+                        return sendTxStep(step, params, { deferDone: true }).then(function (hash) {
+                          log(def.role + ': register tx ' + hash);
+                          return discoverNewToken(account, knownBefore, assigned).then(function (tokenNum) {
+                            knownBefore.add(tokenNum);
+                            assigned.add(tokenNum);
+                            var reg = {
+                              role: def.role,
+                              tokenNumber: tokenNum,
+                              tokenId: RL.tokenIdToHex(tokenNum),
+                              transactionHash: hash
+                            };
+                            registrations.push(reg);
+                            savedAgent.tokenNumber = tokenNum;
+                            savedAgent.tokenId = reg.tokenId;
+                            savedAgent.registerTx = hash;
+                            if (tokenNum === predicted) {
+                              savedAgent.txs.role = hash;
+                              savedAgent.txs.fingerprint = hash;
+                              saveRunState(state);
+                              step.done('token ' + tokenNum);
+                              log(def.role + ': token ' + tokenNum + ' landed as predicted, with role and fingerprint metadata inside the registration. No metadata update was sent.');
+                              return finishAgent(reg, pp, { register: hash, role: hash, fingerprint: hash });
+                            }
+                            saveRunState(state);
+                            step.done('token ' + tokenNum);
+                            log(def.role + ': token ' + tokenNum + ' landed instead of predicted ' + predicted + ', so the fingerprint inside the registration names the wrong token and is not claimed as linked. The passport is rebuilt for token ' + tokenNum + ' and its metadata is set directly.');
+                            return buildPassport(reg.tokenId).then(function (rebuilt) {
+                              return linkWithSetMetadata(reg, rebuilt);
+                            });
+                          });
+                        });
                       });
                     });
                   });
                 });
-
-                // Pass 2: passports and metadata links. Every finished
-                // step is written to the saved run state as soon as it
-                // finalises, and a step already recorded there is skipped —
-                // so a resumed run goes straight to the step that failed.
-                return pass1.then(function () {
-                  var parent = null;
-                  var pass2 = Promise.resolve();
-                  DEMO_AGENTS.forEach(function (def, i) {
-                    pass2 = pass2.then(function () {
-                      var reg = registrations[i];
-                      var savedAgent = state.agents[i];
-
-                      // One on-chain step: skipped when the saved state
-                      // already holds its transaction hash, otherwise sent
-                      // and recorded the moment it finalises.
-                      function recordedStep(label, key, makeParams) {
-                        var step = addStep(label);
-                        if (savedAgent.txs[key]) {
-                          step.skipped('done in an earlier run');
-                          return Promise.resolve(savedAgent.txs[key]);
-                        }
-                        return sendTxStep(step, makeParams()).then(function (hash) {
-                          savedAgent.txs[key] = hash;
-                          saveRunState(state);
-                          return hash;
-                        });
-                      }
-
-                      // The passport for this agent: rebuilt only when the
-                      // saved state has none. A saved passport is reused
-                      // as-is — same body, same fingerprint, same signature —
-                      // so nothing is re-signed on a resume.
-                      function buildPassport() {
-                        if (savedAgent.body && savedAgent.fingerprint && savedAgent.signature) {
-                          if (parent === null) {
-                            var savedSignStep = addStep('Sign the root passport in the wallet');
-                            savedSignStep.skipped('saved signature reused');
-                          }
-                          log(def.role + ': reusing the saved passport ' + savedAgent.passportId + '.');
-                          return Promise.resolve({
-                            passportId: savedAgent.passportId,
-                            fingerprint: savedAgent.fingerprint,
-                            signature: savedAgent.signature
-                          });
-                        }
-                        var body = {
-                          version: 'rootline/1',
-                          agent: {
-                            registryContract: { index: 12802, subindex: 0 },
-                            tokenId: reg.tokenId
-                          },
-                          agentPublicKey: pubHex[i],
-                          parentPassportHash: parent ? parent.fingerprint : null,
-                          rootPrincipal: account,
-                          grantedBy: parent === null
-                            ? { kind: 'human', account: account }
-                            : { kind: 'agent', tokenId: registrations[i - 1].tokenId },
-                          permitted: def.permitted.slice(),
-                          prohibited: def.prohibited.slice(),
-                          expiry: DEMO_EXPIRY,
-                          issuedAt: new Date().toISOString(),
-                          depth: i,
-                          maxDepth: 3 - i
-                        };
-                        if (def.constraints) body.constraints = { maxSpendCcd: def.constraints.maxSpendCcd };
-
-                        return RL.fingerprintOf(body).then(function (fp) {
-                          var passportId = 'rl_' + fp.slice(0, 16);
-                          var signaturePromise;
-                          if (parent === null) {
-                            var signStep = addStep('Sign the root passport in the wallet');
-                            signStep.active();
-                            signaturePromise = walletSignMessage(RL.canonicalText(body)).then(function (sigHex) {
-                              signStep.done('signed');
-                              log('Root passport signed by the wallet.');
-                              // The signing key stays in the wallet; the script
-                              // records the verified on-chain key here, which a
-                              // web page cannot read. The fingerprint does not
-                              // depend on it. Exception: the seed signer
-                              // derives the account key locally, so its
-                              // public key IS known here — record it, because
-                              // the engine needs it to verify the signature.
-                              return { algorithm: 'ed25519', publicKey: (walletKind === 'seed' && seedState) ? seedState.publicKeyHex : null, signature: sigHex };
-                            }).catch(function (err) {
-                              signStep.failed();
-                              throw friendlyWalletError(err);
-                            });
-                          } else {
-                            // Child passports are signed locally with the parent
-                            // agent's key — no wallet prompt, as in the script.
-                            signaturePromise = RL.ed25519Sign(
-                              seeds[i - 1],
-                              RL.utf8Encode(RL.canonicalText(body))
-                            ).then(function (sigBytes) {
-                              return {
-                                algorithm: 'ed25519',
-                                publicKey: pubHex[i - 1],
-                                signature: RL.bytesToHex(sigBytes)
-                              };
-                            });
-                          }
-                          return signaturePromise.then(function (signature) {
-                            // Save the passport before the metadata steps:
-                            // if a later step fails, the resume still
-                            // reuses this exact passport.
-                            savedAgent.body = body;
-                            savedAgent.fingerprint = fp;
-                            savedAgent.passportId = passportId;
-                            savedAgent.signature = signature;
-                            saveRunState(state);
-                            return { passportId: passportId, fingerprint: fp, signature: signature };
-                          });
-                        });
-                      }
-
-                      return buildPassport().then(function (pp) {
-                        var passport = {
-                          role: def.role,
-                          tokenNumber: reg.tokenNumber,
-                          tokenId: reg.tokenId,
-                          passportId: pp.passportId,
-                          fingerprint: pp.fingerprint,
-                          signature: pp.signature,
-                          txs: { register: reg.transactionHash }
-                        };
-                        return recordedStep('Set the ' + def.role + ' role metadata', 'role', function () {
-                          return RL.updateParams(
-                            account,
-                            'CIS-8004.setMetadata',
-                            RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-role', RL.utf8Encode(def.role))
-                          );
-                        }).then(function (roleHash) {
-                          passport.txs.role = roleHash;
-                          return recordedStep('Link the ' + def.role + ' passport fingerprint', 'fingerprint', function () {
-                            return RL.updateParams(
-                              account,
-                              'CIS-8004.setMetadata',
-                              RL.encodeSetMetadataParamHex(reg.tokenNumber, 'rootline-passport-fingerprint', RL.utf8Encode(pp.fingerprint))
-                            );
-                          });
-                        }).then(function (fpHash) {
-                          passport.txs.fingerprint = fpHash;
-                          return RL.encodeTokenAddress(reg.tokenNumber).then(function (addr) {
-                            passport.badge = addr.badge;
-                            passport.tokenAddress = addr.address;
-                            passports.push(passport);
-                            parent = passport;
-                            log(def.role + ': passport ' + pp.passportId + ' issued and linked. No RegisterData anchor is sent — the fingerprint is on chain as token metadata.');
-                          });
-                        });
-                      });
-                    });
-                  });
-                  return pass2;
-                }).then(function () {
+                return agentChain.then(function () {
                   return { alreadyDone: false, account: account, agents: passports };
                 });
               });

@@ -4565,7 +4565,7 @@ async function renderSpendGuard(): Promise<void> {
         ? ` Settled: ${entry.entries
             .map(
               (e) =>
-                `<a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dtransaction=${esc(e.txHash)}" target="_blank" rel="noreferrer">${esc(e.txHash.slice(0, 8))}…</a>`,
+                `<a href="https://testnet.ccdscan.io/?dcount=1&amp;dentity=transaction&amp;dhash=${esc(e.txHash)}" target="_blank" rel="noreferrer">${esc(e.txHash.slice(0, 8))}…</a>`,
             )
             .join(', ')}.`
         : '';
@@ -4661,7 +4661,7 @@ async function renderContractWallet(boxId = 'contractWallet'): Promise<void> {
     return;
   }
   const budget = (data.budgets ?? []).find((b) => b.tokenId === tokenId);
-  const contractLink = `https://testnet.ccdscan.io/?dcount=1&amp;dentity=contract&amp;daddress=${contract.index}`;
+  const contractLink = `https://testnet.ccdscan.io/contracts?dcount=1&amp;dentity=contract&amp;dcontractAddressIndex=${contract.index}&amp;dcontractAddressSubIndex=${contract.subindex}`;
   const budgetHtml =
     budget === undefined
       ? '<p>No budget is set for the test agent in the contract yet.</p>'

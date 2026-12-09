@@ -79,7 +79,7 @@ agent URI, `OptionalHash256` metadata hash, `OptionalExtRef`,
   `GET /v1/build-set-agent-uri/<badge>?metadata_hash_hex=&agent_uri=&sender=`,
   `GET /v1/get-badge-JSON/<badge>`, `GET /openapi.json`, `GET /healthz`.
   Note: badge checks default to mainnet; pass `?network=testnet`.
-- CCDScan testnet: `https://testnet.ccdscan.io` returns 200. Transaction links use the query format `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=<hash>`; the `/transactions/<hash>` path 404s. Use the query format for every transaction link.
+- CCDScan testnet: `https://testnet.ccdscan.io` returns 200. Transaction links use the query format `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=<hash>`; the `/transactions/<hash>` path 404s. Use the query format for every transaction link.
 
 ## RegisterData anchors (live, 2026-12-04)
 
@@ -98,7 +98,7 @@ dashboard renders it from the live state snapshot.
   `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload
   `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`.
   CCDScan:
-  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
+  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 - Research (1704), passport `rl_ed39512499a283a6`: anchor DONE and
   finalised. Transaction
   `f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6`, block
@@ -107,7 +107,7 @@ dashboard renders it from the live state snapshot.
   `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload
   `{"type":"rootline/passport/1","passportId":"rl_ed39512499a283a6","passportFingerprint":"ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622"}`.
   CCDScan:
-  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6
+  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6
 - Price comparison (1705), passport `rl_0f157c3faa5f21c0`: anchor DONE
   and finalised. Transaction
   `d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de`, block
@@ -116,7 +116,7 @@ dashboard renders it from the live state snapshot.
   `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload
   `{"type":"rootline/passport/1","passportId":"rl_0f157c3faa5f21c0","passportFingerprint":"0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b"}`.
   CCDScan:
-  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de
+  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de
 - The research and price comparison metadata links were completed by the
   seed signer run on 2026-12-04 ~11:57 WAT, in the live run browser tab
   on the phone, and the anchors were sent from the facilitator account

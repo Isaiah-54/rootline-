@@ -121,9 +121,9 @@ const KEY_ROTATION_DELAY_SECONDS = 60n; // test branch only; production is 24h
 
 const ccd = (micro: bigint): string => `${(Number(micro) / 1_000_000).toFixed(6)} CCD`;
 const txLink = (hash: string): string =>
-  `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${hash}`;
+  `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${hash}`;
 const contractLink = (index: bigint): string =>
-  `https://testnet.ccdscan.io/?dcount=1&dentity=contract&daddress=${index}`;
+  `https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=${index}&dcontractAddressSubIndex=0`;
 
 function redact(text: string): string {
   return text.replace(/[0-9a-f]{64,128}/gi, '[redacted]');

@@ -213,7 +213,7 @@ async function main(): Promise<void> {
   const txHash = await client.sendCredentialDeploymentTransaction(rawPayload, expiry);
   console.log('credential deployment submitted, transaction:', txHash);
   console.log(
-    'CCDExplorer: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=' + txHash,
+    'CCDExplorer: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=' + txHash,
   );
 
   await client.waitForTransactionFinalization(txHash, 120_000);

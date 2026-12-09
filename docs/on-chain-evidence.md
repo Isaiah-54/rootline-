@@ -15,9 +15,9 @@ Settlement gas is paid by the facilitator, not the user.
 Fingerprint `14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64`.
 
 1. Agent registration: `b5fdc6b706a33948dc3c82eca14e681adfe661d29797fc099f82362a4c039695`
-2. Role metadata, latest set: `52edf1c44882656b7f8b475313eec4f6dd936468c364533ea6765aa8c427194d`. The role was set more than once during the live run; this is the last set in the registry history. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=52edf1c44882656b7f8b475313eec4f6dd936468c364533ea6765aa8c427194d
-3. Fingerprint metadata: `c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1
-4. RegisterData anchor: `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
+2. Role metadata, latest set: `52edf1c44882656b7f8b475313eec4f6dd936468c364533ea6765aa8c427194d`. The role was set more than once during the live run; this is the last set in the registry history. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=52edf1c44882656b7f8b475313eec4f6dd936468c364533ea6765aa8c427194d
+3. Fingerprint metadata: `c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c1fe24af3c847d0e95769d6b921306f227cd54872ac61e8dfcc5f3e1fe818ab1
+4. RegisterData anchor: `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, block `e0229410e6825ab171bd3d44b90fe3f9e276688fe947eda307c91356a40812b4`, fee 5.222906 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_14d9c8dee5a14670","passportFingerprint":"14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
 ### Research, token 1704, passport `rl_ed39512499a283a6`
 
@@ -26,7 +26,7 @@ Fingerprint `ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622`.
 5. Agent registration: `5a8bed731fd82d00581b3ede93f94622b043a4f14fa01244d552337422a3e9e8`
 6. Role metadata: `1c335c118a745532c70ef3deca9b4aab1a6242fde997a384edbb583179dd6fcd`
 7. Fingerprint metadata: `177e6ee53da97c4b2e142767e570a267f31462da67c521e19ecc950a9e3fd06a`
-8. RegisterData anchor: `f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6`, block `7eeef25f7f142364bf920946ed9e1756ae08d18b310e22711205db96be164b5f`, fee 5.1639 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_ed39512499a283a6","passportFingerprint":"ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6
+8. RegisterData anchor: `f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6`, block `7eeef25f7f142364bf920946ed9e1756ae08d18b310e22711205db96be164b5f`, fee 5.1639 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_ed39512499a283a6","passportFingerprint":"ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6
 
 ### Price comparison, token 1705, passport `rl_0f157c3faa5f21c0`
 
@@ -35,21 +35,21 @@ Fingerprint `0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b`.
 9. Agent registration: `3873b2c44ffa56202c85f38f3b0133ecef44b2a8b62349509423d07b2542f300`
 10. Role metadata: `eb1596080eb4fda1048f443be38a5bb6b4bb85907ca5f91586b22ecdb8ab8ee1`
 11. Fingerprint metadata: `9c8b6ae256ddad722f73c8977dc2d0f2b7399e9cfba4ec775519a090b8792cc0`
-12. RegisterData anchor: `d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de`, block `f493456bcb13e32bfa2752b3cdc3d573db0643e881bd6aa9662bd1a78215126a`, fee 5.1639 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_0f157c3faa5f21c0","passportFingerprint":"0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de
+12. RegisterData anchor: `d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de`, block `f493456bcb13e32bfa2752b3cdc3d573db0643e881bd6aa9662bd1a78215126a`, fee 5.1639 CCD, sent by the facilitator account `3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2`, payload `{"type":"rootline/passport/1","passportId":"rl_0f157c3faa5f21c0","passportFingerprint":"0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de
 
 ### Research child, token 1754, passport `rl_913459a0e719fcfb`
 
 Delegated live on 2026-12-04 from procurement (token 1703). Fingerprint `913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc`. All four transactions finalised.
 
-13. Agent registration: `bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e
-14. Role metadata: `49d203c67f91e190f5445c49dd1dbae5cdce8b5d583236e92c8d6875140bc027`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=49d203c67f91e190f5445c49dd1dbae5cdce8b5d583236e92c8d6875140bc027
-15. Fingerprint metadata: `8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47
-16. RegisterData anchor: `54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17`, block `c6492eb9cab97e023ad3721cb5180f5d37dcdcb4ef82c8e276df2c657a4b8f8d`, fee 5.218732 CCD, sent from the facilitator through the new `api/anchor.ts` endpoint, which this anchor proves live, payload `{"type":"rootline/passport/1","passportId":"rl_913459a0e719fcfb","passportFingerprint":"913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17
+13. Agent registration: `bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=bddd4d3e0f55c8fe7d21a9fe08b24114ff1834ea6b820a3acb2984ea7702330e
+14. Role metadata: `49d203c67f91e190f5445c49dd1dbae5cdce8b5d583236e92c8d6875140bc027`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=49d203c67f91e190f5445c49dd1dbae5cdce8b5d583236e92c8d6875140bc027
+15. Fingerprint metadata: `8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=8fc913ddf8f9de7f4c88364589fe374f29039c237c10cd5e5614c4330d959e47
+16. RegisterData anchor: `54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17`, block `c6492eb9cab97e023ad3721cb5180f5d37dcdcb4ef82c8e276df2c657a4b8f8d`, fee 5.218732 CCD, sent from the facilitator through the new `api/anchor.ts` endpoint, which this anchor proves live, payload `{"type":"rootline/passport/1","passportId":"rl_913459a0e719fcfb","passportFingerprint":"913459a0e719fcfb3daaeaea48540b80f77fd7c613f4655ebeaa9c400eaffffc"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17
 
 ## Payments
 
-17. x402 payment settled, 1 test CCD: `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`. Settlement gas paid by the facilitator, not the user: about 5.56 CCD gas. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910
-18. Live merchant payment settled, 1 test CCD, Merchant A ALLOW: `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`. The facilitator sponsored 5.375053 CCD gas. Merchant B denied the price comparison agent purchase with ACTION_NOT_PERMITTED and took no payment. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558
+17. x402 payment settled, 1 test CCD: `cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910`. Settlement gas paid by the facilitator, not the user: about 5.56 CCD gas. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910
+18. Live merchant payment settled, 1 test CCD, Merchant A ALLOW: `66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558`. The facilitator sponsored 5.375053 CCD gas. Merchant B denied the price comparison agent purchase with ACTION_NOT_PERMITTED and took no payment. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558
 
 ## Agent Cards
 
@@ -75,10 +75,10 @@ The 1703 parameter was verified byte-identical to the hosted MCP `build-set-agen
 
 All four transactions were sent by the owner from the root wallet on 2026-12-05 and finalised on chain.
 
-19. Token 1703, procurement: `9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b`, fee 18.24 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b
-20. Token 1704, research: `10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a
-21. Token 1705, price comparison: `028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2`, fee 18.30 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2
-22. Token 1754, Research child of 1703: `d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60
+19. Token 1703, procurement: `9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b`, fee 18.24 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=9f7a7127985bde99294b1a451b7033bad541422703931d8329ae801e03894f0b
+20. Token 1704, research: `10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=10151afe2097f8949b00ef88ac9b38ee4a7e28a9f50c557861da93d4d325b59a
+21. Token 1705, price comparison: `028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2`, fee 18.30 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=028c430f4d8d74c2f4ae67ac42711015b458db5cde1eb22650f692f102ebbaa2
+22. Token 1754, Research child of 1703: `d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60`, fee 18.21 CCD. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d049e81b55375d411c83c6df1708bb3b4b73124d41876aa3435de9de30b13e60
 
 Total: 72,958,673 microCCD (72.96 CCD). The hosted badge check now returns `badge_valid:true` for all four tokens, with no issues and all 14 checks true, and `verify-agent-card` returns the on chain URI and hash matching the hosted cards.
 
@@ -90,32 +90,32 @@ On 5 Dec 2026 a disposable branch was revoked live on testnet to prove that revo
 
 Fingerprint `8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944`.
 
-23. Agent registration: `460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b
-24. Role metadata: `a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989
-25. Fingerprint metadata: `304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249
-26. RegisterData anchor: `01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_8c060ba2ba6ded33","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5
+23. Agent registration: `460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=460c03b6437a41a495ec243dcb8e91128f325a91dd77e01896c7bad87f6c4c8b
+24. Role metadata: `a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=a2b5062d25549d27845599d5eac4e09a887e620f383ab833261d7e01d7b41989
+25. Fingerprint metadata: `304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=304ab3f2600aea930916e11e39494e29adfbf4e34ff7b551ab63bfc74ae0c249
+26. RegisterData anchor: `01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_8c060ba2ba6ded33","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=01cc9cf98d36ea69feea2c1d00b7ed621f21072b084b3c038225acf119304ef5
 
 ### Revocation research child, token 1781, passport `rl_cac09bf74f80e5c4`
 
 Fingerprint `cac09bf74f80e5c4730b81394857816759817ff726c389ab5c219d883e6bc9e2`.
 
-27. Agent registration: `92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853
-28. Role metadata: `a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2
-29. Fingerprint metadata: `220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf
-30. RegisterData anchor: `4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_cac09bf74f80e5c4","passportFingerprint":"cac09bf74f80e5c4730b81394857816759817ff726c389ab5c219d883e6bc9e2"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed
+27. Agent registration: `92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=92900c06f798e6c8224e19e0f199e21724874721a21a88098d22de915528c853
+28. Role metadata: `a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=a11fad3b8679429eef6369df1b107437ae77039b4fa490722d1ac267916912e2
+29. Fingerprint metadata: `220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=220f480e7dff3a257785237c9e3ab3635e084199d54bc959f8f620fceddaedbf
+30. RegisterData anchor: `4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_cac09bf74f80e5c4","passportFingerprint":"cac09bf74f80e5c4730b81394857816759817ff726c389ab5c219d883e6bc9e2"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=4c53e64b67bfce53f401e4fe7b57aaaffe63ed6ee59fd0320a69c9e1f258e9ed
 
 ### Revocation price child, token 1782, passport `rl_2d3705e285f24b33`
 
 Fingerprint `2d3705e285f24b33594770d79bdeee02630ae42e584100601e6f2da478e5cc64`.
 
-31. Agent registration: `975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb
-32. Role metadata: `e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222
-33. Fingerprint metadata: `a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79
-34. RegisterData anchor: `2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_2d3705e285f24b33","passportFingerprint":"2d3705e285f24b33594770d79bdeee02630ae42e584100601e6f2da478e5cc64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196
+31. Agent registration: `975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb`, fee 23.144698 CCD, sent by the human root. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=975bd0bbd9f69d5a76d57c0829f0e5316057b7608b17752225ca7f43439150cb
+32. Role metadata: `e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e4d32c25b4b640ec5952bc31a068695d6abdf7cfbf0f697666217297529f4222
+33. Fingerprint metadata: `a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=a3039742453b81c71d2a943ac4fff4a369f7eb53895a45fc194f4f6fda86be79
+34. RegisterData anchor: `2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196`, fee 6.615257 CCD, sent by the facilitator account, payload `{"type":"rootline/passport/1","passportId":"rl_2d3705e285f24b33","passportFingerprint":"2d3705e285f24b33594770d79bdeee02630ae42e584100601e6f2da478e5cc64"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=2c60e3a8ac3561837b7c9d1d330cb016514a4a5aed42ef8ac7ea570bedfb8196
 
 ### The revocation
 
-35. Revocation of the parent, RegisterData: `59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f`, fee 7.481236 CCD, sent by the facilitator account, payload 234 bytes: `{"type":"rootline/revoke/1","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944","revokedBy":"2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8","reason":"Revocation experiment: disposable branch"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f
+35. Revocation of the parent, RegisterData: `59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f`, fee 7.481236 CCD, sent by the facilitator account, payload 234 bytes: `{"type":"rootline/revoke/1","passportFingerprint":"8c060ba2ba6ded330868ce182c8987be8c65adf125ae9d285069cca126bcb944","revokedBy":"2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8","reason":"Revocation experiment: disposable branch"}`. CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f
 
 The payload carries no revocation time: the anchor transaction block time is the revocation time, and the verifier reads revocation freshness from a finalised block snapshot, not from a timestamp in the payload. The first revoke attempt failed with a 502 because the payload was 273 bytes, over the 256 byte RegisterData limit; the fix (commit `5536cfc3`) dropped the timestamp from the payload and capped the reason at 62 characters, and the retry landed at 234 bytes.
 

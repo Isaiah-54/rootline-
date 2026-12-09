@@ -14,7 +14,7 @@ Judges evidence page: https://isaiah-54.github.io/rootline-/app/evidence.html. E
 
 Demo video (2:37, 1280x720): https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf
 
-Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
+Live on chain, headline evidence: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
 ## Live versus mock
 
@@ -242,7 +242,7 @@ The submission is not shippable unless all five are true on a live testnet run, 
 
 ## On chain evidence
 
-The full hash list, blocks, fees, payloads, and CCDScan links for all four agents, the x402 payment, and the live merchant payment live in [docs/on-chain-evidence.md](docs/on-chain-evidence.md). Headline link: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
+The full hash list, blocks, fees, payloads, and CCDScan links for all four agents, the x402 payment, and the live merchant payment live in [docs/on-chain-evidence.md](docs/on-chain-evidence.md). Headline link: procurement RegisterData anchor https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 
 ## Repository layout
 

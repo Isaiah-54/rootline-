@@ -98,7 +98,7 @@ const DAILY_CAP_MICROCCD = 2000_000_000n;
 
 const ccd = (micro: bigint): string => `${(Number(micro) / 1_000_000).toFixed(6)} CCD`;
 const txLink = (hash: string): string =>
-  `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${hash}`;
+  `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${hash}`;
 
 interface KeyFile {
   publicKey: string;

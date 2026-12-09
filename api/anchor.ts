@@ -610,7 +610,7 @@ export function createAnchorHandler(
           txHash: txHash.toLowerCase(),
           status,
           finalised,
-          ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${txHash.toLowerCase()}`,
+          ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash.toLowerCase()}`,
         });
       } catch (error) {
         console.error(
@@ -775,7 +775,7 @@ export function createAnchorHandler(
         feeMicroCcd: feeMicroCcd.toString(),
         passportId: input.passportId,
         fingerprint: input.fingerprint,
-        ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${txHash}`,
+        ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash}`,
         explanation:
           'The RegisterData anchor was submitted from the facilitator account. It is NOT finalised yet. Poll GET /api/anchor?txHash=<hash> until finalised is true; only then is the anchor done.',
       });

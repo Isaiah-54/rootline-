@@ -174,7 +174,7 @@ describe('live-state.json consistency', () => {
 describe('live agents section rendering', () => {
   test('CCDScan links use the query format, never path URLs', () => {
     expect(CCDSCAN_TX).toBe(
-      'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=',
+      'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=',
     );
     expect(CCDSCAN_TX).not.toContain('/transactions/');
     expect(CCDSCAN_TX).not.toContain('/transaction/');

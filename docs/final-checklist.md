@@ -56,7 +56,7 @@ Open: https://isaiah-54.github.io/rootline-/app/rogue-test.html
 
 ## 6. Merchant payment
 
-1. Open the Merchant A payment on CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558. It is finalised, success, 1 test CCD, 4 Dec 2026, facilitator sponsored 5.375053 CCD gas.
+1. Open the Merchant A payment on CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558. It is finalised, success, 1 test CCD, 4 Dec 2026, facilitator sponsored 5.375053 CCD gas.
 2. Known gap, stated plainly: the real count of settled 1 test CCD payments is four, not three. The fourth is transaction ec50716115a94560b2c4df879b7d6c17b370e96b93caa3e0672480e08ca549ea, 6 Dec 2026, block 51739090, finalised, success. It is not in the spend ledger, so the dashboard and the pack say three. Do not change the number to four in the pack or the README without fixing the ledger first: the ledger is the source the dashboard reads, and the words must match what the ledger holds.
 
 ## 7. Public verifier
@@ -69,12 +69,12 @@ Call: POST https://rootline-fawn.vercel.app/api/verify-authority with agent toke
 
 ## 8. Live revocation
 
-1. Open the revocation transaction: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f. Finalised, success, fee 7.481236 CCD, 5 Dec 2026.
+1. Open the revocation transaction: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f. Finalised, success, fee 7.481236 CCD, 5 Dec 2026.
 2. Parent token 1780 revoked. Children 1781 and 1782 went from ALLOW on READ_DATA to DENY REVOKED_ANCESTOR after it. The four demo agents were never touched.
 
 ## 9. Contract wallet proof
 
-1. Open the contract: https://testnet.ccdscan.io/?dcount=1&dentity=contract&daddress=13266. Contract 13266, subindex 0.
+1. Open the contract: https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13266&dcontractAddressSubIndex=0. Contract 13266, subindex 0.
 2. Module ref 1d9154722270e3160b8664ef9271216cf980e30652f3ea562fb27b35735f7b3b, deploy transaction 0bd104eb516e875fccbbc38897a55d75a1b52b2ef5b1389ea87b02b56d85d147, fee 493.311570 CCD.
 3. Test agent token 1825, passport rl_3be2f9e9ab2671b8, budget 10 CCD, spent 10 CCD, 0 CCD left, revoked, contract balance 4 CCD.
 4. 19 of 19 tests passed on chain, 6 Dec 2026. Full record in docs/on-chain-evidence.md and docs/contract-wallet-test-branch.json.

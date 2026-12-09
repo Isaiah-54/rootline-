@@ -487,7 +487,7 @@ export function createRevokeHandler(
       reason: result.reason,
       transactionHash: result.transactionHash,
       affectedDescendants: result.affectedDescendants,
-      ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${result.transactionHash}`,
+      ccdscan: `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${result.transactionHash}`,
     });
   };
 }

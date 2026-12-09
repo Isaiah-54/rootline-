@@ -146,7 +146,7 @@ async function main() {
   const payHref = await page.locator('#livePaymentLine a').getAttribute('href');
   check(
     'dashboard payment link uses CCDScan query format',
-    payHref === 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910',
+    payHref === 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910',
     payHref ?? '',
   );
   // The facilitator balance is live testnet data and drifts as the
@@ -202,7 +202,7 @@ async function main() {
   // in the anchor summary below the cards.
   check(
     'graph live agents show anchor tx link in query format',
-    (await page.locator('#liveAgents a[href*="dtransaction=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67"]').count()) === 2,
+    (await page.locator('#liveAgents a[href*="dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67"]').count()) === 2,
   );
   check(
     'graph live agents show payment line',
@@ -210,7 +210,7 @@ async function main() {
   );
   check(
     'graph live agents payment link uses query format',
-    (await page.locator('#liveAgents a[href*="dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count()) === 1,
+    (await page.locator('#liveAgents a[href*="dhash=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count()) === 1,
   );
   check(
     'graph live agents name the facilitator as anchor sender',
@@ -415,9 +415,9 @@ async function main() {
   );
   check('evidence never falls back to a snapshot', !(evText?.includes('Snapshot') ?? true));
   check('evidence anchor rows name the facilitator as sender', (evText?.includes('Sent by the facilitator account, not the human wallet') ?? false) || (evText?.includes('The anchor transaction could not be read live') ?? false));
-  const evPayLinks = await page.locator('#evidencePayments a[href*="dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558"]').count();
+  const evPayLinks = await page.locator('#evidencePayments a[href*="dhash=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558"]').count();
   check('evidence merchant payment links to CCDScan', evPayLinks === 1, `${evPayLinks} links`);
-  const evX402Links = await page.locator('#evidencePayments a[href*="dtransaction=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count();
+  const evX402Links = await page.locator('#evidencePayments a[href*="dhash=cf07bc909ac62f596de48520cde6375d0d6cd905e582af8ee4fc7f4ef9555910"]').count();
   check('evidence x402 settlement links to CCDScan', evX402Links === 1, `${evX402Links} links`);
   // Dashboard links the evidence page in the body, not just the nav.
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });

@@ -23,7 +23,7 @@
  * Code, URLs and file names keep theirs.
  */
 export const CCDSCAN_TX =
-  'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=';
+  'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=';
 
 export interface LiveToken {
   tokenId: number;

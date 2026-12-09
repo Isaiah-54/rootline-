@@ -40,16 +40,42 @@ describe('live run wallet payload shapes', () => {
     expect(html).not.toContain('bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, payloadObj)');
   });
 
-  test('browser wallet parameters go after the payload with the module schema', () => {
+  test('fresh run folds metadata into register and never sends setMetadata', () => {
+    // Fifth failure: setMetadata died in the real extension with a
+    // message channel closed error, no tx on chain, while register and
+    // signMessage worked. The bypass stops guessing metadata forms:
+    // the next token is predicted from the indexer total, the passport
+    // is built for it, and role plus fingerprint ride inside the
+    // register initial_metadata. Proven on testnet token 2090.
+    expect(html).toContain('function fetchNextTokenPrediction()');
+    expect(html).toContain("INDEXER_URL + '/agents?network=testnet&limit=1&offset=0'");
+    expect(html).toContain('function encodeRegisterParamHex(entries)');
+    expect(html).toContain("{ key: 'rootline-role', valueBytes: RL.utf8Encode(def.role) }");
     expect(html).toContain(
-      "bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, { type: 'parameter', value: bwSchema })",
+      "{ key: 'rootline-passport-fingerprint', valueBytes: RL.utf8Encode(pp.fingerprint) }",
     );
-    expect(html).toContain('var BW_PARAMETER_SCHEMAS = {');
-    expect(html).toContain('bwParametersFromMessage(payloadObj.receiveName, payloadObj.message)');
-    // The payload itself must not carry the message field the extension ignores.
-    const start = html.indexOf('var bwPayload = {');
-    const block = html.slice(start, start + 600);
-    expect(block).not.toContain('message:');
+    expect(html).toContain('if (tokenNum === predicted)');
+    expect(html).toContain('savedAgent.txs.role = hash;');
+    expect(html).toContain('savedAgent.txs.fingerprint = hash;');
+    // No guessing at extension metadata forms remains.
+    expect(html).not.toContain('bwPayloadWithMessage');
+    expect(html).not.toContain('bwParametersHex');
+  });
+
+  test('prediction mismatch rebuilds the passport and falls back honestly', () => {
+    expect(html).toContain('landed instead of predicted');
+    expect(html).toContain('is not claimed as linked');
+    expect(html).toContain('return buildPassport(reg.tokenId).then(function (rebuilt)');
+    expect(html).toContain('return linkWithSetMetadata(reg, rebuilt);');
+    // A saved passport is reused only for its exact token.
+    expect(html).toContain('savedAgent.body.agent.tokenId === tokenId');
+  });
+
+  test('saved run with registered tokens resumes on setMetadata, never stranded', () => {
+    expect(html).toContain('function linkWithSetMetadata(reg, pp)');
+    expect(html).toContain('if (savedAgent.txs.role && savedAgent.txs.fingerprint)');
+    expect(html).toContain('return linkWithSetMetadata(existingReg, pp);');
+    expect(html).toContain('Forget the saved run and start fresh');
   });
 
   test('embedded schema serialises the parameter JSON to the exact bytes sent on other paths', () => {
@@ -126,6 +152,29 @@ describe('live run wallet payload shapes', () => {
         initial_metadata: [],
       }),
     ).toBe('00000000000000');
+    // Register with folded metadata: the parameter schema JSON the
+    // extension receives serialises to the exact wire bytes the page
+    // encoder builds, so the proven register path carries the entries.
+    expect(
+      ser('CIS-8004.register', {
+        agent_uri: { None: [] },
+        metadata_hash: { None: [] },
+        external_reference: { None: [] },
+        initial_metadata: [
+          { key: 'rootline-role', value: [...Buffer.from('procurement')] },
+          {
+            key: 'rootline-passport-fingerprint',
+            value: [...Buffer.from('ab'.repeat(32))],
+          },
+        ],
+      }),
+    ).toBe(
+      '00000002000000' +
+        '0d000000' + Buffer.from('rootline-role').toString('hex') +
+        '0b000000' + Buffer.from('procurement').toString('hex') +
+        '1d000000' + Buffer.from('rootline-passport-fingerprint').toString('hex') +
+        '40000000' + Buffer.from('ab'.repeat(32)).toString('hex'),
+    );
     expect(
       ser('CIS-8004.setMetadata', {
         token_id: [0x1c, 8, 0, 0, 0, 0, 0, 0],
@@ -143,7 +192,7 @@ describe('live run wallet payload shapes', () => {
       '081c080000000000001d000000726f6f746c696e652d70617373706f72742d66696e6765727072696e74' +
         '40000000' + '61'.repeat(64),
     );
-    expect(html).toContain('return take(8);');
+    expect(html).toContain('initial_metadata: initialMetadata');
   });
 
   test('walletconnect request matches upstream connector shape', () => {

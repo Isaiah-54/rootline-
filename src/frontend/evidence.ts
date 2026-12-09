@@ -772,7 +772,7 @@ export function evidencePaymentCardHtml(payment: EvidencePayment): string {
 
 /** One contract wallet card: the live contract state against the recorded proof state. */
 export function evidenceContractWalletHtml(result: EvidenceContractWallet): string {
-  const contractLink = `https://testnet.ccdscan.io/?dcount=1&dentity=contract&daddress=${CONTRACT_WALLET_INDEX}`;
+  const contractLink = `https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=${CONTRACT_WALLET_INDEX}&dcontractAddressSubIndex=${CONTRACT_WALLET_SUBINDEX}`;
   const recordLinks = `<p class="small">Full record, with every transaction, in <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/on-chain-evidence.md" target="_blank" rel="noreferrer">the on chain evidence document</a> and <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/contract-wallet-test-branch.json" target="_blank" rel="noreferrer">the machine readable proof record</a>.</p>`;
   if (result.status === 'failed') {
     return `<div class="agent-card">

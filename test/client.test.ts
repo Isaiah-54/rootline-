@@ -138,6 +138,33 @@ describe('parameter encoding', () => {
     expect(encodeRegisterParam({}).toString('hex')).toBe('00000000000000');
   });
 
+  it('register folds role and fingerprint into initial metadata', () => {
+    // The anyone live run bypass: setMetadata fails in the Browser
+    // Wallet extension, register works, so the metadata rides inside
+    // the registration. Proven on testnet token 2090, read back with
+    // the getMetadata view. These are the exact bytes the page encoder
+    // produces for the same entries.
+    const fingerprint = 'ab'.repeat(32);
+    expect(
+      encodeRegisterParam({
+        initialMetadata: [
+          { key: 'rootline-role', value: Buffer.from('procurement', 'utf8') },
+          {
+            key: 'rootline-passport-fingerprint',
+            value: Buffer.from(fingerprint, 'utf8'),
+          },
+        ],
+      }).toString('hex'),
+    ).toBe(
+      '000000' +
+        '02000000' +
+        '0d000000' + Buffer.from('rootline-role', 'utf8').toString('hex') +
+        '0b000000' + Buffer.from('procurement', 'utf8').toString('hex') +
+        '1d000000' + Buffer.from('rootline-passport-fingerprint', 'utf8').toString('hex') +
+        '40000000' + Buffer.from(fingerprint, 'utf8').toString('hex'),
+    );
+  });
+
   it('revoke encodes the token id and an optional reason', () => {
     expect(encodeRevokeParam(3, 'rogue subagent').toString('hex')).toBe(
       '080300000000000000' + '01' + '0e000000' + Buffer.from('rogue subagent', 'utf8').toString('hex'),

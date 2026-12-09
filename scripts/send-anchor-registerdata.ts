@@ -31,7 +31,12 @@
  * failure after submission, report the state and do NOT resend.
  *
  * Usage:
- *   npx tsx scripts/send-anchor-registerdata.ts
+ *   npx tsx scripts/send-anchor-registerdata.ts [fingerprint] [passportId]
+ * Defaults (no args) are the procurement passport (token 1703).
+ * Research (token 1704): ed39512499a283a6b52d1de0a75207cac433767c2742444d0533aae048219622 rl_ed39512499a283a6
+ * Price comparison (token 1705): 0f157c3faa5f21c0deeb05f8cf0b11790d426ced9399d1533624c4e674d85a4b rl_0f157c3faa5f21c0
+ * The fingerprint must match the one already on chain as token metadata
+ * (verified from the metadata tx before sending).
  */
 import { readFileSync } from 'node:fs';
 import {
@@ -51,8 +56,18 @@ const GRPC_HOST = 'grpc.testnet.concordium.com';
 const GRPC_PORT = 20000;
 const FACILITATOR_ADDRESS = '3QvppykZSSmV5sXTPUVRVJm3C7CpTueTKDzyfYEUopkCjrcba2';
 const KEY_FILE = 'demo-accounts/facilitator-key.json';
-const FINGERPRINT = '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64';
-const PASSPORT_ID = 'rl_14d9c8dee5a14670';
+const FINGERPRINT =
+  process.argv[2] ?? '14d9c8dee5a14670136f5fbd2d84fd7141e29465c679e70e3927845b150bff64';
+const PASSPORT_ID = process.argv[3] ?? 'rl_14d9c8dee5a14670';
+if (!/^[0-9a-f]{64}$/i.test(FINGERPRINT)) {
+  throw new Error('fingerprint argument must be 64 hex characters.');
+}
+if (!/^rl_[0-9a-f]{16}$/i.test(PASSPORT_ID)) {
+  throw new Error('passportId argument must be rl_ + 16 hex characters.');
+}
+if (PASSPORT_ID !== 'rl_' + FINGERPRINT.slice(0, 16)) {
+  throw new Error('passportId must be rl_ + the first 16 hex of the fingerprint.');
+}
 const MAX_FEE_MICRO_CCD = 10_000_000n; // 10 CCD hard cap
 
 /** Node Buffer -> ArrayBuffer slice (DataBlob takes an ArrayBuffer). */
@@ -179,7 +194,7 @@ async function main(): Promise<void> {
   );
   const txHash = await client.sendAccountTransaction(transaction, signature);
   console.log(`RegisterData submitted. Transaction hash: ${txHash}`);
-  console.log(`CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${txHash}`);
+  console.log(`CCDScan: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${txHash}`);
 
   const inBlock = await client.waitForTransactionFinalization(txHash, 120_000);
   const summary = inBlock.summary as unknown as {

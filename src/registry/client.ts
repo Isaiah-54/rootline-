@@ -698,7 +698,7 @@ export class RegistryClient {
   }
 
   private ccdscanLink(transactionHash: string): string {
-    return `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=${transactionHash}`;
+    return `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${transactionHash}`;
   }
 
   /** CCDExplorer link for a transaction. Returned alongside hashes. */

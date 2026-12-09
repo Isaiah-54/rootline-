@@ -51,8 +51,8 @@ https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf (rootline-demo-video-v7.mp4, 2:
 
 Primary on chain evidence (CCDScan, testnet):
 
-- Live parent revocation: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f — parent token 1780 revoked on chain 2026-12-05, fee 7.481236 CCD; both children (1781, 1782) went from ALLOW to DENY REVOKED_ANCESTOR.
-- Live merchant payment: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558 — Merchant A took a real 1 test CCD payment from the procurement agent on 2026-12-04, facilitator sponsored 5.375053 CCD gas.
+- Live parent revocation: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=59dfcb23f82784669884ea56a567981dbb948d57dc3070dbe074f450f245094f — parent token 1780 revoked on chain 2026-12-05, fee 7.481236 CCD; both children (1781, 1782) went from ALLOW to DENY REVOKED_ANCESTOR.
+- Live merchant payment: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=66feea566041fb82b6bf5896b75771b78407613f2ce709dfc284af4b9d2b2558 — Merchant A took a real 1 test CCD payment from the procurement agent on 2026-12-04, facilitator sponsored 5.375053 CCD gas.
 
 The product frontend on Concordium testnet: https://isaiah-54.github.io/rootline-/app/
 

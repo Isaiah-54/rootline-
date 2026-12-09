@@ -10,7 +10,7 @@
       "actual": "settled; spent 2.000000 CCD, remaining 8.000000 CCD",
       "status": "pass",
       "txHash": "ccc208bde8a5fc3406da5bc9c7e8e89ad1e41781a501fb41109b79dfac01e1f0",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=ccc208bde8a5fc3406da5bc9c7e8e89ad1e41781a501fb41109b79dfac01e1f0",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=ccc208bde8a5fc3406da5bc9c7e8e89ad1e41781a501fb41109b79dfac01e1f0",
       "note": "reserve tx d6d1b6991d9f27efd3610038ff39a347519d9d5361747684a339b5605b9fce08"
     },
     {
@@ -19,7 +19,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-13,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129",
       "status": "pass",
       "txHash": "3d7abc83ec19f9e326951b44d4767705abb1ef3e1e162ccf715181b95e4d37f5",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=3d7abc83ec19f9e326951b44d4767705abb1ef3e1e162ccf715181b95e4d37f5",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=3d7abc83ec19f9e326951b44d4767705abb1ef3e1e162ccf715181b95e4d37f5",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-13,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129"
     },
     {
@@ -28,7 +28,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-12,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129",
       "status": "pass",
       "txHash": "b8803fcf94bdfba7621e1625b831859e6bd36267992c025201be30c6761d78db",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=b8803fcf94bdfba7621e1625b831859e6bd36267992c025201be30c6761d78db",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b8803fcf94bdfba7621e1625b831859e6bd36267992c025201be30c6761d78db",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-12,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129"
     },
     {
@@ -37,18 +37,18 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-2,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "815fbd635dc688feecedcbf6c9053e2177a2ce776ee04c928cd31fa615c58a62",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=815fbd635dc688feecedcbf6c9053e2177a2ce776ee04c928cd31fa615c58a62",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=815fbd635dc688feecedcbf6c9053e2177a2ce776ee04c928cd31fa615c58a62",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-2,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "note": "pause tx 7d8fff29315af65da868dbf612fb907fa9d79eb069c253e779037b725a142bbb"
     },
     {
       "name": "acceptance-3-race-two-7s",
       "expected": "exactly one of the two 7 CCD reservations succeeds; spent 9 CCD after the winner settles",
-      "actual": "1 succeeded (first ok, second rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-13,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129); spent 9.000000 CCD; winner settled https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=11bcc8cfebfbf2072356c2e6392abac0119413a27630c500ff1b20ca90787225",
+      "actual": "1 succeeded (first ok, second rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-13,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129); spent 9.000000 CCD; winner settled https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=11bcc8cfebfbf2072356c2e6392abac0119413a27630c500ff1b20ca90787225",
       "status": "pass",
       "txHash": "9906fc467ba49d05d2752329d1a990d9a127dbcba30e9faf7a09c2c89433dae0",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=9906fc467ba49d05d2752329d1a990d9a127dbcba30e9faf7a09c2c89433dae0",
-      "note": "second tx db70f34912831dbc9ddf2eec59af54593e8070c5ca80634ae8528d3d54df1973 (https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=db70f34912831dbc9ddf2eec59af54593e8070c5ca80634ae8528d3d54df1973); winner settled https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=11bcc8cfebfbf2072356c2e6392abac0119413a27630c500ff1b20ca90787225"
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=9906fc467ba49d05d2752329d1a990d9a127dbcba30e9faf7a09c2c89433dae0",
+      "note": "second tx db70f34912831dbc9ddf2eec59af54593e8070c5ca80634ae8528d3d54df1973 (https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=db70f34912831dbc9ddf2eec59af54593e8070c5ca80634ae8528d3d54df1973); winner settled https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=11bcc8cfebfbf2072356c2e6392abac0119413a27630c500ff1b20ca90787225"
     },
     {
       "name": "acceptance-5-release-frees-budget",
@@ -56,7 +56,7 @@
       "actual": "released; reserved back to 0.000000 CCD; second reserve succeeded (second reservation released again)",
       "status": "pass",
       "txHash": "f88ed6503a996d9d2cdd2edd0291b449d959933497c0456963facd4a925834ae",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=f88ed6503a996d9d2cdd2edd0291b449d959933497c0456963facd4a925834ae",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=f88ed6503a996d9d2cdd2edd0291b449d959933497c0456963facd4a925834ae",
       "note": "release tx adca107b5e36827fe08ed667c334d4f15172bedc29010b43521e7aef38bc5c71; second reserve tx ee6addf5787b5662ce217da0278db3ad608f5a1cd741e666d9aa9b9a1da8cfe8"
     },
     {
@@ -65,7 +65,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.confirmVerifierKey\",\"rejectReason\":-23,\"parameter\":\"\"}",
       "status": "pass",
       "txHash": "aea2265935efab7d8c1c488bef2f1d196828b0ffa3c22a954c2329cb3ca4d1c9",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=aea2265935efab7d8c1c488bef2f1d196828b0ffa3c22a954c2329cb3ca4d1c9",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=aea2265935efab7d8c1c488bef2f1d196828b0ffa3c22a954c2329cb3ca4d1c9",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.confirmVerifierKey\",\"rejectReason\":-23,\"parameter\":\"\"}",
       "note": "propose tx 7e046d9b564046fd3a6047a040407640be579858b6582679f87815e2e8c459c7"
     },
@@ -75,7 +75,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "2c0f4724cf0c2ff38ddeb78b0907b2bdf98bd90b09254e92858fe6477e9b3c78",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=2c0f4724cf0c2ff38ddeb78b0907b2bdf98bd90b09254e92858fe6477e9b3c78",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=2c0f4724cf0c2ff38ddeb78b0907b2bdf98bd90b09254e92858fe6477e9b3c78",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "note": "confirm tx 2047abd28557ba8342126585739bfc1690fa6bae56bf6e53930ec29cdcd6c7a5"
     },
@@ -85,7 +85,7 @@
       "actual": "settled; spent 10.000000 CCD, remaining 0.000000 CCD",
       "status": "pass",
       "txHash": "567f753d13a696b48adc0f02332cc99bb931dc0b7a274888d5a765cfdb239626",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=567f753d13a696b48adc0f02332cc99bb931dc0b7a274888d5a765cfdb239626",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=567f753d13a696b48adc0f02332cc99bb931dc0b7a274888d5a765cfdb239626",
       "note": "reserve tx dbe997b367b6b86204bcfca63632b45be46c3c36a321d105a0435a5a99a58d8b"
     },
     {
@@ -94,7 +94,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "ee4db1e55c62400c1479fd5d37ed8ef2ce99d9d3e76045fc7b09be5ae89d9d79",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=ee4db1e55c62400c1479fd5d37ed8ef2ce99d9d3e76045fc7b09be5ae89d9d79",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=ee4db1e55c62400c1479fd5d37ed8ef2ce99d9d3e76045fc7b09be5ae89d9d79",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299"
     },
     {
@@ -103,7 +103,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "45a363ba5171806287be3223e92ce83e5adabe228e50536de6949003b8350370",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=45a363ba5171806287be3223e92ce83e5adabe228e50536de6949003b8350370",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=45a363ba5171806287be3223e92ce83e5adabe228e50536de6949003b8350370",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299"
     },
     {
@@ -112,7 +112,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-8,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "452e01d6ae89bdfae6673ff7a86cd5f28c9eb741af04766d11257f6ff209040b",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=452e01d6ae89bdfae6673ff7a86cd5f28c9eb741af04766d11257f6ff209040b",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=452e01d6ae89bdfae6673ff7a86cd5f28c9eb741af04766d11257f6ff209040b",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-8,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299"
     },
     {
@@ -121,7 +121,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-9,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "b01aec238810cc73018ddeecab76f0e28421d13644a0957a55baeed74dddb26f",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=b01aec238810cc73018ddeecab76f0e28421d13644a0957a55baeed74dddb26f",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b01aec238810cc73018ddeecab76f0e28421d13644a0957a55baeed74dddb26f",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-9,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299"
     },
     {
@@ -130,7 +130,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299",
       "status": "pass",
       "txHash": "ab6a6efbc67dc3207e002f996c6077d106ef7ae50def430565e820b2af893590",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=ab6a6efbc67dc3207e002f996c6077d106ef7ae50def430565e820b2af893590",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=ab6a6efbc67dc3207e002f996c6077d106ef7ae50def430565e820b2af893590",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-7,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e1299"
     },
     {
@@ -139,7 +139,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.settle\",\"rejectReason\":-16,\"parameter\":\"0f27000000000000\"}",
       "status": "pass",
       "txHash": "ac0e4415318e39623a01fea78a72d52986519d3c0b26bfc63ff10605e0f72f8b",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=ac0e4415318e39623a01fea78a72d52986519d3c0b26bfc63ff10605e0f72f8b",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=ac0e4415318e39623a01fea78a72d52986519d3c0b26bfc63ff10605e0f72f8b",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.settle\",\"rejectReason\":-16,\"parameter\":\"0f27000000000000\"}"
     },
     {
@@ -148,7 +148,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.setBudget\",\"rejectReason\":-1,\"parameter\":\"02320000000000000000000000000000210700000000000000e1f5050000000000e1f5050000000000e1f50500000000\"}",
       "status": "pass",
       "txHash": "77f2bf5c1e7ee84d785c527478bab959b43803f8bf16c1c7183121829e5faf3e",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=77f2bf5c1e7ee84d785c527478bab959b43803f8bf16c1c7183121829e5faf3e",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=77f2bf5c1e7ee84d785c527478bab959b43803f8bf16c1c7183121829e5faf3e",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.setBudget\",\"rejectReason\":-1,\"parameter\":\"02320000000000000000000000000000210700000000000000e1f5050000000000e1f5050000000000e1f50500000000\"}"
     },
     {
@@ -157,7 +157,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.settle\",\"rejectReason\":-17,\"parameter\":\"0000000000000000\"}",
       "status": "pass",
       "txHash": "011874c298b7a2fbee0de1e5a9ef7dd581bb3f94a262418d5409fe808f3697ae",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=011874c298b7a2fbee0de1e5a9ef7dd581bb3f94a262418d5409fe808f3697ae",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=011874c298b7a2fbee0de1e5a9ef7dd581bb3f94a262418d5409fe808f3697ae",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.settle\",\"rejectReason\":-17,\"parameter\":\"0000000000000000\"}"
     },
     {
@@ -166,7 +166,7 @@
       "actual": "rejected: {\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-11,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129",
       "status": "pass",
       "txHash": "b294c938ac25c92bedd0297bcefb27a13fbed3679dac297950d172dff41bf2f2",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=b294c938ac25c92bedd0297bcefb27a13fbed3679dac297950d172dff41bf2f2",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b294c938ac25c92bedd0297bcefb27a13fbed3679dac297950d172dff41bf2f2",
       "rejectReason": "{\"tag\":\"RejectedReceive\",\"contractAddress\":{\"index\":\"13266\",\"subindex\":\"0\",\"__type\":\"ccd_contract_address\"},\"receiveName\":\"spend-wallet.reserve\",\"rejectReason\":-11,\"parameter\":\"0000000000003202000000000000000000000000000007213db94225dc72eac247b2dc7c34d11ba7949314e6224189620cb75b4d6ca662246a02633e129",
       "note": "revoke tx 8cdbc964519836bc3cea8f7f81169e87bc1dc8ccff99496ef1b183897810746b"
     },
@@ -176,7 +176,7 @@
       "actual": "DENY (REVOKED)",
       "status": "pass",
       "txHash": "b2c9991766734166b7dd79180d1e1de946dad762d88202c7433ee4eb387e5a79",
-      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=b2c9991766734166b7dd79180d1e1de946dad762d88202c7433ee4eb387e5a79",
+      "txLink": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b2c9991766734166b7dd79180d1e1de946dad762d88202c7433ee4eb387e5a79",
       "note": "revocation anchored by the facilitator as the root principal"
     }
   ],

@@ -83,7 +83,7 @@ Both deployments finalised and were verified on chain with
   credential 0 under identityIndex 1, deployment tx
   `3e8ff48aa9a939d7d3385eb438d4ffd225a0ed1880fae6adb1e0352eb88faf73`
   (finalized, accountCreation, energy 54100),
-  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dtransaction=3e8ff48aa9a939d7d3385eb438d4ffd225a0ed1880fae6adb1e0352eb88faf73
+  https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=3e8ff48aa9a939d7d3385eb438d4ffd225a0ed1880fae6adb1e0352eb88faf73
   Record: `demo-accounts/facilitator-account.json` (no secrets).
   On-chain credential key IS the facilitator public key (verified in
   the account info). Balance: **0 CCD — UNFUNDED**.
