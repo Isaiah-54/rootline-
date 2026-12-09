@@ -1967,7 +1967,7 @@ function initIdentity(): void {
   };
   void refreshStatus();
 
-  log('Identity page ready. Connect the root account to start.');
+  log('Identity page ready. This proof belongs to the ROOTLINE root credential. The recorded proof is shown below.');
   const detectedExtension = browserExtensionProvider(window);
   if (detectedExtension !== null) {
     extensionStatus.textContent =
@@ -2007,7 +2007,7 @@ function initIdentity(): void {
         }.`,
       );
       log(
-        `Wallet approval received for the wrong account: ${account ?? 'unknown'}.`,
+        `Wallet approval received for account ${account ?? 'unknown'}. That account is not the ROOTLINE root, so this proof cannot run for it. Nothing was recorded.`,
       );
       proveBtn.disabled = true;
       connectedVia = null;
@@ -2055,7 +2055,7 @@ function initIdentity(): void {
           return;
         }
         if (account !== ROOT_PRINCIPAL) {
-          log(`Browser extension approval received for the wrong account: ${account}.`);
+          log(`Browser extension approval received for account ${account}. That account is not the ROOTLINE root, so this proof cannot run for it. Nothing was recorded.`);
           setStatus(`${extensionFailureMessage('wrong-account')} Connected account: ${account}.`);
           return;
         }

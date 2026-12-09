@@ -437,7 +437,7 @@ export function walletConnectFailureMessage(
     return 'The request was declined in the wallet app. Nothing was connected and nothing was recorded. Tap Connect wallet to try again and approve the request there.';
   }
   if (kind === 'wrong-account') {
-    return 'The wallet connected with an account that is not the human root account. The proof must come from the root account. Select that account in the wallet app, then tap Connect wallet again.';
+    return 'Your account connected fine. This identity proof belongs to the ROOTLINE root credential, so it cannot run for your account. Nothing is wrong and nothing was recorded. Your demo agents stay yours. The recorded root proof is shown below.';
   }
   if (kind === 'cancelled') {
     return 'This attempt was cancelled on this page. Nothing was connected. Tap Connect wallet when you are ready to try again.';
@@ -508,7 +508,7 @@ export function extensionFailureMessage(error: unknown): string {
     return 'The request was declined in the browser extension. Nothing was connected and nothing was recorded. Tap Connect with browser extension to try again and approve the request there.';
   }
   if (kind === 'wrong-account') {
-    return 'The browser extension connected with an account that is not the human root account. The proof must come from the root account. Select that account in the extension, then tap Connect with browser extension again.';
+    return 'Your account connected fine. This identity proof belongs to the ROOTLINE root credential, so it cannot run for your account. Nothing is wrong and nothing was recorded. Your demo agents stay yours. The recorded root proof is shown below.';
   }
   if (kind === 'proof-timeout') {
     return 'The browser extension did not answer the proof request in time, so the challenge has expired. Nothing was recorded. Tap Request identity proof for a fresh challenge and approve it promptly in the extension.';

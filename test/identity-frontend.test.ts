@@ -232,7 +232,10 @@ describe('wallet connect failure handling', () => {
     expect(classifyWalletConnectFailure(new Error('cancelled'))).toBe('cancelled');
     expect(isRelaySocketFailure(new Error('User rejected the request'))).toBe(false);
     expect(walletConnectFailureMessage(new Error('wrong-account'))).toContain(
-      'not the human root account',
+      'belongs to the ROOTLINE root credential',
+    );
+    expect(walletConnectFailureMessage(new Error('wrong-account'))).toContain(
+      'Nothing is wrong',
     );
     expect(walletConnectFailureMessage(new Error('cancelled'))).toContain('cancelled');
   });
@@ -308,7 +311,7 @@ describe('browser extension route', () => {
     expect(extensionFailureMessage(new Error('User rejected'))).toContain(
       'browser extension',
     );
-    expect(extensionFailureMessage('wrong-account')).toContain('root account');
+    expect(extensionFailureMessage('wrong-account')).toContain('root credential');
     expect(extensionFailureMessage(new Error('boom'))).toContain(
       'app barcode route',
     );

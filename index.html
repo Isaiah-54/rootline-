@@ -211,6 +211,11 @@
         color: var(--ink-2);
         margin: 0 0 6px;
       }
+      /* Owner tools belong to the ROOTLINE root account only. They stay
+         hidden for anyone accounts and collapsed before connection. */
+      .owner-only { display: none !important; }
+      body.owner-visible .owner-only,
+      body.owner-revealed .owner-only { display: block !important; }
       #connectedPanel { display: none; }
       #connectedPanel.show { display: block; }
 
@@ -342,7 +347,7 @@
       #log:empty { display: none; }
     </style>
   </head>
-  <body>
+  <body class="owner-unknown">
     <main>
       <p class="brand">ROOTLINE</p>
       <h1>Connect the wallet</h1>
@@ -350,10 +355,9 @@
         This page connects <strong>directly</strong> to the Concordium Wallet — no pairing
         codes to copy, no run page to dig through. Tap the button, the wallet opens, approve the
         connection there, and this page picks it up. Once connected, a <strong>Run the live
-        demo</strong> button appears below: it uses this same connection to register the three
-        ROOTLINE demo agents on testnet, no new pairing needed. A fourth agent, the live child
-        token 1754, was delegated from procurement afterwards and is part of the same chain.
-        Connect any Concordium testnet account one of two ways below. You become the root of your own demo chain. The browser extension route
+        demo</strong> button appears below: it uses this same connection to register three
+        fresh demo agents under your account on testnet, no new pairing needed.
+        Connect any Concordium testnet account one of two ways below. You become the root of your own demo chain, and the agents you register are yours. The browser extension route
         connects directly with no relay and no pairing code. The wallet app barcode
         route pairs over WalletConnect.
       </p>
@@ -372,8 +376,10 @@
           <a class="btn btn-quiet" id="openWalletBtn" href="#" hidden>Open the wallet app</a>
           <a class="btn btn-quiet" id="openWalletAltBtn" href="#" hidden>Open the wallet app with the backup link</a>
           <button class="btn-quiet" id="copyBtn" type="button" hidden>Copy pairing link</button>
-          <button class="btn-quiet" id="seedBtn" type="button">Sign with seed (testnet demo)</button>
+          <button class="btn-quiet" id="ownerToggleBtn" type="button" aria-expanded="false">Owner tools for the ROOTLINE root account</button>
+          <button class="btn-quiet owner-only" id="seedBtn" type="button">Sign with seed (testnet demo)</button>
         </div>
+        <p class="hint">Owner tools are only for the account that owns tokens 1703, 1704, 1705 and 1754. Anyone running the demo does not need them, and they stay hidden once your own account is connected.</p>
         <p class="hint" id="bwHint">Checking this browser for the Concordium Browser Wallet extension.</p>
         <div class="status-row">
           <span class="dot" id="statusDot"></span>
@@ -419,7 +425,7 @@
           </div>
         </div>
         <p class="hint">
-          Use the <strong>Concordium Wallet (testnet)</strong> app holding the ROOTLINE root
+          Use the <strong>Concordium Wallet (testnet)</strong> app holding your own testnet
           account. Best opened in <strong>Chrome</strong> on the phone. The barcode button
           shows a QR code and hands over to the wallet app.
         </p>
@@ -464,10 +470,8 @@
           passport fingerprint as on chain metadata, and the wallet signs the human root
           passport. The connected account is the human root of this chain. It runs over the wallet connection above with <strong>no new pairing</strong>.
           Each passport fingerprint is linked on chain as token metadata from the registration,
-          and the verifier accepts that link as the anchor record. The original ROOTLINE
-          chain also has RegisterData anchors sent by the facilitator account, plus a fourth
-          agent, the live child token 1754, delegated from procurement. Your run creates your
-          own agents and never touches those tokens.
+          and the verifier accepts that link as the anchor record. Your run creates your
+          own agents under your account and never touches any earlier agents.
         </p>
         <div class="stack">
           <button class="btn-primary" id="runBtn" type="button">Run the live demo</button>
@@ -518,6 +522,7 @@
           the registry it answers 502 and that is shown here as it is, with no retry.
         </p>
         <div id="publicVerifyResults"></div>
+        <div class="owner-only" id="resignWrap">
         <div class="stack" style="margin-top: 14px;">
           <button class="btn-quiet" id="resignBtn" type="button">Re-sign the root passport with the seed signer</button>
         </div>
@@ -531,9 +536,10 @@
           the seed phrase: it uses only the derived key already held in memory.
         </p>
         <div id="resignResults"></div>
+        </div>
       </section>
 
-      <section class="panel" id="walletProofPanel">
+      <section class="panel owner-only" id="walletProofPanel">
         <p class="section-title">Prove the human root with the Browser Wallet</p>
         <p class="hint" style="margin-top: 0;">
           This panel proves the human root key is held by the Browser Wallet on this
@@ -560,7 +566,7 @@
         </p>
       </section>
 
-      <section class="panel" id="agentCardPanel">
+      <section class="panel owner-only" id="agentCardPanel">
         <p class="section-title">Set the Agent Card URI on chain</p>
         <p class="hint" style="margin-top: 0;">
           The four agents now have their Agent Card URIs set on chain, and
@@ -686,7 +692,7 @@
         <div id="delegateChildren"></div>
       </section>
 
-      <section class="panel" id="revokeExperimentPanel">
+      <section class="panel owner-only" id="revokeExperimentPanel">
         <p class="section-title">Revocation experiment (disposable branch)</p>
         <p class="hint" style="margin-top: 0;">
           This proves revocation kills a branch, on chain, with agents that are
@@ -700,8 +706,8 @@
           saved state, so the saved live run is left exactly as it is.
         </p>
         <p class="hint">
-          Cost: your wallet pays 3 registrations and 6 metadata updates (a few CCD
-          each). The facilitator pays 3 passport anchors and 1 revocation anchor
+          Cost: your wallet pays 3 registrations with role and fingerprint
+          metadata included (a few CCD each). The facilitator pays 3 passport anchors and 1 revocation anchor
           (~6.6 CCD each). The seed signer must be connected to the ROOTLINE
           root account. With the seed signer there are no wallet approvals: each
           step is signed locally on this page. If a step stops halfway, tap the
@@ -717,7 +723,7 @@
         <div id="revokeExperimentResults"></div>
       </section>
 
-      <section class="panel" id="exportPanel">
+      <section class="panel owner-only" id="exportPanel">
         <p class="section-title">Export public passports</p>
         <p class="hint" style="margin-top: 0;">
           This exports the public passports from the saved run as one JSON file, so the
@@ -749,10 +755,10 @@
       <section class="panel">
         <p class="section-title">How it works</p>
         <ol class="steps">
-          <li><strong>Tap Connect with wallet app barcode</strong> for the wallet app, or <strong>Connect with browser extension</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code. Or use <strong>Sign with seed (testnet demo)</strong>: paste the root account seed phrase of 24 words on this page and the page signs locally, with no relay, no extension and no wallet app. The seed never leaves this browser and is wiped once the account is derived.</li>
+          <li><strong>Tap Connect with wallet app barcode</strong> for the wallet app, or <strong>Connect with browser extension</strong> if the Concordium Browser Wallet extension is in this browser. The extension connects directly, with no relay and no pairing code. The seed signer under owner tools is only for the ROOTLINE root account.</li>
           <li><strong>Approve in the wallet.</strong> Check the request names ROOTLINE and the testnet account, then approve. The seed signer has no approvals to give: it signs each step locally on this page.</li>
           <li><strong>Come back here.</strong> The page shows the connected account as soon as the wallet approves. The WalletConnect pairing code itself is only valid for about 5 minutes — if it expires, tap Connect with wallet app barcode again for a fresh one. The Browser Wallet has no pairing code to expire.</li>
-          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the 10 steps in the wallet as they come up.</li>
+          <li><strong>Run the demo.</strong> With the wallet connected, tap Run the live demo and approve the signature and the three registrations in the wallet as they come up.</li>
         </ol>
       </section>
 
@@ -846,6 +852,39 @@
         var seedConnectWrap = document.getElementById('seedConnectWrap');
         var seedConnectBtn = document.getElementById('seedConnectBtn');
         var seedClearBtn = document.getElementById('seedClearBtn');
+        var ownerToggleBtn = document.getElementById('ownerToggleBtn');
+        var ROOTLINE_ROOT_ACCOUNT = '2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8';
+
+        // Owner panels name tokens 1703 to 1754 and demand the root
+        // account, so anyone users must never see them as theirs. They
+        // show only when the root account is connected, or when the
+        // owner opens them before connecting. Connecting any other
+        // account hides them again at once.
+        function updateOwnerVisibility(account) {
+          var body = document.body;
+          body.classList.remove('owner-unknown', 'owner-visible');
+          if (!account) {
+            body.classList.add('owner-unknown');
+          } else if (account === ROOTLINE_ROOT_ACCOUNT) {
+            body.classList.add('owner-visible');
+          } else {
+            body.classList.remove('owner-revealed');
+            if (ownerToggleBtn) {
+              ownerToggleBtn.setAttribute('aria-expanded', 'false');
+              ownerToggleBtn.textContent = 'Owner tools for the ROOTLINE root account';
+            }
+            if (seedPanel) seedPanel.classList.remove('show');
+          }
+        }
+        if (ownerToggleBtn) {
+          ownerToggleBtn.addEventListener('click', function () {
+            var open = document.body.classList.toggle('owner-revealed');
+            ownerToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            ownerToggleBtn.textContent = open
+              ? 'Hide owner tools'
+              : 'Owner tools for the ROOTLINE root account';
+          });
+        }
 
         var client = null;
         var initPromise = null;
@@ -952,6 +991,7 @@
           connectPanel.style.display = 'none';
           connectedPanel.classList.add('show');
           runPanel.classList.add('show');
+          updateOwnerVisibility(account);
           accountBox.textContent = account || '(account not reported)';
           setStatus('on', 'Connected');
           log('Session active' + (account ? ' for account ' + account : '') + '.');
@@ -972,6 +1012,7 @@
           connectPanel.style.display = 'none';
           connectedPanel.classList.add('show');
           runPanel.classList.add('show');
+          updateOwnerVisibility(account);
           accountBox.textContent = account;
           setStatus('on', 'Connected (Browser Wallet)');
           setRelayLine('not needed, Browser Wallet talks straight to the page');
@@ -989,7 +1030,7 @@
             : Promise.resolve(window.concordium || null);
           detect.then(function (provider) {
             if (!provider || typeof provider.connect !== 'function') {
-              throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import the root account, then reload this page.');
+              throw new Error('the Concordium Browser Wallet extension was not found in this browser. Install it, import your testnet account, then reload this page.');
             }
             bwProvider = provider;
             // The extension shows an approval for this site. On a phone
@@ -1004,7 +1045,7 @@
             return Promise.race([provider.connect(), timeout]);
           }).then(function (account) {
             if (typeof account !== 'string' || !account) {
-              throw new Error('the Browser Wallet did not report an account. Open the extension, select the root account, then try again.');
+              throw new Error('the Browser Wallet did not report an account. Open the extension, select your testnet account, then try again.');
             }
             adoptBrowserWallet(account);
           }).catch(function (err) {
@@ -1246,6 +1287,7 @@
           connectPanel.style.display = 'none';
           connectedPanel.classList.add('show');
           runPanel.classList.add('show');
+          updateOwnerVisibility(address);
           accountBox.textContent = address;
           setStatus('on', 'Connected (seed signer, testnet demo)');
           setRelayLine('not needed, the seed signer signs on this page');
@@ -1711,6 +1753,7 @@
           seedBtn.textContent = 'Sign with seed (testnet demo)';
           connectedPanel.classList.remove('show');
           runPanel.classList.remove('show');
+          updateOwnerVisibility(null);
           runStepsWrap.classList.remove('show');
           runStepsEl.innerHTML = '';
           runResultsEl.innerHTML = '';
