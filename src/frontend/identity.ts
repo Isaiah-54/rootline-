@@ -151,15 +151,14 @@ function proofRecordHtml(record: IdentityProofRecordView): string {
     <div class="row"><span class="k">Proved at</span><span class="v">${esc(formatTime(record.provedAt))}</span></div>
     <div class="row"><span class="k">Issuer</span><span class="v">${esc(IDENTITY_ROOT_ISSUER_NAME)} (provider ${record.issuer})</span></div>
     <div class="row"><span class="k">Credential</span><span class="v mono">${esc(record.credId.slice(0, 16))}…</span></div>
-    ${revealed}${agent}
-    <p class="small">Run the proof again any time on the <a href="./identity.html">identity page</a>. Each run uses a fresh single use challenge, and the backend verifies the presentation and binds it to this credential read live.</p>`;
+    ${revealed}${agent}`;
 }
 
 function noProofHtml(recordStoreConfigured: boolean): string {
   if (!recordStoreConfigured) {
     return `<p>The proof record store could not be read just now, so this page claims no recorded proof state. The credential above was still read live from the chain.</p>`;
   }
-  return `<p>No identity proof has been recorded yet. The credential is on chain and the proof flow is live on the <a href="./identity.html">identity page</a>. The record appears here once the root holder approves the proof in the Concordium Wallet for Testnet and the backend verifies it.</p>`;
+  return `<p>No identity proof has been recorded yet. The credential above was read live from the chain.</p>`;
 }
 
 /**

@@ -5,6 +5,7 @@
  * verification, and no proof claimed before one is recorded.
  */
 import { describe, test, expect } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   EXTENSION_ABSENT_MESSAGE,
   IDENTITY_ROOT_ACCOUNT,
@@ -21,6 +22,7 @@ import {
   evidenceIdentityHtml,
   formatCountdown,
   formatPolicyMonth,
+  identityStatusHtml,
   identityVerifyResultHtml,
   isRelaySocketFailure,
   pairingUriPrefix,
@@ -315,5 +317,86 @@ describe('browser extension route', () => {
     expect(extensionFailureMessage(new Error('boom'))).toContain(
       'app barcode route',
     );
+  });
+});
+
+describe('identity page is evidence only, no wallet connect', () => {
+  const readFirst = (candidates: string[]): string =>
+    readFileSync(
+      candidates
+        .map((candidate) => new URL(candidate, import.meta.url))
+        .find((url) => existsSync(url))!,
+      'utf8',
+    );
+  const page = readFirst([
+    '../src/frontend/pages/identity.html',
+    '../../src/frontend/pages/identity.html',
+  ]);
+  const app = readFirst([
+    '../src/frontend/app.ts',
+    '../../src/frontend/app.ts',
+  ]);
+
+  test('recorded root panel, what it proves and the honest limit are present', () => {
+    expect(page).toContain('<h1>Identity proof</h1>');
+    expect(page).toContain('<h2>Root credential and recorded proof</h2>');
+    expect(page).toContain('id="identityStatus"');
+    expect(page).toContain('<h2>What this proves</h2>');
+    expect(page).toContain('<h2>What this does not prove</h2>');
+    expect(page).toContain('without real world document verification');
+    const html = identityStatusHtml(parseIdentityStatus(statusData(RECORD)));
+    expect(html).toContain('PROOF RECORDED');
+    expect(html).not.toContain('Run the proof again');
+  });
+
+  test('no connect controls, barcode, QR, log or wallet instructions', () => {
+    for (const gone of [
+      'Run the proof',
+      'Connect with browser extension',
+      'Connect with wallet app barcode',
+      'Request identity proof',
+      'identityExtensionBtn',
+      'identityConnectBtn',
+      'identityProveBtn',
+      'identityCancelBtn',
+      'identityOpenWallet',
+      'identityCopyUriBtn',
+      'identityQrCanvas',
+      'identityLog',
+      'Connection log',
+      'QR code',
+      'barcode',
+      'WalletConnect',
+      'walletconnect',
+      'Open the wallet app',
+      'Copy pairing link',
+    ]) {
+      expect(page).not.toContain(gone);
+    }
+    expect(page).not.toContain('<button');
+    expect(page).not.toContain('<script');
+  });
+
+  test('initIdentity only fetches and renders the recorded status', () => {
+    const start = app.indexOf('function initIdentity()');
+    const end = app.indexOf('// Saved live chain', start);
+    const init = app.slice(start, end);
+    expect(init).toContain("el<HTMLElement>('identityStatus')");
+    expect(init).toContain('fetchIdentityStatus()');
+    expect(init).toContain('identityStatusHtml(result.parsed, result.error)');
+    for (const gone of [
+      'identityExtensionBtn',
+      'identityConnectBtn',
+      'identityProveBtn',
+      'identityLog',
+      'identityQrCanvas',
+      'WalletConnect',
+      'browserExtensionProvider',
+      'IDENTITY_CHALLENGE_URL',
+      'IDENTITY_VERIFY_URL',
+    ]) {
+      expect(init).not.toContain(gone);
+      if (gone !== 'WalletConnect') expect(app).not.toContain(gone);
+    }
   });
 });

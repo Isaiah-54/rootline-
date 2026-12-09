@@ -3,42 +3,6 @@
   <p class="lede">A ZK attribute proof against a testnet identity, bound to the human root account that owns the ROOTLINE agents. The recorded proof is below for everyone to read.</p>
 
   <div class="panel">
-    <h2>Run the proof</h2>
-    <p><strong>Root holder only.</strong> This proof belongs to the ROOTLINE root credential. If you ran the live demo with your own account, you do not need this page, nothing is wrong with your account, and your agents stay yours. Read the recorded root proof below instead. Only the root holder connects here, one of two ways, then requests the proof. Your seed stays in your wallet. Never share it with anyone, including this page.</p>
-    <div class="stack">
-      <button class="btn-primary" id="identityExtensionBtn" type="button">Connect with browser extension</button>
-      <button class="btn-primary" id="identityConnectBtn" type="button">Connect with wallet app barcode</button>
-      <button class="btn-quiet" id="identityCancelBtn" type="button" hidden>Cancel this attempt</button>
-      <a class="btn btn-quiet" id="identityOpenWallet" href="#" hidden>Open the wallet app</a>
-      <a class="btn btn-quiet" id="identityOpenWalletAlt" href="#" hidden>Open the wallet app with the backup link</a>
-      <button class="btn-quiet" id="identityCopyUriBtn" type="button" hidden>Copy pairing link</button>
-      <button class="btn-primary" id="identityProveBtn" type="button" disabled>Request identity proof</button>
-    </div>
-    <p class="small" id="identityExtensionStatus">Checking this browser for the Concordium Wallet for Web extension.</p>
-    <p class="small" id="identityWalletStatus">Wallet not connected yet.</p>
-    <p class="small" id="identityCountdown" hidden></p>
-    <div class="identity-qr" id="identityQrWrap" hidden>
-      <canvas id="identityQrCanvas" width="640" height="640" role="img" aria-label="QR code for the wallet pairing link"></canvas>
-      <p class="small">Best route with two phones: keep this page open on this phone. On the other phone open Concordium Wallet for Testnet, choose scan, and point it at this QR code. Approve the connection there and watch this page. On one phone, tap Open the wallet app above instead.</p>
-    </div>
-    <div class="banner warn" id="identityWalletHint" hidden>
-      <strong>The wallet app has not opened yet.</strong>
-      <p>Tap Open the wallet app once more, or use the backup link button. If Concordium Wallet for Testnet still does not open on this phone, keep this page open here and scan the QR code with the wallet on a second phone. Approve the connection there, then watch this page before the approval window ends.</p>
-    </div>
-    <div id="identityResult"></div>
-    <ol>
-      <li>Desktop route: tap Connect with browser extension. Concordium Wallet for Web asks you to choose an account. Choose the human root account and approve. The extension must be set to testnet and hold that account with its identity recovered from identity provider 3.</li>
-      <li>Phone route: tap Connect with wallet app barcode. A QR code appears. Scan it with Concordium Wallet for Testnet on a second phone, or tap the link to open the wallet app on this same phone. Approve the connection there, then come back to this page.</li>
-      <li>Tap Request identity proof. The wallet asks you to approve revealing the first name attribute. Approve it there, then come back to this page.</li>
-      <li>This page sends the presentation to the backend, which verifies it and records the proof metadata shown below.</li>
-    </ol>
-    <p>App pairing travels over the WalletConnect relay. Switch Cloudflare WARP on in the 1.1.1.1 app before you tap Connect with wallet app barcode. On some carriers the relay only connects with WARP on. This page tries the relay at relay.walletconnect.com first, then relay.walletconnect.org, and the connection log below names which host it tried and what happened. The browser extension route needs no relay and no barcode.</p>
-    <h3>Connection log</h3>
-    <p class="small">Every step of the wallet connection is written here with the time it happened, including the route used, the relay host tried on the app route, and the exact error if a step fails. No seed, no private key and no full pairing link is ever written here. Screenshot this panel if a step gets stuck.</p>
-    <div class="identity-log"><ol id="identityLog"></ol></div>
-  </div>
-
-  <div class="panel">
     <h2>Root credential and recorded proof</h2>
     <div id="identityStatus"><p>Reading the root credential live.</p></div>
   </div>
@@ -46,12 +10,10 @@
   <div class="panel">
     <h2>What this proves</h2>
     <p>The human root account <code>2wp16xFFyewikpMNy33EdoJfsStRnChKzUCYjnbRKJXRARcyD8</code> holds an identity credential on Concordium testnet. It was issued by Digital Trust Solutions TestNet, identity provider 3, and it is valid to December 2031. The status panel above reads that credential live from the chain when this page loads.</p>
-    <p>When the root holder approves the proof in the wallet, the wallet produces a zero knowledge presentation that reveals the first name attribute and nothing else. The ROOTLINE backend checks the presentation against a fresh challenge, single use while the record store is available, verifies the cryptography against testnet, and binds the proven credential to the first credential of the root account read live. A passing proof shows the holder controls the root credential.</p>
+    <p>The recorded proof was produced when the root holder approved revealing the first name attribute and nothing else. The ROOTLINE backend checked the presentation against a fresh challenge, single use while the record store is available, verified the cryptography against testnet, and bound the proven credential to the first credential of the root account read live. A passing proof shows the holder controls the root credential.</p>
   </div>
 
   <div class="panel">
     <h2>What this does not prove</h2>
     <p>Testnet identities are issued without verification. This credential was issued without real world document verification, so the proof does not prove a real world identity and ROOTLINE never claims it does. The same flow on mainnet, where identity providers verify documents before issuing, is the production path. Only the revealed first name and proof metadata are recorded. No document number and no national id is ever requested or stored.</p>
   </div>
-
-  <script src="https://unpkg.com/@walletconnect/sign-client@2.21.0/dist/index.umd.js"></script>

@@ -58,10 +58,28 @@ describe('owner panels stay away from anyone users', () => {
     expect(html).not.toContain('approve the 10 steps');
   });
 
-  test('identity page explains itself to anyone accounts', () => {
-    expect(identity).toContain('Root holder only.');
-    expect(identity).toContain('nothing is wrong with your account');
-    expect(identity).toContain('your agents stay yours');
-    expect(identity).toContain('recorded root proof below');
+  test('identity page is recorded root proof evidence only, no connect controls', () => {
+    expect(identity).toContain('<h2>Root credential and recorded proof</h2>');
+    expect(identity).toContain('id="identityStatus"');
+    expect(identity).toContain('<h2>What this proves</h2>');
+    expect(identity).toContain('<h2>What this does not prove</h2>');
+    expect(identity).toContain('without real world document verification');
+    for (const gone of [
+      'Connect with browser extension',
+      'Connect with wallet app barcode',
+      'Request identity proof',
+      'identityExtensionBtn',
+      'identityConnectBtn',
+      'identityProveBtn',
+      'identityQrCanvas',
+      'identityLog',
+      'Connection log',
+      'WalletConnect',
+      'barcode',
+    ]) {
+      expect(identity).not.toContain(gone);
+    }
+    expect(identity).not.toContain('<button');
+    expect(identity).not.toContain('<script');
   });
 });
