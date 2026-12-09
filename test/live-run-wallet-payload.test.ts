@@ -21,9 +21,9 @@ import { describe, test, expect } from 'vitest';
 import {
   ContractName,
   EntrypointName,
-  serializeTypeValue,
   serializeUpdateContractParameters,
 } from '@concordium/web-sdk';
+import { serializeTypeValue } from '@concordium/common-sdk';
 import { readFileSync } from 'node:fs';
 
 import { existsSync } from 'node:fs';
@@ -111,9 +111,13 @@ describe('live run wallet payload shapes', () => {
       'CIS-8004.setMetadata',
     ]);
     const ser = (entry: string, json: unknown) =>
-      Buffer.from(
-        serializeTypeValue(json, Buffer.from(schemas[entry], 'base64'), undefined, true).buffer,
-      ).toString('hex');
+      (
+        serializeTypeValue as unknown as (
+          value: unknown,
+          rawSchema: Buffer,
+          verbose: boolean,
+        ) => Buffer
+      )(json, Buffer.from(schemas[entry], 'base64'), true).toString('hex');
     expect(
       ser('CIS-8004.register', {
         agent_uri: { None: [] },
