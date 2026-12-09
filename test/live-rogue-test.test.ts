@@ -5,6 +5,7 @@
  * Throwaway keys only; nothing here touches the real chain, real keys,
  * or Isaiah's saved state.
  */
+import { existsSync, readFileSync } from 'node:fs';
 import nacl from 'tweetnacl';
 import { describe, expect, test } from 'vitest';
 import { issuePassport } from '../src/passport/issue.js';
@@ -237,5 +238,30 @@ describe('liveFactsFor with the real engine', () => {
       passports[1]!.passportId,
       passports[0]!.passportId,
     ]);
+  });
+});
+
+describe('Rogue Test step 6 mode guard (public stall regression)', () => {
+  // Public mode holds no human key, like live mode. Step 6 must take
+  // the blast radius preview branch for every non-mock mode; falling
+  // into the mock signing path threw on the null key and stalled the
+  // test after step 5 with the run button left disabled (9 Dec 2026).
+  // Resolve from the repo root so the compiled dist copy of this test
+  // reads the same source file as the source copy.
+  const appPath = existsSync('src/frontend/app.ts')
+    ? 'src/frontend/app.ts'
+    : new URL('../src/frontend/app.ts', import.meta.url);
+  const app = readFileSync(appPath, 'utf8');
+
+  test('step 6 previews for live and public, signs only in mock', () => {
+    expect(app).toContain("if (chain.mode !== 'mock') {");
+    expect(app).not.toContain("if (chain.mode === 'live') {\n    const previewOk");
+    expect(app).toContain('chain.humanSecretKey === null');
+    expect(app).not.toContain('chain.humanSecretKey!');
+  });
+
+  test('a run error shows a banner and re-enables the button', () => {
+    expect(app).toContain('The test stopped with an error.');
+    expect(app).toContain('runBtn.disabled = false;\n  }\n}');
   });
 });

@@ -1943,7 +1943,26 @@ function publicRogueChain(saved: SavedLiveChain): RogueChain {
   };
 }
 
+/**
+ * Run the Rogue Test, and never stall silently: any unexpected error
+ * shows an error banner under the steps already shown and the run
+ * button is always re-enabled, so a failure can be seen and retried
+ * instead of leaving a disabled button and no explanation.
+ */
 async function runRogueTest(): Promise<void> {
+  const runBtn = el<HTMLButtonElement>('demoRunBtn');
+  try {
+    await runRogueTestInner();
+  } catch (error) {
+    const box = el<HTMLElement>('demoSteps');
+    const message = error instanceof Error ? error.message : String(error);
+    box.innerHTML += `<div class="banner err"><strong>The test stopped with an error.</strong> ${esc(message)} Press Run to try again.</div>`;
+  } finally {
+    runBtn.disabled = false;
+  }
+}
+
+async function runRogueTestInner(): Promise<void> {
   const box = el<HTMLElement>('demoSteps');
   const runBtn = el<HTMLButtonElement>('demoRunBtn');
   runBtn.disabled = true;
@@ -2112,14 +2131,17 @@ async function runRogueTest(): Promise<void> {
   // revocation authorisation, the verifier checks the signature, the
   // nonce and the expiry, and only then anchors the record. The mock
   // registry client is the only shortcut: it anchors in memory instead
-  // of on chain. In live mode the revocation itself is NOT run: signing
-  // a revocation authorisation needs the human key, which this page
-  // does not hold, so live step 6 is the blast radius preview only.
+  // of on chain. In live and public mode the revocation itself is NOT
+  // run: signing a revocation authorisation needs the human key, which
+  // this page does not hold for the real chain, so step 6 is the blast
+  // radius preview only. Public mode must take this branch too: its
+  // humanSecretKey is null, and falling into the mock signing path
+  // throws and stalls the test after step 5.
   const blast = simulateRevocation(chain.all, chain.root.fingerprint);
   const blastLines = blast.map(
     (entry) => `Agent ${entry.agentTokenId} at depth ${entry.depth} would lose authority: ${entry.reason}`,
   );
-  if (chain.mode === 'live') {
+  if (chain.mode !== 'mock') {
     const previewOk =
       blast.some((e) => e.agentTokenId === tokenIdHex(1704)) &&
       blast.some((e) => e.agentTokenId === tokenIdHex(1705));
@@ -2128,9 +2150,9 @@ async function runRogueTest(): Promise<void> {
       lines: [
         'Blast radius preview, before revoking anything:',
         ...blastLines,
-        'The revocation itself is not run against the live chain here: signing a revocation authorisation needs the human key, which this page does not hold. The mock run demonstrates the full revocation path, including the signed authorisation and the anchored record.',
+        'The revocation itself is not run against the real chain here: signing a revocation authorisation needs the human key, which this page does not hold. The mock run demonstrates the full revocation path, including the signed authorisation and the anchored record.',
       ],
-      expected: 'Blast radius preview: research and price comparison lose authority. Revocation not anchored in live mode.',
+      expected: 'Blast radius preview: research and price comparison lose authority. Revocation not anchored in this mode.',
       actual: previewOk
         ? 'Preview lists research and price comparison as losing authority.'
         : `Preview: ${blastLines.join(' ') || 'no descendants listed'}.`,
@@ -2140,6 +2162,9 @@ async function runRogueTest(): Promise<void> {
       source: chain.source,
     });
   } else {
+    if (chain.humanSecretKey === null) {
+      throw new Error('Step 6 cannot sign the revocation: this run does not hold the human key.');
+    }
     const revokeReason = 'Rogue subagent test revocation';
     const revokeNonce = Buffer.from(nacl.randomBytes(16)).toString('hex');
     const revokeExpiry = new Date(Date.now() + 300 * 1000).toISOString();
@@ -2150,7 +2175,7 @@ async function runRogueTest(): Promise<void> {
         nonce: revokeNonce,
         expiry: revokeExpiry,
       },
-      chain.humanSecretKey!,
+      chain.humanSecretKey,
     );
     const revokeResult = await revokeDelegationCore(
       {
