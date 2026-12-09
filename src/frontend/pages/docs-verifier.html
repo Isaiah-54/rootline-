@@ -1,0 +1,49 @@
+<h1>Verifier API</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html" aria-current="page">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="verifier">
+    <h2>Verifier API</h2>
+    <p>Health check:</p>
+    <pre>curl https://rootline-fawn.vercel.app/api/verify-authority</pre>
+    <p>Copy and paste example with the published demo passports. The price agent reading
+    data is allowed. The same agent buying is denied with ACTION_NOT_PERMITTED.</p>
+    <pre>const pub = await (await fetch(
+  'https://isaiah-54.github.io/rootline-/app/live-passports.json'
+)).json();
+
+const flatten = (entry) =&gt; ({
+  ...entry.body,
+  passportId: entry.passportId,
+  fingerprint: entry.fingerprint,
+  signature: entry.signature,
+});
+const byRole = Object.fromEntries(pub.agents.map((a) =&gt; [a.role, flatten(a)]));
+const price = byRole['price comparison'];
+const chain = [price, byRole.research, byRole.procurement];
+
+async function check(action) {
+  const res = await fetch('https://rootline-fawn.vercel.app/api/verify-authority', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ agent: price.agent, action, passports: chain }),
+  });
+  return res.json();
+}
+
+console.log(await check('READ_DATA'));
+console.log(await check('MAKE_PURCHASE'));</pre>
+    <p>Your own agents send their passport chain with each request. The verifier
+    recomputes fingerprints and signatures and reads registry status, badge validity,
+    anchors and revocations live from Concordium testnet. A tampered passport, a revoked
+    ancestor, an expired chain or a child claiming more than its parent all deny.</p>
+  </div>

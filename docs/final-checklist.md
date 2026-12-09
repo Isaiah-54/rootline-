@@ -20,7 +20,7 @@ Open: https://rootline-fawn.vercel.app/app/ (or https://isaiah-54.github.io/root
 
 1. Headline reads "Your agent cannot spend more than you allowed".
 2. Lede starts "A human owns a registered agent on Concordium." and ends with the merchant sentence: "Any merchant or service sends an agent and an action to the public verifier, and the verifier answers allow or deny with the reason."
-3. "Start here" sits near the top, with four steps in order: Evidence page, Live Flow page, Rogue Subagent Test, Contract wallet section. Each step is a link and each link opens.
+3. "Judge path" sits near the top, with four steps in order: Evidence page, Live Flow page, Rogue Subagent Test, Contract wallet section. Each step is a link and each link opens.
 4. Spending guard panel shows real per agent remaining, and shows unknown, never 0, when the ledger cannot be read.
 5. Contract wallet panel shows contract 13266, 0, balance 4 CCD, test agent token 1825 with budget 10 CCD, spent 10 CCD, 0 CCD left, revoked.
 

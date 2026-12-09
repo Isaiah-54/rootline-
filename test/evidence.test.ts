@@ -899,10 +899,10 @@ describe('evidence page partials', () => {
     expect(partial).toContain('Judges evidence');
   });
 
-  test('dashboard partial has the start here path and the merchant line in the lede', () => {
+  test('dashboard partial has the judge path and the merchant line in the lede', () => {
     const partial = readFileSync(join(ROOT, 'src/frontend/pages/dashboard.html'), 'utf8');
     const flat = partial.replace(/\s+/g, ' ');
-    expect(partial).toContain('Start here');
+    expect(partial).toContain('Judge path');
     expect(partial).toContain('href="./flow.html"');
     expect(partial).toContain('href="./rogue-test.html"');
     expect(partial).toContain('href="./index.html#contract-wallet"');

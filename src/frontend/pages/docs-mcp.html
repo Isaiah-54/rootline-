@@ -1,0 +1,28 @@
+<h1>MCP tools</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html" aria-current="page">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="mcp">
+    <h2>MCP tools</h2>
+    <p>The verifier also runs as a local MCP server over stdio. There is no hosted MCP
+    endpoint today. Services that cannot run a local server use the public REST verifier.</p>
+    <pre>npm ci
+npm run build
+npm run verifier</pre>
+    <ul>
+      <li><code>verify_authority</code> checks an agent, action and passport chain.</li>
+      <li><code>trace_authority</code> walks the chain and shows what narrowed at each hop.</li>
+      <li><code>check_attenuation</code> checks a child passport against its parent.</li>
+      <li><code>revoke_delegation</code> prepares revocation for a delegation.</li>
+      <li><code>simulate_revocation</code> shows which descendants a revocation would cut.</li>
+    </ul>
+  </div>

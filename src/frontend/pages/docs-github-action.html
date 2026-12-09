@@ -1,0 +1,26 @@
+<h1>GitHub Action</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html" aria-current="page">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="action">
+    <h2>GitHub Action</h2>
+    <p>Check agent authority in CI before a deploy or a payment. The step passes on ALLOW
+    and fails on DENY.</p>
+    <pre>- name: Verify authority with ROOTLINE
+  uses: Isaiah-54/rootline-@v1
+  with:
+    agent: 1705
+    action: READ_DATA
+    passports-file: chain.json</pre>
+    <p>Full guide:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/github-action.md">GitHub Action guide</a></p>
+  </div>

@@ -13,7 +13,7 @@ ROOTLINE combines human rooted authority verification with on chain financial en
 - Live demo: https://rootline-fawn.vercel.app/app/
 - GitHub Pages: https://isaiah-54.github.io/rootline-/app/
 - Documentation on the website: https://rootline-fawn.vercel.app/app/docs.html
-- Start here onboarding: https://rootline-fawn.vercel.app/app/onboarding.html and [docs/onboarding.md](docs/onboarding.md)
+- Onboarding guide on GitHub: [docs/onboarding.md](docs/onboarding.md)
 - Judges evidence page, every registry entry, badge check, anchor and payment verified live with no wallet and no saved chain: https://isaiah-54.github.io/rootline-/app/evidence.html
 - Demo video (2:37, 1280x720): https://youtu.be/EbC52RK4CnA?si=D_4UaPUX4tXbuJEf
 - Tester script, a no wallet check of the live endpoints: [docs/tester.md](docs/tester.md). An outside tester ran it on 9 December 2026: 19 passed, 0 failed.
@@ -52,7 +52,7 @@ Testnet only. Hackathon: Concordium Trusted Agents, Encode Club. Submissions clo
 | GitHub Action | Released v1.0.0 | Any repo can check an agent authority in CI before a deploy or a payment. Released 6 Dec 2026, usable as `Isaiah-54/rootline-@v1`; Marketplace listing pending GitHub two factor authentication. Defined in `action.yml`, runner in `scripts/verify-authority-action.mjs`, usage in [docs/github-action.md](docs/github-action.md) |
 | Endpoint protection | LIVE | Anchor endpoint requires a signed issuer authorisation and refuses replays and already anchored fingerprints, with a daily facilitator spend cap and a kill switch. Merchant pay has idempotency and spend caps with its own kill switch. See Endpoint protection below |
 | Identity proof | LIVE, proof recorded 7 Dec 2026 | ZK attribute proof against a testnet identity, first name revealed only, provider 3 credential valid to December 2031. See Identity proof below |
-| Frontend pages | LIVE, MOCK labelled only when live does not verify | Dashboard, Authority Graph, Delegation, Verification, x402, Rogue Subagent Test, Attack Lab, Merchant Playground, Judges evidence, Live flow, Identity, Start here and Docs. Pages that run the engine use the live chain, the saved live run or the public passports published on this site, labelled LIVE, and fall back to the labelled mock demo chain only when neither verifies. A saved chain that does not verify fails closed |
+| Frontend pages | LIVE, MOCK labelled only when live does not verify | Dashboard, Authority Graph, Delegation, Verification, x402, Rogue Subagent Test, Attack Lab, Merchant Playground, Judges evidence, Live flow, Identity and Docs. Pages that run the engine use the live chain, the saved live run or the public passports published on this site, labelled LIVE, and fall back to the labelled mock demo chain only when neither verifies. A saved chain that does not verify fails closed |
 
 RegisterData anchors: procurement token 1703 `e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67`, fee 5.222906 CCD; research token 1704 `f9dbcfb98b434985b008e3151c1b53a7e4f0fda23424713d35feaccccce107a6`, fee 5.1639 CCD; price comparison token 1705 `d8798cdeb1e39bea4c8dc137e7f6f75b9fd9e32dfe3246d7a2d1a98f75f426de`, fee 5.1639 CCD; child Research token 1754 `54d42acac0466159f373bfdd5c7c0b9290054dc9265ee0049b6eb0ea92679b17`, fee 5.218732 CCD. Headline link: https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e89473bac9a670875e9ffe94ed386d26fba76d77e7633061043c2c38f64a9e67
 

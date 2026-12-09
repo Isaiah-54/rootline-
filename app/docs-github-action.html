@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>GitHub Action · ROOTLINE Docs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="docs">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="../index.html">Live demo</a>
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html">Evidence</a>
+        <a href="./flow.html">Live flow</a>
+        <a href="./identity.html">Identity</a>
+        <a href="./docs.html" aria-current="page">Docs</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<h1>GitHub Action</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html" aria-current="page">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="action">
+    <h2>GitHub Action</h2>
+    <p>Check agent authority in CI before a deploy or a payment. The step passes on ALLOW
+    and fails on DENY.</p>
+    <pre>- name: Verify authority with ROOTLINE
+  uses: Isaiah-54/rootline-@v1
+  with:
+    agent: 1705
+    action: READ_DATA
+    passports-file: chain.json</pre>
+    <p>Full guide:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/github-action.md">GitHub Action guide</a></p>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The identity page shows the recorded ZK attribute proof against the root testnet identity credential, issued without real world document verification. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js?v=9cf28ee6aafb"></script>
+  </body>
+</html>
+

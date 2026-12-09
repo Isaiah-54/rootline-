@@ -437,3 +437,7 @@
       font-weight: 600;
       letter-spacing: 4px;
     }
+
+      .docs-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+      .docs-nav a { border: 1px solid var(--line, #ccc); border-radius: 999px; padding: 7px 12px; text-decoration: none; }
+      .docs-nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; }

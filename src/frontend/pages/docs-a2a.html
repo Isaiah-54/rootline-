@@ -1,0 +1,30 @@
+<h1>A2A for agent platforms</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html" aria-current="page">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="a2a">
+    <h2>A2A for agent platforms</h2>
+    <p>Agents discover ROOTLINE through Agent Cards and send tasks to the A2A endpoint.
+    ROOTLINE verifies authority before accepting the task. ALLOW completes with a decision
+    artifact. DENY rejects with the reason code and no payment.</p>
+    <ul>
+      <li>Service card:
+      <a href="https://rootline-fawn.vercel.app/.well-known/agent-card.json">/.well-known/agent-card.json</a></li>
+      <li>Task endpoint: POST https://rootline-fawn.vercel.app/a2a with JSON RPC
+      SendMessage and a data part carrying agent, action and passports.</li>
+      <li>Cards for agents 1703, 1704, 1705 and 1754 list permitted skills, the badge
+      address and the passport fingerprint.</li>
+    </ul>
+    <p>Tasks are synchronous today. There is no streaming and no push notification yet.</p>
+    <p>Full guide:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/a2a.md">A2A guide on GitHub</a></p>
+  </div>

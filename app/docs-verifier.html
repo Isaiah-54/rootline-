@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Verifier API · ROOTLINE Docs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="docs">
+    <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html">ROOTLINE</a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+      <nav id="siteNav" aria-label="Sections">
+        <a href="../index.html">Live demo</a>
+        <a href="./index.html">Dashboard</a>
+        <a href="./graph.html">Authority graph</a>
+        <a href="./delegation.html">Delegation</a>
+        <a href="./verification.html">Verification</a>
+        <a href="./x402.html">x402</a>
+        <a href="./rogue-test.html">Rogue test</a>
+        <a href="./attack-lab.html">Attack Lab</a>
+        <a href="./merchants.html">Merchants</a>
+        <a href="./evidence.html">Evidence</a>
+        <a href="./flow.html">Live flow</a>
+        <a href="./identity.html">Identity</a>
+        <a href="./docs.html" aria-current="page">Docs</a>
+      </nav>
+    </div>
+  </header>
+    <main>
+<h1>Verifier API</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html" aria-current="page">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="verifier">
+    <h2>Verifier API</h2>
+    <p>Health check:</p>
+    <pre>curl https://rootline-fawn.vercel.app/api/verify-authority</pre>
+    <p>Copy and paste example with the published demo passports. The price agent reading
+    data is allowed. The same agent buying is denied with ACTION_NOT_PERMITTED.</p>
+    <pre>const pub = await (await fetch(
+  'https://isaiah-54.github.io/rootline-/app/live-passports.json'
+)).json();
+
+const flatten = (entry) =&gt; ({
+  ...entry.body,
+  passportId: entry.passportId,
+  fingerprint: entry.fingerprint,
+  signature: entry.signature,
+});
+const byRole = Object.fromEntries(pub.agents.map((a) =&gt; [a.role, flatten(a)]));
+const price = byRole['price comparison'];
+const chain = [price, byRole.research, byRole.procurement];
+
+async function check(action) {
+  const res = await fetch('https://rootline-fawn.vercel.app/api/verify-authority', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ agent: price.agent, action, passports: chain }),
+  });
+  return res.json();
+}
+
+console.log(await check('READ_DATA'));
+console.log(await check('MAKE_PURCHASE'));</pre>
+    <p>Your own agents send their passport chain with each request. The verifier
+    recomputes fingerprints and signatures and reads registry status, badge validity,
+    anchors and revocations live from Concordium testnet. A tampered passport, a revoked
+    ancestor, an expired chain or a child claiming more than its parent all deny.</p>
+  </div>
+    </main>
+    <footer class="site-footer">
+    <div class="footer-inner">
+      <p><strong>ROOTLINE</strong> is a hackathon entry for the Concordium Trusted Agents track. Testnet only.</p>
+      <p>Live on testnet: the four agents are registered, all four passport fingerprints are linked as on chain metadata and anchored with RegisterData, the root passport is signed, all four Agent Cards are set on chain and the badge check returns badge valid true for all four, and the x402 payment of 1 test CCD settled on chain. The Live flow page walks the whole flow in order with every step read live. The authority graph, verification, Rogue Subagent Test, Merchant Playground and Attack Lab run against the live chain: the saved live run in this browser, or the public passports published on this site with each fingerprint verified against the chain just now. The identity page shows the recorded ZK attribute proof against the root testnet identity credential, issued without real world document verification. The delegation page reads the same live chain, but issuing a real child needs the parent agent private key, which is never published, so new children are issued in the live run page.</p>
+      <p class="footer-links">
+        <a href="https://github.com/Isaiah-54/rootline-">GitHub repo</a>
+        <a href="../index.html">Live run page</a>
+        <a href="https://testnet.ccdscan.io/">CCDScan testnet</a>
+      </p>
+    </div>
+  </footer>
+
+    <script type="module" src="./bundle.js?v=9cf28ee6aafb"></script>
+  </body>
+</html>
+

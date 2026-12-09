@@ -1,0 +1,25 @@
+<h1>Tester script</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html" aria-current="page">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="tester">
+    <h2>Tester script</h2>
+    <p>Run the Rogue Test decisions, tamper checks, merchant denial, dataset payment gate,
+    A2A, Agent Cards and identity status from a phone or computer with Node. No seed, no
+    wallet and no payment by default. An outside tester ran it on 9 December 2026:
+    19 passed, 0 failed.</p>
+    <pre>pkg install nodejs curl
+curl -L -o tester.mjs https://raw.githubusercontent.com/Isaiah-54/rootline-/main/scripts/tester.mjs
+node tester.mjs</pre>
+    <p>Full guide:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/tester.md">tester script guide</a></p>
+  </div>

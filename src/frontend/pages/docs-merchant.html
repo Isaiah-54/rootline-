@@ -1,0 +1,42 @@
+<h1>Merchant integration</h1>
+      <p class="lede">ROOTLINE documentation.</p>
+<nav class="docs-nav" aria-label="Documentation">
+      <a href="./docs.html">Overview</a>
+      <a href="./docs-verifier.html">Verifier API</a>
+      <a href="./docs-merchant.html" aria-current="page">Merchant integration</a>
+      <a href="./docs-a2a.html">A2A</a>
+      <a href="./docs-mcp.html">MCP tools</a>
+      <a href="./docs-github-action.html">GitHub Action</a>
+      <a href="./docs-tester.html">Tester script</a>
+      <a href="./docs-identity.html">Identity proof</a>
+      <a href="./docs-x402.html">x402 and contract evidence</a>
+    </nav>
+<div class="panel" id="merchant">
+    <h2>Merchant integration</h2>
+    <p>The merchant pattern is one call before money moves or a resource is served.
+    The client lives in the repository at src/client/authorize.ts, with a worked example
+    in examples/authorize-merchant. A published SDK package is on the roadmap, so today
+    you copy the client or call the verifier endpoint directly.</p>
+    <pre>import { authorize } from './authorize.js';
+
+const result = await authorize({
+  agent: body.agent,
+  action: body.action,
+  amountCcd: body.amountCcd,
+  passports: body.passports,
+});
+
+if (result.decision !== 'ALLOW') {
+  return res.status(403).json({
+    error: result.reason,
+    explanation: result.explanation,
+  });
+}
+
+return res.json(protectedDataset);</pre>
+    <p>Pass amountCcd when the action spends. The verifier enforces the spend limit from
+    the passport constraints and denies over limit amounts. Branch caps also bind every
+    ancestor limit across the whole branch for ROOTLINE routed flows.</p>
+    <p>Full guide:
+    <a href="https://github.com/Isaiah-54/rootline-/blob/main/docs/merchant-integration.md">merchant integration on GitHub</a></p>
+  </div>

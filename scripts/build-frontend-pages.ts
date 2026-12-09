@@ -42,8 +42,16 @@ const PAGES: PageDef[] = [
   { file: 'evidence.html', page: 'evidence', title: 'Judges evidence · ROOTLINE', partial: 'evidence.html' },
   { file: 'flow.html', page: 'flow', title: 'Live flow · ROOTLINE', partial: 'flow.html' },
   { file: 'identity.html', page: 'identity', title: 'Identity proof · ROOTLINE', partial: 'identity.html' },
-  { file: 'onboarding.html', page: 'onboarding', title: 'Start with ROOTLINE', partial: 'onboarding.html' },
+  { file: 'onboarding.html', page: 'docs', title: 'Documentation · ROOTLINE', partial: 'onboarding.html' },
   { file: 'docs.html', page: 'docs', title: 'Documentation · ROOTLINE', partial: 'docs.html' },
+  { file: 'docs-verifier.html', page: 'docs', title: 'Verifier API · ROOTLINE Docs', partial: 'docs-verifier.html' },
+  { file: 'docs-merchant.html', page: 'docs', title: 'Merchant integration · ROOTLINE Docs', partial: 'docs-merchant.html' },
+  { file: 'docs-a2a.html', page: 'docs', title: 'A2A · ROOTLINE Docs', partial: 'docs-a2a.html' },
+  { file: 'docs-mcp.html', page: 'docs', title: 'MCP tools · ROOTLINE Docs', partial: 'docs-mcp.html' },
+  { file: 'docs-github-action.html', page: 'docs', title: 'GitHub Action · ROOTLINE Docs', partial: 'docs-github-action.html' },
+  { file: 'docs-tester.html', page: 'docs', title: 'Tester script · ROOTLINE Docs', partial: 'docs-tester.html' },
+  { file: 'docs-identity.html', page: 'docs', title: 'Identity proof · ROOTLINE Docs', partial: 'docs-identity.html' },
+  { file: 'docs-x402.html', page: 'docs', title: 'x402 and contract evidence · ROOTLINE Docs', partial: 'docs-x402.html' },
 ];
 
 const NAV: { href: string; label: string; page: string }[] = [
@@ -59,7 +67,6 @@ const NAV: { href: string; label: string; page: string }[] = [
   { href: './evidence.html', label: 'Evidence', page: 'evidence' },
   { href: './flow.html', label: 'Live flow', page: 'flow' },
   { href: './identity.html', label: 'Identity', page: 'identity' },
-  { href: './onboarding.html', label: 'Start here', page: 'onboarding' },
   { href: './docs.html', label: 'Docs', page: 'docs' },
 ];
 
