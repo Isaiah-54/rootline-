@@ -21,6 +21,7 @@ import { describe, test, expect } from 'vitest';
 import {
   ContractName,
   EntrypointName,
+  serializeTypeValue,
   serializeUpdateContractParameters,
 } from '@concordium/web-sdk';
 import { readFileSync } from 'node:fs';
@@ -41,8 +42,9 @@ describe('live run wallet payload shapes', () => {
 
   test('browser wallet parameters go after the payload with the module schema', () => {
     expect(html).toContain(
-      'bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, CIS8004_MODULE_SCHEMA_BASE64)',
+      "bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, { type: 'parameter', value: bwSchema })",
     );
+    expect(html).toContain('var BW_PARAMETER_SCHEMAS = {');
     expect(html).toContain('bwParametersFromMessage(payloadObj.receiveName, payloadObj.message)');
     // The payload itself must not carry the message field the extension ignores.
     const start = html.indexOf('var bwPayload = {');
@@ -90,6 +92,54 @@ describe('live run wallet payload shapes', () => {
     ).toBe(
       '08a706000000000000013b00000068747470733a2f2f6973616961682d35342e6769746875622e696f2f726f6f746c696e652d2f6167656e742d63617264732f313730332e6a736f6e011e048b7376c86ac3b2cfa40e8cde64fd3ecc36b1bb73fc6dc058b9e8cc09b37a',
     );
+  });
+
+  test('parameter schemas use primitive token_id and serialise to identical bytes', () => {
+    // Fourth failure: registration worked through the extension, but the
+    // first setMetadata (first parameter carrying a token_id) failed in
+    // the wallet before submission. The module schema describes token_id
+    // with the TokenId schema type; the page now sends per entrypoint
+    // parameter schemas describing token_id as a list of bytes, which
+    // serialises to the identical wire bytes with primitive types only.
+    const schemas: Record<string, string> = {};
+    for (const m of html.matchAll(/'(CIS-8004\.[a-zA-Z]+)': '([A-Za-z0-9+/=]+)'/g)) {
+      schemas[m[1]] = m[2];
+    }
+    expect(Object.keys(schemas).sort()).toEqual([
+      'CIS-8004.register',
+      'CIS-8004.setAgentURI',
+      'CIS-8004.setMetadata',
+    ]);
+    const ser = (entry: string, json: unknown) =>
+      Buffer.from(
+        serializeTypeValue(json, Buffer.from(schemas[entry], 'base64'), undefined, true).buffer,
+      ).toString('hex');
+    expect(
+      ser('CIS-8004.register', {
+        agent_uri: { None: [] },
+        metadata_hash: { None: [] },
+        external_reference: { None: [] },
+        initial_metadata: [],
+      }),
+    ).toBe('00000000000000');
+    expect(
+      ser('CIS-8004.setMetadata', {
+        token_id: [0x1c, 8, 0, 0, 0, 0, 0, 0],
+        key: 'rootline-role',
+        value: [...Buffer.from('procurement')],
+      }),
+    ).toBe('081c080000000000000d000000726f6f746c696e652d726f6c650b00000070726f637572656d656e74');
+    expect(
+      ser('CIS-8004.setMetadata', {
+        token_id: [0x1c, 8, 0, 0, 0, 0, 0, 0],
+        key: 'rootline-passport-fingerprint',
+        value: [...Buffer.from('a'.repeat(64))],
+      }),
+    ).toBe(
+      '081c080000000000001d000000726f6f746c696e652d70617373706f72742d66696e6765727072696e74' +
+        '40000000' + '61'.repeat(64),
+    );
+    expect(html).toContain('return take(8);');
   });
 
   test('walletconnect request matches upstream connector shape', () => {

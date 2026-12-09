@@ -2450,6 +2450,23 @@
           'dAEBAAAACwgAAABDb250cmFjdAEBAAAADAIAAAB0bxUCAAAABwAAAEFjY291bnQBAQAAAAsIAAAAQ29udHJhY3QBAQAAAAw='
         ].join('');
 
+        // Per entrypoint parameter schemas (base64), extracted from the
+        // module schema above, with one change: token_id is described as
+        // a list of bytes instead of the TokenId schema type. Registration
+        // through the extension worked with the module schema, but the
+        // first setMetadata call (the first parameter carrying a token_id)
+        // failed in the wallet before anything was submitted, while the
+        // same JSON serialises fine with the current SDK. The list of
+        // bytes form serialises to the identical wire bytes (length byte
+        // plus eight token bytes) using only primitive schema types, so
+        // the wallet never has to parse the TokenId type or the version 3
+        // module schema. Sent as a parameter schema, not a module schema.
+        var BW_PARAMETER_SCHEMAS = {
+          'CIS-8004.register': 'FAAEAAAACQAAAGFnZW50X3VyaRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABYCDQAAAG1ldGFkYXRhX2hhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAATIAAAAAISAAAAZXh0ZXJuYWxfcmVmZXJlbmNlFQIAAAAEAAAATm9uZQIEAAAAU29tZQEBAAAAFAACAAAAEAAAAGNvbnRyYWN0X2FkZHJlc3MMBAAAAGtpbmQVAQAAAAQAAABDaXM4AQEAAAAUAAMAAAAJAAAAbmFtZXNwYWNlFgIIAAAAa2V5X3R5cGUWAgoAAABwdWJsaWNfa2V5EAICEAAAAGluaXRpYWxfbWV0YWRhdGEQAhQAAgAAAAMAAABrZXkWAgUAAAB2YWx1ZRACAg==',
+          'CIS-8004.setMetadata': 'FAADAAAACAAAAHRva2VuX2lkEAACAwAAAGtleRYCBQAAAHZhbHVlEAIC',
+          'CIS-8004.setAgentURI': 'FAADAAAACAAAAHRva2VuX2lkEAACCQAAAGFnZW50X3VyaRUCAAAABAAAAE5vbmUCBAAAAFNvbWUBAQAAABYCDQAAAG1ldGFkYXRhX2hhc2gVAgAAAAQAAABOb25lAgQAAABTb21lAQEAAAATIAAAAAI='
+        };
+
         function bwParametersFromMessage(receiveName, messageHex) {
           var bytes = [];
           for (var i = 0; i + 1 < messageHex.length; i += 2) {
@@ -2495,9 +2512,9 @@
           function tokenId() {
             var tag = take(1)[0];
             if (tag !== 0x08) throw new Error('the transaction parameter has a bad token id');
-            return take(8).map(function (b) {
-              return (b < 16 ? '0' : '') + b.toString(16);
-            }).join('');
+            // Byte array, not hex: the parameter schemas below describe
+            // token_id as a list of bytes (see BW_PARAMETER_SCHEMAS).
+            return take(8);
           }
           var result;
           if (receiveName === 'CIS-8004.register') {
@@ -2591,7 +2608,11 @@
                 receiveName: S.ReceiveName.fromString(payloadObj.receiveName),
                 maxContractExecutionEnergy: S.Energy.create(BigInt(payloadObj.maxContractExecutionEnergy))
               };
-              return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, CIS8004_MODULE_SCHEMA_BASE64);
+              var bwSchema = BW_PARAMETER_SCHEMAS[payloadObj.receiveName];
+              if (!bwSchema) {
+                throw new Error('the Browser Wallet path does not know the parameter schema for ' + payloadObj.receiveName);
+              }
+              return bwProvider.sendTransaction(bwAccount, BW_UPDATE_TYPE, bwPayload, bwParameters, { type: 'parameter', value: bwSchema });
             }).then(function (hash) {
               if (typeof hash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(hash)) {
                 throw new Error('the Browser Wallet returned an unexpected result for this transaction');
