@@ -2255,7 +2255,11 @@
           if ((err && err.code === 500) || /rejected|declined|user (reject|denied|cancel)/i.test(msg)) {
             return new Error('Declined in the wallet app — that step was not sent. Run the demo again when you are ready to approve it.');
           }
-          return err instanceof Error ? err : new Error(msg);
+          // Never dump a whole passport JSON into the banner: wallet
+          // errors can quote the full message back at us.
+          var short = msg.replace(/'[^']{80,}'/g, "'…'");
+          if (short.length > 300) short = short.slice(0, 300) + '…';
+          return short === msg && err instanceof Error ? err : new Error(short);
         }
 
         // There are no RegisterData anchor steps in this run at all: the
@@ -2615,7 +2619,10 @@
             if (!bwProvider || !bwAccount) {
               return Promise.reject(new Error('the Browser Wallet is not connected. Connect it first.'));
             }
-            return bwProvider.signMessage(message).then(function (result) {
+            // Browser Wallet API: signMessage(accountAddress, message).
+            // Passing only the message made the extension parse the
+            // passport JSON as an account address (length was not 50).
+            return bwProvider.signMessage(bwAccount, message).then(function (result) {
               return RL.normalizeSignMessageResult(result);
             });
           }

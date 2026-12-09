@@ -100,6 +100,21 @@ describe('live run wallet payload shapes', () => {
     expect(block).not.toContain('expiry:');
   });
 
+  test('browser wallet signMessage takes account first, message second', () => {
+    // Third failure: tokens registered, step 4 sign failed with
+    // "The provided address '{"agent":...}' is invalid as its length
+    // was not 50" because only the message was passed.
+    expect(html).toContain('bwProvider.signMessage(bwAccount, message)');
+    expect(html).not.toContain('bwProvider.signMessage(message)');
+    // WalletConnect shape stays { message } as documented/proven.
+    expect(html).toContain("wcRequest('sign_message', { message: message })");
+  });
+
+  test('wallet errors never dump the whole passport JSON', () => {
+    expect(html).toContain("msg.replace(/'[^']{80,}'/g, \"'…'\")");
+    expect(html).toContain('short.slice(0, 300)');
+  });
+
   test('saved run state compatibility is preserved for resume', () => {
     expect(html).toContain("var RUN_STATE_KEY = 'rootline-live-run-state-v1';");
     expect(html).toContain('RUN_STATE_KEY + \':\' + account');
